@@ -9,6 +9,7 @@ node_modules/
 
 # Artefactos locales de desarrollo
 _preview.html
+docs/preview.html
 *.log
 
 # Sistema operativo

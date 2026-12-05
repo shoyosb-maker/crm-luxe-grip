@@ -60,20 +60,27 @@ Contenido
        npm install -g @google/clasp
        clasp login
 
-  b) Dentro de esta carpeta, crea el proyecto:
+  b) Crea el proyecto en https://script.google.com:
+       - Nuevo proyecto
+       - Renómbralo "Luxe Grip CRM"
+       - Configuración del proyecto → copia el ID de la secuencia de comandos
+
+  c) En la raíz del repo, crea .clasp.json a partir del ejemplo:
 
        cd "C:\Users\User1\Desktop\luxe grip CRM"
-       clasp create --type webapp --title "Luxe Grip CRM" --rootDir .
+       Copy-Item .clasp.example.json .clasp.json
+       # edita .clasp.json y reemplaza TU_SCRIPT_ID por el ID copiado
+
+     Los archivos desplegables están en src/ y el ejemplo ya apunta ahí.
+
+  d) Sube los archivos y abre el editor:
+
        clasp push --force
+       clasp open-script
 
-  c) Abre el editor:
+  e) Continúa en el punto 5 (primera ejecución y publicación).
 
-       clasp open
-
-  d) Continúa en el punto 5 (primera ejecución y publicación).
-
-  Nota: si clasp pregunta por el tipo de proyecto, elige "webapp".
-  El archivo .clasp.json que genera NO se sube al proyecto.
+  Nota: .clasp.json NO se sube al repositorio; cada máquina crea el suyo.
 
 
 ------------------------------------------------------------------------------
@@ -83,13 +90,13 @@ Contenido
   b) Renombra el proyecto como "Luxe Grip CRM".
   c) Menú superior: Configuración del proyecto → activa
      "Mostrar el archivo appsscript.json en el editor".
-  d) Copia el contenido de appsscript.json de esta carpeta en el archivo
+  d) Copia el contenido de src/appsscript.json en el archivo
      appsscript.json del editor.
-  e) Crea un archivo de script por cada .gs de esta carpeta
+  e) Crea un archivo de script por cada .gs de la carpeta src/
      (Archivo → Nuevo → Archivo de script) y pega su contenido:
         Code.gs, Config.gs, Store.gs, Auth.gs, Seed.gs, Mail.gs,
-        Logo.gs, CustomOrders.gs, Api.gs, Chat.gs
-  f) Crea un archivo HTML por cada .html de esta carpeta
+        Logo.gs, CustomOrders.gs, Admin.gs, Api.gs, Chat.gs
+  f) Crea un archivo HTML por cada .html de la carpeta src/
      (Archivo → Nuevo → Archivo HTML) y pega su contenido.
      Usa EXACTAMENTE estos nombres, sin extensión:
         Index, Styles, JsCore, JsGuides, JsDashboard, JsPipeline, JsAccount,
@@ -217,7 +224,9 @@ Contenido
   Config.gs           Marca, etapas, esquema de hojas, ajustes por defecto
   Store.gs            Capa de datos (Sheets), bloqueos, utilidades
   Auth.gs             Lista blanca de correos y resolución de usuario
-  CustomOrders.gs     Pedidos personalizados: fichas, estados y bocetos en Drive
+  (Los archivos de código y HTML están en src/.)
+  CustomOrders.gs     Pedidos personalizados: bocetos, material y cotización
+  Admin.gs            Administración de la hoja, respaldos y exportaciones
   Seed.gs             Datos demo e inicialización idempotente
   Mail.gs             Cuota, envío, cola, sync de Gmail, triggers
   Logo.gs             Logo embebido (base64) + favicon en Drive
@@ -262,10 +271,10 @@ Contenido
 
   Documentación (no se instala: queda fuera del proyecto de Apps Script,
   por eso está excluida en .claspignore):
-     manual-usuario/MANUAL-USUARIO.html   Manual de usuario final, con capturas
-     INSTALAR.txt                         Esta guía de instalación
-     VISOR-MAPA-USA.txt                   Concepto y fases del mapa 3D
-     HALLAZGOS-VS-PROPUESTA.txt           Pendientes frente a la propuesta
+     docs/manual-usuario/MANUAL-USUARIO.html   Manual de usuario final
+     docs/INSTALAR.txt                         Esta guía de instalación
+     docs/VISOR-MAPA-USA.txt                   Concepto y fases del mapa 3D
+     docs/HALLAZGOS-VS-PROPUESTA.txt           Pendientes frente a la propuesta
 
 
 ------------------------------------------------------------------------------

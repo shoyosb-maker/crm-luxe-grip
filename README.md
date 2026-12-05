@@ -36,7 +36,7 @@ cd crm-luxe-grip
 Copy-Item .clasp.example.json .clasp.json
 ```
 
-3. Edita `.clasp.json` y reemplaza `TU_SCRIPT_ID` por el ID del proyecto de Apps Script (Apps Script → Configuración del proyecto → ID de la secuencia de comandos).
+3. Edita `.clasp.json` y reemplaza `TU_SCRIPT_ID` por el ID del proyecto de Apps Script (Apps Script → Configuración del proyecto → ID de la secuencia de comandos). El ejemplo ya trae `rootDir: "src"`, así que `clasp push` sube solo la carpeta `src/`.
 
 4. Inicia sesión y sube el proyecto:
 
@@ -77,17 +77,37 @@ El inventario de pedidos arranca **vacío**. Los envíos de demostración sí se
 
 ## Estructura del proyecto
 
-- `Code.gs`: entrada del web app (`doGet`, `doPost`, `firstRun`).
-- `Config.gs`: configuración, estados, materiales y esquema de hojas.
-- `Store.gs`: capa de datos (Sheets).
-- `CustomOrders.gs`: pedidos personalizados, materiales y cotización.
-- `Api.gs`: API que consume el frontend.
-- `Chat.gs`: webhook de Meta y mensajería.
-- `Seed.gs`: datos de demostración.
-- `Admin.gs`: funciones de administración de la hoja y los datos.
-- `Index.html` y `Js*.html`: interfaz.
-- `manual-usuario/`: manual de usuario.
-- `instalacion-webhook/`: endpoint mínimo opcional (proyecto de Apps Script aparte).
+```text
+.
+├── src/                  # lo que se despliega a Apps Script
+│   ├── appsscript.json
+│   ├── Code.gs
+│   ├── Config.gs
+│   ├── Store.gs
+│   ├── Auth.gs
+│   ├── Seed.gs
+│   ├── Mail.gs
+│   ├── Logo.gs
+│   ├── CustomOrders.gs
+│   ├── Admin.gs
+│   ├── Api.gs
+│   ├── Chat.gs
+│   └── *.html            # Index, Styles, Js*, datos y modelos
+├── docs/                 # instalación, manual, notas y vista previa
+├── assets/               # imágenes y logo
+├── blender/              # fuentes de modelos 3D
+├── tools/                # scripts de generación
+├── extras/webhook/       # endpoint opcional (Apps Script aparte)
+└── .github/workflows/    # despliegue automático
+```
+
+Los archivos de `src/` se mantienen planos a propósito: Apps Script usa nombres planos (`Index`, `Code`, `JsInventory`, etc.) y `clasp` los sube así. No los muevas a subcarpetas dentro de `src/` sin ajustar los `include()` y el manifiesto.
+
+Documentación:
+
+- [Instalación](docs/INSTALAR.txt)
+- [Manual de usuario](docs/manual-usuario/MANUAL-USUARIO.html)
+- [Webhook opcional](extras/webhook/)
 
 ## GitHub y secretos
 

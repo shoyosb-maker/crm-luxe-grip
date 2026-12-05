@@ -1,6 +1,6 @@
 {
   "scriptId": "TU_SCRIPT_ID",
-  "rootDir": "",
+  "rootDir": "src",
   "scriptExtensions": [".gs"],
   "htmlExtensions": [".html"],
   "jsonExtensions": [".json"],

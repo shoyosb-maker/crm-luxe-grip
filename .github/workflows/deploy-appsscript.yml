@@ -1,0 +1,87 @@
+name: Deploy to Google Apps Script
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '.github/**'
+      - '*.md'
+      - 'docs/**'
+      - 'assets/**'
+      - 'blender/**'
+      - 'tools/**'
+      - 'extras/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-appsscript
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install clasp
+        run: npm install -g @google/clasp@3.4.1
+
+      - name: Validate secrets
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          SCRIPT_ID: ${{ secrets.CLASP_SCRIPT_ID }}
+        run: |
+          if [ -z "$CLASPRC_JSON" ]; then
+            echo "::error::Falta el secret CLASPRC_JSON"
+            exit 1
+          fi
+          if [ -z "$SCRIPT_ID" ]; then
+            echo "::error::Falta el secret CLASP_SCRIPT_ID"
+            exit 1
+          fi
+
+      - name: Write clasp credentials
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+
+      - name: Write .clasp.json
+        env:
+          SCRIPT_ID: ${{ secrets.CLASP_SCRIPT_ID }}
+        run: |
+          printf '{"scriptId":"%s","rootDir":"src","scriptExtensions":[".gs"],"htmlExtensions":[".html"],"jsonExtensions":[".json"],"filePushOrder":[],"skipSubdirectories":false}\n' "$SCRIPT_ID" > .clasp.json
+
+      - name: Push to Apps Script
+        run: clasp push --force
+
+      - name: Create version
+        id: version
+        run: |
+          OUT="$(clasp create-version "GitHub ${GITHUB_SHA::7}")"
+          echo "$OUT"
+          VERSION="$(printf '%s' "$OUT" | sed -n 's/.*[Vv]ersion \([0-9][0-9]*\).*/\1/p' | head -n1)"
+          if [ -z "$VERSION" ]; then
+            echo "::error::No se pudo leer la versión creada"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Update web app deployment
+        env:
+          DEPLOYMENT_ID: ${{ secrets.CLASP_DEPLOYMENT_ID }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [ -z "$DEPLOYMENT_ID" ]; then
+            echo "::warning::Falta CLASP_DEPLOYMENT_ID; se subió el código pero no se actualizó la URL pública."
+            exit 0
+          fi
+          clasp create-deployment --versionNumber "$VERSION" --deploymentId "$DEPLOYMENT_ID" --description "GitHub ${GITHUB_SHA::7}"

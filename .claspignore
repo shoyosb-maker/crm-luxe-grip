@@ -2,14 +2,3 @@
 !appsscript.json
 !**/*.gs
 !**/*.html
-_preview.html
-instalacion-webhook/**
-manual-usuario/**
-blender/**
-tools/**
-assets/**
-logo-favicon.png
-HALLAZGOS-VS-PROPUESTA.txt
-VISOR-MAPA-USA.txt
-INSTALAR.txt
-viabilidad-crm-appscript.txt
