@@ -96,6 +96,8 @@ La primera ejecución crea la hoja **Luxe Grip CRM · Datos**. Desde el editor d
 
 El inventario de pedidos arranca **vacío**. Los envíos de demostración sí se precargan.
 
+En el modo local de `index.html`, los datos se manejan desde **Ajustes → Datos**: **Recargar demo** restaura la copia inicial y **Vaciar** borra pedidos, cotizaciones y envíos guardados en el navegador.
+
 ## Estructura del proyecto
 
 ```text
