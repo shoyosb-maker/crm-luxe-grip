@@ -4,6 +4,10 @@ Proyecto de Google Apps Script + HTML Service
 Versión 1.0.0
 ==============================================================================
 
+NOTA: la interfaz principal actual es index.html en GitHub Pages, en modo local
+(los datos se guardan en el navegador). Esta guía describe la fase Apps Script +
+Google Sheets, que queda en pausa para la siguiente etapa.
+
 Contenido
   1. Qué incluye
   2. Requisitos

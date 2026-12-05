@@ -1,10 +1,27 @@
 # Luxe Grip CRM
 
-CRM comercial y de inventario sobre pedido, construido como **aplicación web de Google Apps Script** con **Google Sheets** como base de datos.
+CRM comercial y de inventario sobre pedido. Incluye pipeline, cuentas 360°, cotizaciones, inventario de pedidos personalizados (boceto + material), conversaciones, automatizaciones, analítica y envíos.
 
-El CRM incluye pipeline, cuentas 360°, cotizaciones, inventario de pedidos personalizados (boceto + material), conversaciones, automatizaciones, analítica y envíos.
+## CRM en GitHub Pages (modo local)
 
-## Arquitectura
+La interfaz principal es [`index.html`](index.html) y se publica en:
+
+**https://shoyosb-maker.github.io/crm-luxe-grip/**
+
+En esta fase:
+
+- No usa Apps Script ni login.
+- Los pedidos, cotizaciones, ajustes y envíos se guardan en `localStorage` del navegador.
+- Es un modo local: los datos no se comparten entre usuarios ni se sincronizan con Google Sheets.
+- El backend de Apps Script sigue en `src/` para la siguiente fase, pero `index.html` no lo llama.
+
+### Arquitectura actual
+
+- **GitHub Pages**: sirve `index.html`, el CRM estático.
+- **Navegador**: guarda el estado del CRM en `localStorage` (clave `lgcrm.payload.v1`).
+- **Apps Script + Google Sheets**: quedan en pausa para la fase de sincronización multiusuario.
+
+## Arquitectura de la fase Apps Script (en pausa)
 
 - **Apps Script**: sirve la aplicación web (`doGet`), expone la API interna (`App.api`) y procesa el webhook de Meta (`doPost`).
 - **Google Sheets**: guarda todos los datos en una hoja creada automáticamente la primera vez. El ID se guarda en las propiedades del script, no en el código.
@@ -21,7 +38,11 @@ El CRM incluye pipeline, cuentas 360°, cotizaciones, inventario de pedidos pers
 npm install -g @google/clasp
 ```
 
-## Instalación
+## Abrir el CRM estático
+
+No requiere instalar nada: abre [`index.html`](index.html) o visita la URL de GitHub Pages. Los cambios se guardan en el navegador.
+
+## Instalación de la fase Apps Script
 
 1. Clona el repositorio:
 
@@ -55,9 +76,9 @@ clasp open-script
 - Ejecutar como: **Yo**
 - Quién tiene acceso: **Cualquier persona**
 
-La URL `/exec` es la dirección del CRM.
+La URL `/exec` es la API de la fase Apps Script; el CRM visible para el usuario es `index.html` en GitHub Pages.
 
-## Datos y respaldos
+## Datos y respaldos (fase Apps Script)
 
 La primera ejecución crea la hoja **Luxe Grip CRM · Datos**. Desde el editor de Apps Script puedes ejecutar estas funciones:
 
@@ -79,7 +100,8 @@ El inventario de pedidos arranca **vacío**. Los envíos de demostración sí se
 
 ```text
 .
-├── src/                  # lo que se despliega a Apps Script
+├── index.html            # CRM estático que se publica en GitHub Pages
+├── src/                  # backend Apps Script (fase siguiente)
 │   ├── appsscript.json
 │   ├── Code.gs
 │   ├── Config.gs
@@ -103,6 +125,8 @@ El inventario de pedidos arranca **vacío**. Los envíos de demostración sí se
 
 Los archivos de `src/` se mantienen planos a propósito: Apps Script usa nombres planos (`Index`, `Code`, `JsInventory`, etc.) y `clasp` los sube así. No los muevas a subcarpetas dentro de `src/` sin ajustar los `include()` y el manifiesto.
 
+`index.html` es la versión desplegable del CRM estático: incluye estilos, lógica y datos demo, y no necesita build. `docs/preview.html` es la copia local de trabajo; el archivo de la raíz es el que sirve GitHub Pages.
+
 Documentación:
 
 - [Instalación](docs/INSTALAR.txt)
@@ -111,6 +135,7 @@ Documentación:
 
 ## GitHub y secretos
 
+- `index.html` no usa secretos: el modo local guarda los datos en el navegador.
 - `.clasp.json` está en `.gitignore`: contiene el Script ID de tu proyecto y no debe compartirse.
 - `.clasprc.json` (credenciales de clasp) vive en tu carpeta de usuario y nunca debe subirse.
 - Los tokens de Meta, USPS y demás se configuran desde **Ajustes** del CRM y se guardan en la hoja/propiedades del script, no en el código.
@@ -118,7 +143,7 @@ Documentación:
 
 ## Despliegue automático desde GitHub
 
-El workflow [`.github/workflows/deploy-appsscript.yml`](.github/workflows/deploy-appsscript.yml) sube el proyecto a Apps Script y actualiza la implementación web en cada push a `main`.
+El workflow [`.github/workflows/deploy-appsscript.yml`](.github/workflows/deploy-appsscript.yml) corresponde a la fase Apps Script: sube el backend a Apps Script y actualiza la implementación web en cada push a `main` que toque `src/`. Los cambios de `index.html` no lo disparan; GitHub Pages publica el CRM estático por separado.
 
 Configura estos secretos en **Settings → Secrets and variables → Actions**:
 
