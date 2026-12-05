@@ -146,6 +146,8 @@ El workflow:
 4. Crea una versión nueva.
 5. Actualiza la implementación indicada en `CLASP_DEPLOYMENT_ID`, por lo que la URL `/exec` no cambia.
 
+Si faltan `CLASPRC_JSON` o `CLASP_SCRIPT_ID`, el workflow termina con una advertencia y omite el despliegue; no marca el repositorio como fallido. Cuando agregues los secretos, el siguiente push (o una ejecución manual) ya despliega.
+
 > **Seguridad:** `CLASPRC_JSON` da acceso a tu cuenta de Google. Mantén el repositorio privado y rota el token si se filtra. GitHub cifra los secretos, pero cualquier persona con permiso de escritura en el repositorio puede usarlos.
 
 > **Nota:** clasp usa el cliente OAuth público de Google, que será desactivado en 2027. Para producción a largo plazo, configura tu propio cliente OAuth.

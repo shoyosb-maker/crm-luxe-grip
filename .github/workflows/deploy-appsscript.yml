@@ -36,35 +36,42 @@ jobs:
         run: npm install -g @google/clasp@3.4.1
 
       - name: Validate secrets
+        id: secrets
         env:
           CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
           SCRIPT_ID: ${{ secrets.CLASP_SCRIPT_ID }}
         run: |
-          if [ -z "$CLASPRC_JSON" ]; then
-            echo "::error::Falta el secret CLASPRC_JSON"
-            exit 1
+          if [ -z "$CLASPRC_JSON" ] || [ -z "$SCRIPT_ID" ]; then
+            echo "::warning::Faltan CLASPRC_JSON o CLASP_SCRIPT_ID. Se omite el despliegue."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
-          if [ -z "$SCRIPT_ID" ]; then
-            echo "::error::Falta el secret CLASP_SCRIPT_ID"
-            exit 1
-          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
+      - name: Deployment skipped
+        if: steps.secrets.outputs.skip == 'true'
+        run: echo "::notice::Agrega CLASPRC_JSON y CLASP_SCRIPT_ID en Settings → Secrets and variables → Actions para activar el despliegue."
 
       - name: Write clasp credentials
+        if: steps.secrets.outputs.skip != 'true'
         env:
           CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
         run: printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
 
       - name: Write .clasp.json
+        if: steps.secrets.outputs.skip != 'true'
         env:
           SCRIPT_ID: ${{ secrets.CLASP_SCRIPT_ID }}
         run: |
           printf '{"scriptId":"%s","rootDir":"src","scriptExtensions":[".gs"],"htmlExtensions":[".html"],"jsonExtensions":[".json"],"filePushOrder":[],"skipSubdirectories":false}\n' "$SCRIPT_ID" > .clasp.json
 
       - name: Push to Apps Script
+        if: steps.secrets.outputs.skip != 'true'
         run: clasp push --force
 
       - name: Create version
         id: version
+        if: steps.secrets.outputs.skip != 'true'
         run: |
           OUT="$(clasp create-version "GitHub ${GITHUB_SHA::7}")"
           echo "$OUT"
@@ -76,6 +83,7 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Update web app deployment
+        if: steps.secrets.outputs.skip != 'true'
         env:
           DEPLOYMENT_ID: ${{ secrets.CLASP_DEPLOYMENT_ID }}
           VERSION: ${{ steps.version.outputs.version }}
