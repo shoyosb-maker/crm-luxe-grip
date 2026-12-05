@@ -26,8 +26,8 @@ npm install -g @google/clasp
 1. Clona el repositorio:
 
 ```powershell
-git clone <URL_DEL_REPO>
-cd "luxe grip CRM"
+git clone https://github.com/shoyosb-maker/crm-luxe-grip.git
+cd crm-luxe-grip
 ```
 
 2. Crea la configuración local de clasp a partir del ejemplo:
