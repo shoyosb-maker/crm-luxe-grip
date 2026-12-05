@@ -96,6 +96,40 @@ El inventario de pedidos arranca **vacío**. Los envíos de demostración sí se
 - Los tokens de Meta, USPS y demás se configuran desde **Ajustes** del CRM y se guardan en la hoja/propiedades del script, no en el código.
 - La hoja de datos y los archivos de Drive no forman parte del repositorio.
 
+## Despliegue automático desde GitHub
+
+El workflow [`.github/workflows/deploy-appsscript.yml`](.github/workflows/deploy-appsscript.yml) sube el proyecto a Apps Script y actualiza la implementación web en cada push a `main`.
+
+Configura estos secretos en **Settings → Secrets and variables → Actions**:
+
+| Secret | Valor |
+| --- | --- |
+| `CLASPRC_JSON` | Contenido completo de `~/.clasprc.json` |
+| `CLASP_SCRIPT_ID` | `1V4OxE1fAYjOjcxC3bm-7H0Su0RBQw-wnqQDTcdqmlZLRaT7glIgm1hza` |
+| `CLASP_DEPLOYMENT_ID` | `AKfycbzCY-fMtjN7brRJOpEwniBcYjxcUwprqQUzEoIGHBQMkNWlbt8hyBw1CLeJ7zFH7YzA` |
+
+Para obtener `CLASPRC_JSON` sin mostrarlo en pantalla:
+
+```powershell
+Get-Content "$env:USERPROFILE\.clasprc.json" -Raw | Set-Clipboard
+```
+
+Pégalo en el secret. No lo compartas ni lo subas al repositorio.
+
+Para ejecutar el despliegue manualmente: **Actions → Deploy to Google Apps Script → Run workflow**.
+
+El workflow:
+
+1. Instala `clasp`.
+2. Escribe las credenciales y `.clasp.json` desde los secretos.
+3. Ejecuta `clasp push --force`.
+4. Crea una versión nueva.
+5. Actualiza la implementación indicada en `CLASP_DEPLOYMENT_ID`, por lo que la URL `/exec` no cambia.
+
+> **Seguridad:** `CLASPRC_JSON` da acceso a tu cuenta de Google. Mantén el repositorio privado y rota el token si se filtra. GitHub cifra los secretos, pero cualquier persona con permiso de escritura en el repositorio puede usarlos.
+
+> **Nota:** clasp usa el cliente OAuth público de Google, que será desactivado en 2027. Para producción a largo plazo, configura tu propio cliente OAuth.
+
 ## Actualizar una instalación
 
 ```powershell
