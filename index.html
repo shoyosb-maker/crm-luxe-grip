@@ -2038,13 +2038,87 @@ Object.assign(ROUTES, {
   importCatalog: function () { return { ok: true, imported: 0 }; }
 });
 
+
+/* ------------------------------------------------------------------ */
+/* API del servidor (nginx /api -> Node + SQLite)                      */
+/* ------------------------------------------------------------------ */
+var SERVER_METHODS = {
+  bootstrap: 1, settingsData: 1, saveSettings: 1, accountsList: 1,
+  inventoryData: 1, customOrderDetail: 1, customOrderOptions: 1,
+  createCustomOrder: 1, updateCustomOrder: 1, deleteCustomOrder: 1,
+  quotesData: 1, quoteDetail: 1, createQuote: 1, addQuoteItem: 1, saveQuote: 1, sendQuote: 1,
+  createShipment: 1, shipmentData: 1, clearData: 1
+};
+var SERVER_STATE = { online: null };
+
+function serverCall(name, payload) {
+  var body = payload === undefined ? '' : JSON.stringify(payload);
+  return fetch('/api/rpc/' + encodeURIComponent(name), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: body,
+    cache: 'no-store',
+    credentials: 'same-origin'
+  }).then(function (res) {
+    return res.text().then(function (txt) {
+      var data = {};
+      try { data = txt ? JSON.parse(txt) : {}; } catch (e) {}
+      if (!res.ok) {
+        var err = new Error((data && data.error) || ('Error ' + res.status));
+        err.server = true;
+        throw err;
+      }
+      return data.result;
+    });
+  }, function () {
+    var netErr = new Error('Sin conexión con el servidor');
+    netErr.network = true;
+    throw netErr;
+  });
+}
+
+function markServer(online) {
+  if (SERVER_STATE.online === online) return;
+  SERVER_STATE.online = online;
+  var pill = document.getElementById('lgcrm-local-pill');
+  if (!pill) return;
+  if (online) {
+    pill.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:#56E5A9;display:inline-block"></span>' +
+      'Servidor conectado · datos compartidos';
+    pill.title = 'Conectado a ' + location.origin + '/api — los pedidos, cotizaciones y envíos se guardan en el servidor.';
+  } else {
+    pill.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:#FFB4AB;display:inline-block"></span>' +
+      'Sin servidor · modo local';
+    pill.title = 'No se pudo contactar la API: los datos se guardan solo en este navegador.';
+  }
+}
+
 function makeRunner() {
   const r = { _s: null, _f: null };
   r.withSuccessHandler = f => { r._s = f; return r; };
   r.withFailureHandler = f => { r._f = f; return r; };
-  Object.keys(ROUTES).forEach(name => {
+  Object.keys(Object.assign({}, ROUTES, SERVER_METHODS)).forEach(name => {
     r[name] = function (arg) {
       setTimeout(function () {
+        if (SERVER_METHODS[name]) {
+          serverCall(name, arg).then(function (res) {
+            markServer(true);
+            if (r._s) r._s(res);
+          }, function (err) {
+            if (err && err.network) {
+              markServer(false);
+              if (typeof ROUTES[name] !== 'function') {
+                if (r._f) r._f(new Error('Sin conexión con el servidor del CRM.'));
+                return;
+              }
+              try { const res = ROUTES[name](arg); if (r._s) r._s(res); }
+              catch (e2) { if (r._f) r._f(e2); else console.error(e2); }
+              return;
+            }
+            if (r._f) r._f(err); else console.error(err);
+          });
+          return r;
+        }
         try { const res = ROUTES[name](arg); persistPayload(); if (r._s) r._s(res); }
         catch (e) { if (r._f) r._f(e); else console.error(e); }
       }, 5);
@@ -2150,7 +2224,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
   App.api = function (name, payload) {
     return new Promise(function (resolve, reject) {
       if (!window.google || !google.script || !google.script.run) {
-        reject(new Error('Ejecuta la app desde Google Apps Script (Implementar → Web app).'));
+        reject(new Error('No se pudo conectar con el servidor del CRM.'));
         return;
       }
       var runner = google.script.run
@@ -2413,8 +2487,11 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
   }
 
   function quotaHtml(boot) {
-    return '<span class="quota-chip" title="Modo local: los datos se guardan en este navegador">' +
-      '<span class="dot"></span><strong>Modo local</strong> · datos en este navegador</span>';
+    var q = boot.quota || { used: 0, cap: 80, limit: 100 };
+    var cls = q.remaining <= 0 ? 'danger' : q.remaining <= 20 ? 'warn' : '';
+    return '<span class="quota-chip ' + cls + '" title="Límite diario: ' + q.limit +
+      ' destinatarios · tope operativo ' + q.cap + '">' +
+      '<span class="dot"></span><strong>' + q.used + '/' + q.cap + '</strong> enviados hoy</span>';
   }
 
   App.renderShell = function () {
@@ -3039,7 +3116,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
         'En <b>Inventario</b> registra un pedido con material y boceto, y emite la etiqueta PDF de un pedido listo.',
         'En <b>Equipo y metas</b> abre el mapa, entra a un estado y haz clic en un edificio.'
       ] },
-      { type: 'note', text: 'Si tu pantalla está vacía, ve a Ajustes → Datos → <b>Recargar demo</b> para cargar los datos de ejemplo.' },
+      { type: 'note', text: 'Los pedidos, cotizaciones y envíos se guardan en el servidor del CRM y los ven todos los usuarios.' },
       { type: 'tip', text: 'Las guías se abren con el botón <b>Guía</b> de la barra superior y se adaptan a la pantalla en la que estés.' }
     ],
     quick: []
@@ -10063,7 +10140,7 @@ var qrcode = function() {
       var id = (params && params.id) || (data.selected && data.selected.id);
       if (!data.selected && !id) {
         return '<div class="empty">' + App.icon('receipt_long') + '<div>Aún no hay cotizaciones.</div>' +
-          '<button class="btn btn-primary" style="margin-top:14px" data-act="go-pipeline">Ir al pipeline</button></div>';
+          '<button class="btn btn-primary" style="margin-top:14px" data-act="new-quote">' + App.icon('add') + 'Nueva cotización</button></div>';
       }
       var promise = id && (!data.selected || data.selected.id !== id)
         ? App.api('quoteDetail', id)
@@ -10113,6 +10190,7 @@ var qrcode = function() {
         '<div class="spacer"></div>' +
         '<div class="page-actions">' +
           '<div class="chip-toggle">' + chips + '</div>' +
+          '<button class="btn btn-ghost" data-act="new-quote">' + App.icon('add') + 'Nueva</button>' +
           '<button class="btn btn-ghost" data-act="quote-preview" data-id="' + App.esc(q.id) + '">' + App.icon('visibility') + 'Vista previa</button>' +
           '<button class="btn btn-primary" data-act="quote-sign" data-id="' + App.esc(q.id) + '">' + App.icon('draw') + 'Enviar a firma</button>' +
         '</div>' +
@@ -10310,6 +10388,41 @@ var qrcode = function() {
     });
   }
 
+  App.on('new-quote', function () {
+    return App.api('accountsList').then(function (accounts) {
+      var options = (accounts || []).map(function (a) {
+        return '<option value="' + App.esc(a.id) + '">' + App.esc(a.nombre) + '</option>';
+      }).join('');
+      App.modal({
+        title: 'Nueva cotización',
+        body:
+          '<form id="quote-new-form" class="flex-col" style="gap:14px" onsubmit="return false">' +
+            '<label class="field"><span>Cliente</span><select name="accountId">' + options + '</select></label>' +
+            '<label class="field"><span>Firmante</span>' +
+              '<input type="text" name="firmante" placeholder="Quién firma la propuesta"></label>' +
+            '<div class="xs muted">La cotización arranca en borrador y sin partidas. Después agrega pedidos del inventario.</div>' +
+          '</form>',
+        footer: '<button class="btn btn-ghost" data-act="close-modal">Cancelar</button>' +
+          '<button class="btn btn-primary" data-act="save-new-quote">' + App.icon('save') + 'Crear cotización</button>'
+      });
+    }).catch(function (err) { App.toast(err.message, 'err'); });
+  });
+
+  App.on('save-new-quote', function (el) {
+    var form = document.getElementById('quote-new-form');
+    if (!form) return;
+    var values = App.formValues(form);
+    el.disabled = true;
+    return App.api('createQuote', values).then(function (res) {
+      App.closeModal();
+      App.toast('Cotización ' + res.quote.numero + ' creada', 'ok');
+      App.go('quotes', res.quote.id);
+    }).catch(function (err) {
+      el.disabled = false;
+      App.toast(err.message, 'err');
+    });
+  });
+
   App.on('quote-add-item', function (el) {
     el.disabled = true;
     return App.api('addQuoteItem', {
@@ -10398,7 +10511,7 @@ var qrcode = function() {
               '<div style="margin-top:6px">Aún no hay bocetos.</div>' +
               '<div class="xs muted" style="margin-top:4px">Sube la imagen al registrar un pedido y aparecerá aquí.</div></div>') +
           '<div class="xs muted" style="margin-top:12px">' + App.icon('photo_library') +
-            ' Las imágenes se guardan en este navegador y quedan ligadas a la ficha del pedido.</div>' +
+            ' Las imágenes se guardan en el servidor y quedan ligadas a la ficha del pedido.</div>' +
         '</div>';
 
       var materialsPanel =
@@ -10449,7 +10562,7 @@ var qrcode = function() {
           '</div>' +
           '<div id="order-results">' + renderOrderResults() + '</div>' +
           '<div class="xs muted" style="margin-top:12px">' + App.icon('photo_library') +
-            ' Los bocetos e imágenes se guardan en este navegador y quedan adjuntos a la ficha del pedido.</div>' +
+            ' Los bocetos e imágenes se guardan en el servidor y quedan adjuntos a la ficha del pedido.</div>' +
         '</div>';
 
       return '' +
@@ -12075,15 +12188,15 @@ var qrcode = function() {
           '<div class="flex-col">' +
             '<div class="card">' +
               '<div class="card-head" style="margin-bottom:12px"><div><h3 class="card-title">Envío y cuotas</h3>' +
-                '<p class="card-sub">Modo local: los datos y los envíos se guardan en este navegador</p></div></div>' +
+                '<p class="card-sub">Límite diario de correos y tamaño de lote</p></div></div>' +
               '<div class="grid grid-2" style="gap:12px">' +
                 field('Tope diario operativo', 'daily_cap', s.daily_cap, 'number', 'min="1" max="' + q.limit + '"') +
                 field('Lote por ejecución', 'batch_size', s.batch_size, 'number', 'min="1" max="20"') +
               '</div>' +
               '<div style="margin-top:12px">' + field('Etiqueta de Gmail para respuestas', 'inbox_label', s.inbox_label) + '</div>' +
               '<div style="margin-top:12px">' + field('Meta trimestral (USD)', 'meta_q4', s.meta_q4, 'number', 'min="0" step="1000"') + '</div>' +
-              '<div class="flex between" style="margin-top:14px"><span class="xs muted">Datos en este navegador</span>' +
-                '<span class="mono xs">localStorage</span></div>' +
+              '<div class="flex between" style="margin-top:14px"><span class="xs muted">Consumo de hoy</span>' +
+                '<span class="mono xs">' + q.used + ' / ' + q.cap + '</span></div>' +
               '<div class="progress" style="margin-top:5px"><span style="width:' + qPct + '%"></span></div>' +
             '</div>' +
 
@@ -12144,9 +12257,9 @@ var qrcode = function() {
 
             '<div class="card">' +
               '<div class="card-head" style="margin-bottom:12px"><div><h3 class="card-title">Datos</h3>' +
-                '<p class="card-sub">Datos guardados en este navegador</p></div></div>' +
-              '<div class="list-row"><span class="muted small grow">localStorage</span>' +
-                '<span class="mono xs">lgcrm.payload.v1</span></div>' +
+                '<p class="card-sub">Base de datos del servidor</p></div></div>' +
+              '<div class="list-row"><span class="muted small grow">Motor</span>' +
+                '<span class="mono xs">SQLite · crm.db</span></div>' +
               '<div class="list-row"><span class="muted small grow">Icono de la app (favicon)<br>' +
                 '<span class="xs">' + (data.faviconUrl ? 'Configurado' : 'Se genera al abrir la app') + '</span></span>' +
                 '<button class="btn btn-ghost btn-sm" data-act="refresh-favicon">' + App.icon('restart_alt') + 'Regenerar</button></div>' +
@@ -12214,7 +12327,7 @@ var qrcode = function() {
   });
 
   App.on('clear-data', function () {
-    App.confirm('Vaciar el CRM', 'Se borrarán todas las cuentas, oportunidades, correos y envíos. Esta acción no se puede deshacer.', 'Vaciar todo', function () {
+    App.confirm('Vaciar el CRM', 'Se borrarán todos los pedidos, cotizaciones y envíos guardados en el servidor. Las cuentas y los ajustes se conservan. Esta acción no se puede deshacer.', 'Vaciar todo', function () {
       return App.api('clearData').then(function () {
         App.toast('Datos eliminados', 'ok');
         App.api('bootstrap').then(function (boot) { App.state.boot = boot; App.renderShell(); App.render(); });
@@ -12227,5 +12340,5 @@ var qrcode = function() {
 
 <script>App.boot();</script>
 
-<div id="lgcrm-local-pill" title="Modo local: los datos se guardan solo en este navegador. Todavía no están conectados a Google Sheets." style="position:fixed;left:50%;bottom:14px;transform:translateX(-50%);pointer-events:none;z-index:9999;display:flex;align-items:center;gap:7px;padding:7px 12px;border-radius:999px;background:rgba(25,28,34,.94);border:1px solid #2E3037;color:#A9ABB3;font:12px/1 Instrument Sans,system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.4);backdrop-filter:blur(8px)"><span style="width:7px;height:7px;border-radius:50%;background:#56E5A9;display:inline-block"></span>Modo local · datos en este navegador</div>
+<div id="lgcrm-local-pill" title="Modo local: los datos se guardan solo en este navegador. Todavía no están conectados a Google Sheets." style="position:fixed;left:50%;bottom:14px;transform:translateX(-50%);pointer-events:none;z-index:9999;display:flex;align-items:center;gap:7px;padding:7px 12px;border-radius:999px;background:rgba(25,28,34,.94);border:1px solid #2E3037;color:#A9ABB3;font:12px/1 Instrument Sans,system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.4);backdrop-filter:blur(8px)"><span style="width:7px;height:7px;border-radius:50%;background:#56E5A9;display:inline-block"></span>Comprobando servidor…</div>
 </body></html>
