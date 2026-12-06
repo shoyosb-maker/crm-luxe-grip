@@ -6,9 +6,13 @@ CRM comercial y de inventario sobre pedido. Incluye pipeline, cuentas 360°, cot
 
 La interfaz principal es [`index.html`](index.html) y se publica en:
 
-**http://5.222.54.191/** — servidor Hetzner (Ubuntu 26.04, Helsinki `hel1`).
+**https://crmluxegrip.online** — servidor Hetzner (Ubuntu 26.04, Helsinki `hel1`).
 
-También queda disponible la copia en GitHub Pages: https://shoyosb-maker.github.io/crm-luxe-grip/
+- `www.crmluxegrip.online` sirve el mismo contenido.
+- `http://` y el acceso por IP redirigen a `https://crmluxegrip.online`.
+- Certificado Let's Encrypt válido para ambos nombres, con renovación automática.
+
+La copia en GitHub Pages sigue disponible en https://shoyosb-maker.github.io/crm-luxe-grip/
 
 En esta fase:
 
@@ -19,10 +23,20 @@ En esta fase:
 
 ### Arquitectura actual
 
-- **Servidor Hetzner + nginx**: sirve `index.html` y el manual en `/manual/`.
+- **Servidor Hetzner + nginx**: sirve `index.html` y el manual en `/manual/` sobre HTTPS con HTTP/2.
 - **Navegador**: guarda el estado del CRM en `localStorage` (clave `lgcrm.payload.v1`).
 - **GitHub**: fuente de verdad del código. El servidor se sincroniza solo cada 2 minutos.
 - **Apps Script + Google Sheets**: quedan en pausa para la fase de sincronización multiusuario.
+
+### DNS
+
+El dominio está en Hostinger con los nameservers por defecto de Hostinger
+(`nebula.dns-parking.com`, `aurora.dns-parking.com`).
+
+| Tipo | Nombre | Valor |
+| --- | --- | --- |
+| A | `@` | `5.222.54.191` |
+| CNAME | `www` | `crmluxegrip.online` |
 
 ### Despliegue en el servidor
 
@@ -43,20 +57,21 @@ Comandos útiles (SSH como `root@5.222.54.191`):
 | `systemctl status luxe-grip-deploy.timer` | Estado del despliegue automático. |
 | `journalctl -u luxe-grip-deploy.service -n 20` | Historial de despliegues. |
 | `nginx -t && systemctl reload nginx` | Valida y recarga la configuración web. |
-| `luxe-grip-enable-https crm.tudominio.com` | Activa HTTPS con Let's Encrypt (requiere DNS apuntando al servidor). |
+| `certbot certificates` | Muestra el certificado y su fecha de expiración. |
 
 ### HTTPS
 
-El sitio se sirve por HTTP hasta que el dominio apunte al servidor. Cuando el
-registro `A` del dominio esté configurado:
+El certificado se emitió con:
 
 ```bash
-ssh root@5.222.54.191
-luxe-grip-enable-https crm.tudominio.com tu-correo@dominio.com
+luxe-grip-enable-https crmluxegrip.online www.crmluxegrip.online
 ```
 
-El script valida el DNS, cambia el `server_name`, emite el certificado con
-certbot, redirige HTTP a HTTPS y deja la renovación automática activa.
+Ese comando valida el DNS, ajusta el `server_name`, emite el certificado,
+redirige HTTP a HTTPS y activa la renovación automática (`certbot.timer`).
+
+Renovación: `certbot.timer` corre dos veces al día; el certificado dura 90 días.
+Para probar sin gastar cuota: `certbot renew --dry-run --no-random-sleep-on-renew`.
 
 ## Arquitectura de la fase Apps Script (en pausa)
 
