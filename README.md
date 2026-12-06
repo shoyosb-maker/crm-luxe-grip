@@ -2,24 +2,61 @@
 
 CRM comercial y de inventario sobre pedido. Incluye pipeline, cuentas 360°, cotizaciones, inventario de pedidos personalizados (boceto + material), conversaciones, automatizaciones, analítica y envíos.
 
-## CRM en GitHub Pages (modo local)
+## CRM en producción (servidor Hetzner)
 
 La interfaz principal es [`index.html`](index.html) y se publica en:
 
-**https://shoyosb-maker.github.io/crm-luxe-grip/**
+**http://5.222.54.191/** — servidor Hetzner (Ubuntu 26.04, Helsinki `hel1`).
+
+También queda disponible la copia en GitHub Pages: https://shoyosb-maker.github.io/crm-luxe-grip/
 
 En esta fase:
 
 - No usa Apps Script ni login.
 - Los pedidos, cotizaciones, ajustes y envíos se guardan en `localStorage` del navegador.
-- Es un modo local: los datos no se comparten entre usuarios ni se sincronizan con Google Sheets.
+- Es un modo local: los datos no se comparten entre usuarios, ni entre navegadores, ni se sincronizan con Google Sheets.
 - El backend de Apps Script sigue en `src/` para la siguiente fase, pero `index.html` no lo llama.
 
 ### Arquitectura actual
 
-- **GitHub Pages**: sirve `index.html`, el CRM estático.
+- **Servidor Hetzner + nginx**: sirve `index.html` y el manual en `/manual/`.
 - **Navegador**: guarda el estado del CRM en `localStorage` (clave `lgcrm.payload.v1`).
+- **GitHub**: fuente de verdad del código. El servidor se sincroniza solo cada 2 minutos.
 - **Apps Script + Google Sheets**: quedan en pausa para la fase de sincronización multiusuario.
+
+### Despliegue en el servidor
+
+El servidor clona el repositorio en `/opt/luxe-grip/repo` y un timer de systemd
+(`luxe-grip-deploy.timer`) hace cada 2 minutos:
+
+1. `git fetch` + `git reset --hard origin/main`
+2. Copia `index.html` a `/var/www/luxe-grip/index.html`
+3. Copia `docs/manual-usuario/` a `/var/www/luxe-grip/manual/`
+
+No hay secretos en el servidor: el repositorio es público y solo se lee.
+
+Comandos útiles (SSH como `root@5.222.54.191`):
+
+| Comando | Qué hace |
+| --- | --- |
+| `luxe-grip-deploy` | Fuerza la sincronización inmediata. |
+| `systemctl status luxe-grip-deploy.timer` | Estado del despliegue automático. |
+| `journalctl -u luxe-grip-deploy.service -n 20` | Historial de despliegues. |
+| `nginx -t && systemctl reload nginx` | Valida y recarga la configuración web. |
+| `luxe-grip-enable-https crm.tudominio.com` | Activa HTTPS con Let's Encrypt (requiere DNS apuntando al servidor). |
+
+### HTTPS
+
+El sitio se sirve por HTTP hasta que el dominio apunte al servidor. Cuando el
+registro `A` del dominio esté configurado:
+
+```bash
+ssh root@5.222.54.191
+luxe-grip-enable-https crm.tudominio.com tu-correo@dominio.com
+```
+
+El script valida el DNS, cambia el `server_name`, emite el certificado con
+certbot, redirige HTTP a HTTPS y deja la renovación automática activa.
 
 ## Arquitectura de la fase Apps Script (en pausa)
 
