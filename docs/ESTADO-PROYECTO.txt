@@ -1,0 +1,353 @@
+﻿==============================================================================
+LUXE GRIP CRM — ESTADO DEL PROYECTO
+Última actualización: 2026-12-06
+==============================================================================
+
+Este documento registra lo construido, cómo está montado y qué falta.
+Se actualiza a mano; no lo genera ningún proceso automático.
+
+
+------------------------------------------------------------------------------
+1. RESUMEN EN UNA LÍNEA
+------------------------------------------------------------------------------
+
+CRM web propio en https://crmluxegrip.online, servido desde un servidor
+Hetzner con Node.js + SQLite, desplegado automáticamente desde GitHub cada
+2 minutos. Los pedidos, cotizaciones, envíos y ajustes ya se guardan en el
+servidor y se comparten entre navegadores. Falta el login y migrar las
+pantallas comerciales que todavía muestran datos de demostración.
+
+
+------------------------------------------------------------------------------
+2. ACCESOS Y DATOS CLAVE
+------------------------------------------------------------------------------
+
+  URL del CRM           https://crmluxegrip.online
+  URL alternativa       https://www.crmluxegrip.online
+  Dominio alterno       http://5.222.54.191  (redirige al dominio)
+
+  Dominio               crmluxegrip.online  (comprado en Hostinger)
+  DNS                   Hostinger, nameservers por defecto
+                          A     @     -> 5.222.54.191
+                          CNAME www   -> crmluxegrip.online
+
+  Servidor              Hetzner, 5.222.54.191
+  Hostname              ubuntu-4gb-hel1-2
+  Sistema               Ubuntu 26.04.1 LTS
+  Recursos              4 GB RAM, 75 GB disco, 1 vCPU, Helsinki (hel1)
+  Acceso SSH            ssh root@5.222.54.191  (solo llave id_ed25519)
+                        La contraseña de root NO sirve para SSH, solo para
+                        la consola VNC de Hetzner.
+  Correo de contacto    shoyosb@gmail.com
+
+  Repositorio           https://github.com/shoyosb-maker/crm-luxe-grip
+  Rama de producción    main
+
+
+------------------------------------------------------------------------------
+3. ARQUITECTURA ACTUAL
+------------------------------------------------------------------------------
+
+  Visitante
+     |
+     | HTTPS (HTTP/2, Let's Encrypt)
+     v
+  nginx  (puertos 80 y 443, UFW)
+     |
+     +-- /                    -> /var/www/luxe-grip/index.html  (el CRM)
+     +-- /manual/             -> /var/www/luxe-grip/manual/     (manual usuario)
+     +-- /api/                -> proxy a 127.0.0.1:8787
+     |
+  Node.js 22 (servicio luxe-grip-api, usuario luxegrip)
+     |
+     +-- /var/lib/luxe-grip/crm.db   (SQLite en modo WAL)
+
+  GitHub (main)  --cada 2 min-->  /opt/luxe-grip/repo
+                                    |-> copia index.html al webroot
+                                    |-> copia server/ a /opt/luxe-grip/api
+                                    |-> reinicia luxe-grip-api si cambió
+
+  No hay secretos en el servidor: el repositorio es público y solo se lee.
+
+
+------------------------------------------------------------------------------
+4. LO QUE YA ESTÁ HECHO
+------------------------------------------------------------------------------
+
+4.1 SERVIDOR Y RED
+  [x] Servidor aprovisionado y actualizado (Ubuntu 26.04.1 LTS).
+  [x] nginx instalado y configurado con el sitio luxe-grip.
+  [x] HTTP/2 activo (verificado con ALPN "h2").
+  [x] Compresión gzip activa (index.html pasa de ~2.2 MB a ~850 KB).
+  [x] Cabeceras de seguridad: X-Content-Type-Options, X-Frame-Options,
+      Referrer-Policy. server_tokens off.
+  [x] Acceso a /.git bloqueado (403).
+  [x] Fallback SPA: cualquier ruta interna devuelve index.html.
+  [x] Firewall UFW activo, solo puertos 22, 80 y 443.
+  [x] fail2ban protegiendo SSH (5 intentos = 1 hora de bloqueo).
+  [x] SSH endurecido: solo llave, sin contraseña, sin login interactivo
+      de root por contraseña, MaxAuthTries 3.
+  [x] Contraseña de root rotada (la anterior quedó expuesta en un chat).
+  [x] Actualizaciones de seguridad automáticas (unattended-upgrades).
+
+4.2 DOMINIO Y CERTIFICADOS
+  [x] DNS en Hostinger apuntando a 5.222.54.191 (raíz y www).
+  [x] Certificado Let's Encrypt para crmluxegrip.online y
+      www.crmluxegrip.online. Vence el 2027-03-06.
+  [x] Renovación automática con certbot.timer (probada con --dry-run).
+  [x] HTTP redirige a HTTPS (301). El acceso por IP también redirige.
+
+4.3 DESPLIEGUE AUTOMÁTICO
+  [x] Repositorio clonado en /opt/luxe-grip/repo.
+  [x] Script /usr/local/bin/luxe-grip-deploy:
+        - git fetch + git reset --hard origin/main
+        - publica index.html y docs/manual-usuario/
+        - si cambió server/, sincroniza la API y reinicia el servicio
+  [x] Timer luxe-grip-deploy.timer cada 2 minutos, con arranque al reiniciar.
+  [x] Probado de extremo a extremo: push -> servidor actualizado en <2 min.
+
+4.4 BACKEND (API)
+  [x] Node.js 22 + SQLite nativo (node:sqlite), sin dependencias npm.
+  [x] Servicio systemd luxe-grip-api, usuario de sistema luxegrip,
+      escucha solo en 127.0.0.1:8787.
+  [x] Endurecido con NoNewPrivileges, ProtectSystem=strict,
+      ReadWritePaths solo a /var/lib/luxe-grip.
+  [x] Base de datos en /var/lib/luxe-grip/crm.db (WAL, foreign_keys ON).
+  [x] Tablas: accounts, custom_orders, shipments, shipment_events,
+      quotes, quote_items, settings.
+  [x] Carga inicial: 15 cuentas, ajustes del CRM, marca, etapas, flujos
+      y canales.
+  [x] Validación de datos y de imágenes (máx. 3 MB, solo data:image).
+  [x] Respuestas JSON uniformes: {result} o {error} con código HTTP.
+  [x] Log de cada llamada en journalctl.
+
+4.5 API — MÉTODOS DISPONIBLES
+  POST /api/rpc/<método>
+
+    bootstrap             Marca, ajustes, cuota y conteos iniciales
+    accountsList          Cuentas para pedidos y envíos
+    inventoryData         Pedidos, resumen, materiales y torre de envíos
+    createCustomOrder     Alta de pedido
+    updateCustomOrder     Edición (estado, prioridad, datos, boceto)
+    deleteCustomOrder     Baja de pedido
+    customOrderDetail     Ficha del pedido
+    customOrderOptions    Buscador de pedidos para cotizar
+    quotesData            Lista de cotizaciones + seleccionada
+    quoteDetail           Detalle de una cotización
+    createQuote           Nueva cotización (agregado en esta fase)
+    addQuoteItem          Agregar pedido del inventario a la cotización
+    saveQuote             Descuento, envío, firmante, validez
+    sendQuote             Marca como enviada a firma
+    createShipment        Orden de envío; el pedido pasa a "Enviado"
+    shipmentData          Guía, eventos y URL de rastreo
+    settingsData          Ajustes del CRM
+    saveSettings          Guardar ajustes
+    clearData             Borra pedidos, cotizaciones y envíos
+
+  GET /api/health         Estado y conteos (útil para monitoreo)
+
+4.6 FRONTEND
+  [x] index.html sigue siendo un solo archivo, sin build.
+  [x] Adaptador fetch hacia /api/rpc: los métodos con backend real van al
+      servidor; el resto sigue usando los datos de demostración locales.
+  [x] Si el servidor no responde, la interfaz cae a modo local en vez de
+      romperse, y lo avisa.
+  [x] Indicador de estado abajo: "Servidor conectado · datos compartidos"
+      o "Sin servidor · modo local".
+  [x] Chip de cuota diaria real en la barra superior.
+  [x] Nuevo flujo de cotizaciones: botón "Nueva cotización" en el estado
+      vacío y botón "Nueva" junto a las pestañas.
+  [x] Textos de Ajustes y de Inventario actualizados al modelo de servidor.
+  [x] Inventario arranca vacío (0 pedidos, 0 bocetos, 0 materiales), tal
+      como se pidió; se va llenando con las peticiones reales.
+
+4.7 RESPALDOS
+  [x] Script /usr/local/bin/luxe-grip-backup: copia consistente con
+      "sqlite3 .backup", verifica las tablas y comprime.
+  [x] Timer luxe-grip-backup.timer diario a las 03:30 UTC.
+  [x] Conserva 14 días en /var/backups/luxe-grip/.
+  [x] Probado: genera crm-AAAAMMDD-HHMM.db.gz válido.
+
+4.8 PRUEBAS REALIZADAS
+  [x] 28 pruebas automáticas de la API (todas OK): alta de pedido,
+      agrupación de materiales, edición, buscador, cotización, partidas,
+      descuentos, envío, cambio de estado, ajustes, clearData, método
+      inexistente.
+  [x] Prueba en navegador contra producción: pedido -> cotización ->
+      envío -> guía -> pedido en "Enviado".
+  [x] Persistencia verificada recargando la página.
+  [x] Verificación directa en SQLite del servidor.
+  [x] Datos de prueba borrados: la base quedó limpia.
+
+4.9 REPOSITORIO Y DOCUMENTACIÓN
+  [x] Proyecto organizado en src/, server/, docs/, assets/, blender/,
+      tools/, extras/.
+  [x] README.md reescrito: producción, arquitectura, API, respaldos,
+      comandos, desarrollo local.
+  [x] docs/INSTALAR.txt marcado como guía histórica de Apps Script.
+  [x] .gitattributes para forzar LF en scripts .sh.
+  [x] .gitignore excluye .clasp.json, .clasprc.json, node_modules,
+      docs/preview.html y logs.
+
+  Commits principales de esta fase:
+    82eded0  feat: backend Node + SQLite y frontend conectado por API
+    bbc5d82  chore: respaldo diario, gitattributes y documentación
+    9e86ab8  docs: dominio crmluxegrip.online con HTTPS y HTTP/2
+    a19c113  feat: CRM estático en index.html con persistencia local
+
+
+------------------------------------------------------------------------------
+5. COMANDOS DEL DÍA A DÍA
+------------------------------------------------------------------------------
+
+  Conectarse:
+    ssh root@5.222.54.191
+
+  Despliegue:
+    luxe-grip-deploy                    Forzar sincronización desde GitHub
+    systemctl status luxe-grip-deploy.timer
+    journalctl -u luxe-grip-deploy.service -n 30
+
+  API:
+    systemctl restart luxe-grip-api
+    systemctl status luxe-grip-api
+    journalctl -u luxe-grip-api -n 50
+    curl http://127.0.0.1:8787/api/health
+
+  Web:
+    nginx -t && systemctl reload nginx
+    tail -f /var/log/nginx/luxe-grip.error.log
+
+  Base de datos:
+    sqlite3 /var/lib/luxe-grip/crm.db ".tables"
+    sqlite3 /var/lib/luxe-grip/crm.db "SELECT * FROM custom_orders;"
+    luxe-grip-backup
+    ls -la /var/backups/luxe-grip/
+
+  Certificado:
+    certbot certificates
+    certbot renew --dry-run --no-random-sleep-on-renew
+
+  Restaurar un respaldo:
+    systemctl stop luxe-grip-api
+    gunzip -c /var/backups/luxe-grip/crm-AAAAMMDD-HHMM.db.gz \
+      > /var/lib/luxe-grip/crm.db
+    chown luxegrip:luxegrip /var/lib/luxe-grip/crm.db
+    systemctl start luxe-grip-api
+
+  Desarrollo local (en tu PC):
+    node --experimental-sqlite server/server.js
+    (escucha en 127.0.0.1:8787, base en server/data/crm.db)
+    Variables: PORT, HOST, DB_PATH
+
+
+------------------------------------------------------------------------------
+6. LO QUE FALTA
+------------------------------------------------------------------------------
+
+6.1 PRIORIDAD ALTA (antes de meter datos reales de clientes)
+  [ ] LOGIN. Hoy cualquiera que abra la URL puede ver y modificar pedidos.
+      Propuesta: usuario y contraseña con sesión en cookie firmada (HttpOnly,
+      SameSite=Lax), hash con scrypt, tabla users y tabla sessions.
+      Alternativa descartada por ahora: OAuth de Google.
+  [ ] Cambiar el usuario "Owner" de demostración por el usuario real.
+  [ ] Limitar la API a sesiones válidas (hoy responde a cualquiera).
+  [ ] Rate limiting básico en /api (nginx limit_req) para evitar abuso.
+
+6.2 PRIORIDAD MEDIA (completar el CRM)
+  [ ] Pipeline: oportunidades reales (Deals) en la base de datos.
+  [ ] Cuentas 360°: ficha, contactos y actividades reales.
+  [ ] Bandeja IA y Conversaciones: hoy son demostración; requieren correo
+      y webhooks.
+  [ ] Automatizaciones y triggers: hoy son demostración.
+  [ ] Equipo y metas: usuarios reales, roles y cuotas.
+  [ ] Integraciones: tokens de Meta y USPS guardados en el servidor
+      (ya existe la tabla settings, falta la pantalla real).
+  [ ] Audiencias: exportar CSV real desde cuentas/pedidos.
+
+6.3 PRIORIDAD BAJA / MEJORAS TÉCNICAS
+  [ ] Bocetos: hoy se guardan como base64 dentro de SQLite. Conviene moverlos
+      a archivos en disco (/var/lib/luxe-grip/uploads) servidos por nginx,
+      o a un bucket externo, para que la base no crezca de más.
+  [ ] Guías PDF: hoy se generan en el navegador. Opcional: generarlas en el
+      servidor y guardarlas.
+  [ ] USPS real: la guía y el número de rastreo son simulados. Falta integrar
+      la API de USPS con las credenciales del cliente.
+  [ ] Webhooks de Meta: el dominio ya está listo; falta el endpoint
+      (/api/webhook/meta) con verificación de firma y verify token.
+  [ ] Envío de correos: cola, plantillas y límites diarios.
+  [ ] Exportar/importar datos (CSV/JSON) desde Ajustes.
+  [ ] Bitácora de auditoría (quién cambió qué y cuándo).
+  [ ] Respaldos fuera del servidor: hoy solo están en el mismo disco.
+      Conviene copiarlos a otro lugar (Drive, S3, otra máquina).
+  [ ] Monitoreo de disponibilidad y alertas (por ejemplo UptimeRobot o
+      healthchecks.io apuntando a /api/health).
+  [ ] Pruebas automatizadas dentro del repositorio (hoy las 28 pruebas se
+      corrieron a mano y no quedaron guardadas). Sugerido: server/test/.
+  [ ] CI en GitHub Actions que corra las pruebas del backend.
+  [ ] Repositorio privado: hoy es público. La base de datos no está ahí,
+      pero el código sí. Decidir si conviene cerrarlo.
+  [ ] Cerrar la copia en GitHub Pages, que quedó desactualizada en modo local.
+  [ ] Despublicar la implementación vieja de Apps Script (/exec), que sigue
+      accesible públicamente.
+  [ ] Contraseña de root: guardarla en un gestor de contraseñas y no en
+      chats ni documentos.
+  [ ] Documentar el procedimiento de recuperación (snapshot de Hetzner).
+
+
+------------------------------------------------------------------------------
+7. LIMITACIONES CONOCIDAS
+------------------------------------------------------------------------------
+
+  - node:sqlite exige el flag --experimental-sqlite en Node 22. Si se
+    actualiza a Node 24 se puede quitar el flag.
+  - Un solo servidor: si cae, el CRM no responde. El respaldo diario permite
+    restaurar, pero no hay alta disponibilidad.
+  - Las imágenes dentro de la base hacen que el archivo crezca y que el
+    respaldo pese más.
+  - El frontend mezcla datos reales (inventario, cotizaciones, envíos,
+    ajustes, cuentas) con datos de demostración (pipeline, inbox, chats,
+    analítica, equipo). Esto es intencional en esta etapa, pero puede
+    confundir: revisar siempre si la pantalla dice datos reales.
+  - Sin login, cualquier persona con la URL tiene acceso total.
+
+
+------------------------------------------------------------------------------
+8. CÓMO VERIFICAR QUE TODO SIGUE BIEN
+------------------------------------------------------------------------------
+
+  Desde cualquier equipo:
+
+    curl -s https://crmluxegrip.online/api/health
+    -> {"ok":true,...,"counts":{...}}
+
+    Abrir https://crmluxegrip.online
+    -> abajo debe decir "Servidor conectado · datos compartidos"
+
+  En el servidor:
+
+    systemctl is-active nginx luxe-grip-api
+    systemctl list-timers 'luxe-grip-*' certbot.timer
+    df -h /
+    ls -la /var/backups/luxe-grip/
+
+
+------------------------------------------------------------------------------
+9. BITÁCORA
+------------------------------------------------------------------------------
+
+  2026-12-05  Se quita el catálogo scrapeado y el inventario queda en cero.
+              Inventario basado en pedidos personalizados con boceto y
+              material.
+  2026-12-05  Proyecto organizado en carpetas y subido a GitHub.
+  2026-12-05  index.html publica el CRM sin Apps Script y con datos locales.
+  2026-12-06  Servidor Hetzner configurado: nginx, HTTPS, firewall,
+              fail2ban, SSH con llave y despliegue automático.
+  2026-12-06  Dominio crmluxegrip.online con DNS en Hostinger, certificado
+              Let's Encrypt para raíz y www.
+  2026-12-06  Backend Node + SQLite en producción. Pedidos, cotizaciones,
+              envíos, cuentas y ajustes ya se guardan en el servidor.
+              Respaldo diario activo. 28 pruebas de API y flujo completo
+              verificados en producción.
+
+==============================================================================

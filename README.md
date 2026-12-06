@@ -180,6 +180,7 @@ Los archivos de `src/` se mantienen planos a propósito: Apps Script usa nombres
 
 Documentación:
 
+- [Estado del proyecto](docs/ESTADO-PROYECTO.txt) — qué está hecho y qué falta
 - [Instalación](docs/INSTALAR.txt)
 - [Manual de usuario](docs/manual-usuario/MANUAL-USUARIO.html)
 - [Webhook opcional](extras/webhook/)
