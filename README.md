@@ -17,16 +17,56 @@ La copia en GitHub Pages sigue disponible en https://shoyosb-maker.github.io/crm
 En esta fase:
 
 - No usa Apps Script ni login.
-- Los pedidos, cotizaciones, ajustes y envíos se guardan en `localStorage` del navegador.
-- Es un modo local: los datos no se comparten entre usuarios, ni entre navegadores, ni se sincronizan con Google Sheets.
-- El backend de Apps Script sigue en `src/` para la siguiente fase, pero `index.html` no lo llama.
+- **Los pedidos, cotizaciones, envíos y ajustes se guardan en el servidor** (SQLite), compartidos entre navegadores y usuarios.
+- Las pantallas de pipeline, cuentas, bandeja, conversaciones y analítica siguen mostrando datos de demostración.
+- El backend de Apps Script sigue en `src/` como referencia histórica, pero ya no se usa.
 
 ### Arquitectura actual
 
-- **Servidor Hetzner + nginx**: sirve `index.html` y el manual en `/manual/` sobre HTTPS con HTTP/2.
-- **Navegador**: guarda el estado del CRM en `localStorage` (clave `lgcrm.payload.v1`).
+- **nginx**: sirve `index.html` y el manual en `/manual/` sobre HTTPS con HTTP/2, y publica la API en `/api/`.
+- **Node.js 22 + SQLite** (`server/`): API JSON en `127.0.0.1:8787`, servicio `luxe-grip-api`. La base vive en `/var/lib/luxe-grip/crm.db`.
+- **Navegador**: `index.html` llama a `/api/rpc/<método>`. Si el servidor no responde, cae al modo local con `localStorage` para no bloquear la interfaz.
 - **GitHub**: fuente de verdad del código. El servidor se sincroniza solo cada 2 minutos.
-- **Apps Script + Google Sheets**: quedan en pausa para la fase de sincronización multiusuario.
+
+### API
+
+Todas las llamadas son `POST /api/rpc/<método>` con JSON en el cuerpo y responden `{ "result": ... }` o `{ "error": "..." }`.
+
+| Método | Qué hace |
+| --- | --- |
+| `bootstrap` | Marca, ajustes, cuota y conteos iniciales. |
+| `accountsList` | Cuentas disponibles para pedidos y envíos. |
+| `inventoryData` | Pedidos, resumen, materiales y torre de envíos. |
+| `createCustomOrder`, `updateCustomOrder`, `deleteCustomOrder` | Alta, edición y borrado de pedidos. |
+| `customOrderDetail`, `customOrderOptions` | Ficha del pedido y buscador para cotizar. |
+| `quotesData`, `quoteDetail`, `createQuote` | Cotizaciones. |
+| `addQuoteItem`, `saveQuote`, `sendQuote` | Partidas, descuento, envío y firma. |
+| `createShipment`, `shipmentData` | Orden de envío con guía; el pedido pasa a Enviado. |
+| `settingsData`, `saveSettings` | Ajustes del CRM. |
+| `clearData` | Borra pedidos, cotizaciones y envíos (conserva cuentas y ajustes). |
+
+`GET /api/health` devuelve estado y conteos, útil para monitoreo.
+
+### Base de datos y respaldos
+
+SQLite en modo WAL, con estas tablas: `accounts`, `custom_orders`, `shipments`,
+`shipment_events`, `quotes`, `quote_items`, `settings`.
+
+Respaldo diario a las 03:30 UTC en `/var/backups/luxe-grip/` (comprimido, se
+conservan 14 días) mediante `luxe-grip-backup.timer`. Para respaldar ahora:
+
+```bash
+ssh root@5.222.54.191 luxe-grip-backup
+```
+
+Restaurar un respaldo:
+
+```bash
+systemctl stop luxe-grip-api
+gunzip -c /var/backups/luxe-grip/crm-AAAAMMDD-HHMM.db.gz > /var/lib/luxe-grip/crm.db
+chown luxegrip:luxegrip /var/lib/luxe-grip/crm.db
+systemctl start luxe-grip-api
+```
 
 ### DNS
 
@@ -46,6 +86,7 @@ El servidor clona el repositorio en `/opt/luxe-grip/repo` y un timer de systemd
 1. `git fetch` + `git reset --hard origin/main`
 2. Copia `index.html` a `/var/www/luxe-grip/index.html`
 3. Copia `docs/manual-usuario/` a `/var/www/luxe-grip/manual/`
+4. Si cambió `server/`, sincroniza `/opt/luxe-grip/api` y reinicia `luxe-grip-api`
 
 No hay secretos en el servidor: el repositorio es público y solo se lee.
 
@@ -56,6 +97,9 @@ Comandos útiles (SSH como `root@5.222.54.191`):
 | `luxe-grip-deploy` | Fuerza la sincronización inmediata. |
 | `systemctl status luxe-grip-deploy.timer` | Estado del despliegue automático. |
 | `journalctl -u luxe-grip-deploy.service -n 20` | Historial de despliegues. |
+| `systemctl restart luxe-grip-api` | Reinicia la API (Node). |
+| `journalctl -u luxe-grip-api -n 50` | Logs de la API. |
+| `luxe-grip-backup` | Respaldo inmediato de la base de datos. |
 | `nginx -t && systemctl reload nginx` | Valida y recarga la configuración web. |
 | `certbot certificates` | Muestra el certificado y su fecha de expiración. |
 
@@ -73,113 +117,66 @@ redirige HTTP a HTTPS y activa la renovación automática (`certbot.timer`).
 Renovación: `certbot.timer` corre dos veces al día; el certificado dura 90 días.
 Para probar sin gastar cuota: `certbot renew --dry-run --no-random-sleep-on-renew`.
 
-## Arquitectura de la fase Apps Script (en pausa)
+## Arquitectura de la fase Apps Script (histórica)
 
-- **Apps Script**: sirve la aplicación web (`doGet`), expone la API interna (`App.api`) y procesa el webhook de Meta (`doPost`).
-- **Google Sheets**: guarda todos los datos en una hoja creada automáticamente la primera vez. El ID se guarda en las propiedades del script, no en el código.
-- **Google Drive**: guarda los bocetos de los pedidos y los respaldos/exportaciones.
-- **GitHub**: guarda únicamente el código fuente. Los datos y credenciales no se suben al repositorio.
+`src/` conserva el proyecto original de Google Apps Script. Ya no se despliega ni
+se usa desde el CRM; queda como referencia de la lógica de negocio que se portó a
+`server/`.
 
-## Requisitos
+- **Apps Script**: servía la aplicación web (`doGet`), exponía la API interna (`App.api`) y procesaba el webhook de Meta (`doPost`).
+- **Google Sheets**: guardaba todos los datos en una hoja creada automáticamente la primera vez.
+- **Google Drive**: guardaba los bocetos de los pedidos y los respaldos/exportaciones.
 
-- Cuenta de Google.
-- Node.js 16 o superior.
-- `clasp` instalado:
+## Requisitos para desarrollar
 
-```powershell
-npm install -g @google/clasp
-```
+- Node.js 22 o superior (el backend usa `node:sqlite`).
+- Opcional: `clasp` si vas a tocar `src/`.
 
-## Abrir el CRM estático
+## Desarrollo local
 
-No requiere instalar nada: abre [`index.html`](index.html) o visita la URL de GitHub Pages. Los cambios se guardan en el navegador.
-
-## Instalación de la fase Apps Script
-
-1. Clona el repositorio:
+El CRM necesita la API para mostrar datos reales. Sin ella arranca en modo local.
 
 ```powershell
-git clone https://github.com/shoyosb-maker/crm-luxe-grip.git
-cd crm-luxe-grip
+node --experimental-sqlite server/server.js
 ```
 
-2. Crea la configuración local de clasp a partir del ejemplo:
+Por defecto escucha en `127.0.0.1:8787` y crea la base en `server/data/crm.db`.
+Variables: `PORT`, `HOST`, `DB_PATH`.
+
+Pruebas rápidas de la API:
 
 ```powershell
-Copy-Item .clasp.example.json .clasp.json
+curl http://127.0.0.1:8787/api/health
 ```
 
-3. Edita `.clasp.json` y reemplaza `TU_SCRIPT_ID` por el ID del proyecto de Apps Script (Apps Script → Configuración del proyecto → ID de la secuencia de comandos). El ejemplo ya trae `rootDir: "src"`, así que `clasp push` sube solo la carpeta `src/`.
+## Despliegue
 
-4. Inicia sesión y sube el proyecto:
-
-```powershell
-clasp login
-clasp push --force
-clasp open-script
-```
-
-5. En el editor de Apps Script ejecuta **`firstRun`** y autoriza los permisos (Sheets, Drive y Gmail).
-
-6. Publica la aplicación web:
-
-- **Implementar → Nueva implementación**
-- Tipo: **Aplicación web**
-- Ejecutar como: **Yo**
-- Quién tiene acceso: **Cualquier persona**
-
-La URL `/exec` es la API de la fase Apps Script; el CRM visible para el usuario es `index.html` en GitHub Pages.
-
-## Datos y respaldos (fase Apps Script)
-
-La primera ejecución crea la hoja **Luxe Grip CRM · Datos**. Desde el editor de Apps Script puedes ejecutar estas funciones:
-
-| Función | Qué hace |
-| --- | --- |
-| `abrirHojaDatos()` | Muestra la URL de la hoja de datos. |
-| `estadoDatos()` | Lista las pestañas y cuántas filas tiene cada una. |
-| `respaldarDatos()` | Crea una copia de la hoja en Drive. |
-| `exportarDatosJSON()` | Exporta todas las pestañas a un JSON en Drive. |
-| `repararHojas()` | Sincroniza las hojas con el esquema actual (agrega columnas nuevas). |
-| `verWebhook()` | Muestra la URL y el verify token del webhook del CRM. |
-| `definirTokenWebhook(token)` | Define el verify token del webhook. |
-| `resetDemo()` | Recarga los datos de demostración. |
-| `clearData()` | Vacía las hojas de datos (no borra la hoja). |
-
-El inventario de pedidos arranca **vacío**. Los envíos de demostración sí se precargan.
-
-En el modo local de `index.html`, los datos se manejan desde **Ajustes → Datos**: **Recargar demo** restaura la copia inicial y **Vaciar** borra pedidos, cotizaciones y envíos guardados en el navegador.
+Cualquier push a `main` se publica solo en el servidor en menos de 2 minutos:
+`index.html` al webroot y `server/` a la API con reinicio del servicio.
 
 ## Estructura del proyecto
 
 ```text
 .
-├── index.html            # CRM estático que se publica en GitHub Pages
-├── src/                  # backend Apps Script (fase siguiente)
-│   ├── appsscript.json
-│   ├── Code.gs
-│   ├── Config.gs
-│   ├── Store.gs
-│   ├── Auth.gs
-│   ├── Seed.gs
-│   ├── Mail.gs
-│   ├── Logo.gs
-│   ├── CustomOrders.gs
-│   ├── Admin.gs
-│   ├── Api.gs
-│   ├── Chat.gs
-│   └── *.html            # Index, Styles, Js*, datos y modelos
+├── index.html            # CRM (UI + lógica) que se publica en el servidor
+├── server/               # API Node + SQLite
+│   ├── server.js         # HTTP, ruteo /api/rpc, /api/health
+│   ├── api.js            # lógica de negocio (pedidos, cotizaciones, envíos)
+│   ├── db.js             # esquema, migraciones y datos iniciales
+│   ├── seed/             # cuentas, ajustes y marca iniciales
+│   └── ops/              # respaldo de la base de datos
+├── src/                  # Apps Script original (histórico, no se despliega)
 ├── docs/                 # instalación, manual, notas y vista previa
 ├── assets/               # imágenes y logo
 ├── blender/              # fuentes de modelos 3D
 ├── tools/                # scripts de generación
 ├── extras/webhook/       # endpoint opcional (Apps Script aparte)
-└── .github/workflows/    # despliegue automático
+└── .github/workflows/    # despliegue automático a Apps Script (histórico)
 ```
 
-Los archivos de `src/` se mantienen planos a propósito: Apps Script usa nombres planos (`Index`, `Code`, `JsInventory`, etc.) y `clasp` los sube así. No los muevas a subcarpetas dentro de `src/` sin ajustar los `include()` y el manifiesto.
+`index.html` es la versión desplegable del CRM: incluye estilos, lógica y datos demo, y no necesita build. `docs/preview.html` es la copia local de trabajo.
 
-`index.html` es la versión desplegable del CRM estático: incluye estilos, lógica y datos demo, y no necesita build. `docs/preview.html` es la copia local de trabajo; el archivo de la raíz es el que sirve GitHub Pages.
+Los archivos de `src/` se mantienen planos a propósito: Apps Script usa nombres planos (`Index`, `Code`, `JsInventory`, etc.).
 
 Documentación:
 
@@ -189,47 +186,18 @@ Documentación:
 
 ## GitHub y secretos
 
-- `index.html` no usa secretos: el modo local guarda los datos en el navegador.
+- `index.html` no usa secretos: habla con `/api` en el mismo dominio.
+- La base de datos vive en el servidor (`/var/lib/luxe-grip/crm.db`) y nunca se sube al repositorio.
 - `.clasp.json` está en `.gitignore`: contiene el Script ID de tu proyecto y no debe compartirse.
 - `.clasprc.json` (credenciales de clasp) vive en tu carpeta de usuario y nunca debe subirse.
-- Los tokens de Meta, USPS y demás se configuran desde **Ajustes** del CRM y se guardan en la hoja/propiedades del script, no en el código.
-- La hoja de datos y los archivos de Drive no forman parte del repositorio.
+- Los tokens de Meta, USPS y demás se configuran desde **Ajustes** del CRM y se guardan en la base de datos del servidor, no en el código.
+- La base de datos y los respaldos no forman parte del repositorio.
 
-## Despliegue automático desde GitHub
+## Despliegue (histórico: Apps Script)
 
-El workflow [`.github/workflows/deploy-appsscript.yml`](.github/workflows/deploy-appsscript.yml) corresponde a la fase Apps Script: sube el backend a Apps Script y actualiza la implementación web en cada push a `main` que toque `src/`. Los cambios de `index.html` no lo disparan; GitHub Pages publica el CRM estático por separado.
+El workflow [`.github/workflows/deploy-appsscript.yml`](.github/workflows/deploy-appsscript.yml) pertenece a la etapa anterior: subía `src/` a Google Apps Script. Ya no es necesario para el CRM actual, que se despliega desde el servidor.
 
-Configura estos secretos en **Settings → Secrets and variables → Actions**:
-
-| Secret | Valor |
-| --- | --- |
-| `CLASPRC_JSON` | Contenido completo de `~/.clasprc.json` |
-| `CLASP_SCRIPT_ID` | `1V4OxE1fAYjOjcxC3bm-7H0Su0RBQw-wnqQDTcdqmlZLRaT7glIgm1hza` |
-| `CLASP_DEPLOYMENT_ID` | `AKfycbzCY-fMtjN7brRJOpEwniBcYjxcUwprqQUzEoIGHBQMkNWlbt8hyBw1CLeJ7zFH7YzA` |
-
-Para obtener `CLASPRC_JSON` sin mostrarlo en pantalla:
-
-```powershell
-Get-Content "$env:USERPROFILE\.clasprc.json" -Raw | Set-Clipboard
-```
-
-Pégalo en el secret. No lo compartas ni lo subas al repositorio.
-
-Para ejecutar el despliegue manualmente: **Actions → Deploy to Google Apps Script → Run workflow**.
-
-El workflow:
-
-1. Instala `clasp`.
-2. Escribe las credenciales y `.clasp.json` desde los secretos.
-3. Ejecuta `clasp push --force`.
-4. Crea una versión nueva.
-5. Actualiza la implementación indicada en `CLASP_DEPLOYMENT_ID`, por lo que la URL `/exec` no cambia.
-
-Si faltan `CLASPRC_JSON` o `CLASP_SCRIPT_ID`, el workflow termina con una advertencia y omite el despliegue; no marca el repositorio como fallido. Cuando agregues los secretos, el siguiente push (o una ejecución manual) ya despliega.
-
-> **Seguridad:** `CLASPRC_JSON` da acceso a tu cuenta de Google. Mantén el repositorio privado y rota el token si se filtra. GitHub cifra los secretos, pero cualquier persona con permiso de escritura en el repositorio puede usarlos.
-
-> **Nota:** clasp usa el cliente OAuth público de Google, que será desactivado en 2027. Para producción a largo plazo, configura tu propio cliente OAuth.
+Si alguna vez quieres retomarlo, necesita los secretos `CLASPRC_JSON`, `CLASP_SCRIPT_ID` y `CLASP_DEPLOYMENT_ID` en **Settings → Secrets and variables → Actions**; si faltan, el workflow termina con una advertencia y no falla.
 
 ## Actualizar una instalación
 

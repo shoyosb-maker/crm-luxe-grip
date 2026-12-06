@@ -4,9 +4,10 @@ Proyecto de Google Apps Script + HTML Service
 Versión 1.0.0
 ==============================================================================
 
-NOTA: la interfaz principal actual es index.html en GitHub Pages, en modo local
-(los datos se guardan en el navegador). Esta guía describe la fase Apps Script +
-Google Sheets, que queda en pausa para la siguiente etapa.
+NOTA: la interfaz actual se sirve en https://crmluxegrip.online desde un
+servidor Hetzner, con API Node + SQLite (carpeta server/ del repositorio) y
+despliegue automático desde GitHub. Esta guía describe la instalación histórica
+en Google Apps Script + Google Sheets, que ya no se usa en producción.
 
 Contenido
   1. Qué incluye
