@@ -188,6 +188,14 @@ destino, ETA, estado y valor). Los filtros por estado, el buscador y las accione
   general y, si tampoco hay, al primer proveedor con clave (`ai.resolveProvider`).
 - Las **imágenes** del chat se mandan al proveedor de visión (`vision`); los **PDF** solo los
   lee Anthropic.
+- **Qwen tiene un servidor por tipo de plan** y la clave solo funciona en el suyo:
+  `sk-…` (pago por uso) → `dashscope-intl.aliyuncs.com`; `sk-sp-…` (Token/Coding Plan)
+  → `token-plan.ap-southeast-1.maas.aliyuncs.com` o `coding-intl.dashscope.aliyuncs.com`.
+  La base URL se deduce de la clave (`ai.qwenBase`), se puede forzar en el campo
+  *Servidor de Qwen* (`qwen_base_url`) y **Probar** recorre los candidatos y guarda el
+  que responde. La voz usa el mismo servidor y los modelos de audio del plan
+  (`qwen-audio-3.0-asr-flash` / `qwen-audio-3.0-tts-plus` en suscripción,
+  `qwen-audio-3.1-…` en pago por uso).
 - **Voz (Qwen)**: la tarea *Audios y transcripción* decide quién transcribe — Qwen
   (`qwen-audio-3.1-asr-flash`) o Whisper de OpenAI; si el elegido falla se prueba el otro.
   Las **notas de voz de WhatsApp** se descargan de Meta, se transcriben en segundo plano y

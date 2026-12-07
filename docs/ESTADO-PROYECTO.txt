@@ -220,6 +220,10 @@ cambios ya persisten en el servidor.
       enmascarada, fecha, modelos propios, Probar y Quitar. Se pueden tener
       DeepSeek, Kimi y Qwen conectados a la vez y cada tarea usa el suyo;
       un campo vacío nunca borra la clave guardada.
+  [x] Qwen por plan: las claves sk-sp- (Token/Coding Plan) usan su propio
+      servidor y las sk- el de pago por uso. El servidor se deduce de la
+      clave, se puede fijar a mano y Probar lo detecta y lo guarda; la voz
+      toma el mismo servidor y los modelos de audio del plan.
   [x] Inventario con cuatro formas de ver la lista (Completa, Tarjetas,
       Compacta y Lista) para pedidos y para la torre de envíos; la vista
       elegida se recuerda en el navegador y el buscador y los filtros

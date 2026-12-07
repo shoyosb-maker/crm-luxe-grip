@@ -10,6 +10,23 @@
 const TIMEOUT_MS = 45000;
 const MAX_STEPS = 5;
 
+/**
+ * Qwen (Model Studio) tiene un servidor por tipo de plan y la clave solo
+ * funciona en el suyo: el plan de pago por uso (sk-…) en dashscope-intl y
+ * los planes de suscripción (sk-sp-…) en token-plan o coding-intl.
+ */
+const QWEN_BASE = 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1';
+const QWEN_BASE_TOKEN = 'https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1';
+const QWEN_BASE_CODING = 'https://coding-intl.dashscope.aliyuncs.com/compatible-mode/v1';
+
+/** Servidor de Qwen: el guardado en Ajustes manda; si no, se deduce de la clave. */
+function qwenBase(apiKey, override) {
+  const manual = String(override || '').trim().replace(/\/+$/, '');
+  if (manual) return manual;
+  if (/^sk-sp-/.test(String(apiKey || '').trim())) return QWEN_BASE_TOKEN;
+  return QWEN_BASE;
+}
+
 const PROVIDERS = {
   deepseek: {
     label: 'DeepSeek',
@@ -59,7 +76,7 @@ const PROVIDERS = {
     fast: 'qwen3.8-flash',
     smart: 'qwen4-max',
     caps: { vision: true, pdf: false },
-    note: 'qwen3.8-flash para lo rápido y qwen4-max para análisis; los dos ven imágenes.'
+    note: 'Clave sk-… = pago por uso (dashscope-intl); sk-sp-… = suscripción (token-plan). Probar ajusta el servidor solo.'
   }
 };
 
@@ -124,7 +141,8 @@ function modelFor(provider, tier, overrides) {
   return tier === 'smart' ? info.smart : info.fast;
 }
 
-function endpoint(provider) {
+function endpoint(provider, apiKey, baseUrl) {
+  if (provider === 'qwen') return qwenBase(apiKey, baseUrl) + '/chat/completions';
   return providerInfo(provider).url;
 }
 
@@ -148,8 +166,12 @@ async function postJson(url, headers, body) {
   try { data = raw ? JSON.parse(raw) : null; } catch (err) { data = null; }
 
   if (!res.ok) {
-    const detail = (data && (data.error && (data.error.message || data.error.type))) || raw.slice(0, 200);
-    if (res.status === 401 || res.status === 403) throw new Error('La API key de la IA no es válida o no tiene permisos (' + res.status + ').');
+    const detail = (data && (data.error && (data.error.message || data.error.type)))
+      || (data && data.message) || raw.slice(0, 200);
+    if (res.status === 401 || res.status === 403) {
+      throw new Error('La API key de la IA no es válida o no tiene permisos (' + res.status + ')' +
+        (detail ? ': ' + detail : '.'));
+    }
     if (res.status === 402) throw new Error('La cuenta de IA no tiene saldo disponible (402).');
     if (res.status === 429) throw new Error('Límite de uso de la IA alcanzado (429). Espera un momento.');
     throw new Error('Error ' + res.status + ' del proveedor de IA: ' + detail);
@@ -178,7 +200,7 @@ function toAnthropicTools(tools) {
 }
 
 /** Una llamada al modelo. Devuelve texto, herramientas pedidas y el mensaje nativo. */
-async function callModel({ provider, apiKey, model, system, messages, tools }) {
+async function callModel({ provider, apiKey, model, system, messages, tools, baseUrl }) {
   const info = providerInfo(provider);
   const apiTools = tools && tools.length ? tools : [];
 
@@ -214,7 +236,7 @@ async function callModel({ provider, apiKey, model, system, messages, tools }) {
     body.tools = toOpenAiTools(apiTools);
     body.tool_choice = 'auto';
   }
-  const data = await postJson(info.url, {
+  const data = await postJson(endpoint(provider, apiKey, baseUrl), {
     'Content-Type': 'application/json',
     Authorization: 'Bearer ' + apiKey
   }, body);
@@ -270,7 +292,7 @@ function messageText(content) {
  * Bucle de agente: habla con el modelo y ejecuta las herramientas que pida.
  * `executeTool(name, args)` devuelve un objeto serializable.
  */
-async function runAgent({ provider, apiKey, model, system, history, tools, executeTool }) {
+async function runAgent({ provider, apiKey, model, system, history, tools, executeTool, baseUrl }) {
   const info = providerInfo(provider);
   const steps = [];
   let messages = toProviderMessages(provider, history);
@@ -278,7 +300,7 @@ async function runAgent({ provider, apiKey, model, system, history, tools, execu
   let usage = { prompt: 0, completion: 0 };
 
   for (let step = 0; step < MAX_STEPS; step++) {
-    const result = await callModel({ provider, apiKey, model, system, messages, tools });
+    const result = await callModel({ provider, apiKey, model, system, messages, tools, baseUrl });
     if (result.usage) {
       usage.prompt += Number(result.usage.prompt_tokens || result.usage.input_tokens || 0);
       usage.completion += Number(result.usage.completion_tokens || result.usage.output_tokens || 0);
@@ -332,6 +354,10 @@ module.exports = {
   pickTier,
   modelFor,
   endpoint,
+  qwenBase,
+  QWEN_BASE,
+  QWEN_BASE_TOKEN,
+  QWEN_BASE_CODING,
   runAgent,
   callModel,
   messageText

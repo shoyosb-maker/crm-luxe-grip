@@ -15309,14 +15309,23 @@ var qrcode = function() {
                         '<input type="text" name="ai_model_smart_' + App.esc(p.key) + '" value="' + App.esc(propio.smart || '') +
                           '" placeholder="' + App.esc(auto.smart || 'auto') + '"></label>' +
                     '</div>' +
+                    (p.key === 'qwen'
+                      ? '<label class="field field-key"><span>Servidor de Qwen (opcional)</span>' +
+                          '<input type="text" name="qwen_base_url" value="' + App.esc(((data.ai || {}).baseUrlSaved) || '') +
+                            '" placeholder="' + App.esc(((data.ai || {}).baseUrl) || 'auto') + '"></label>'
+                      : '') +
                   '</div>';
                 }).join('') +
               '</div>' +
               '<div class="xs muted" style="margin:16px 0 8px">Voz (Qwen): notas de voz de WhatsApp y audios del asistente</div>' +
               '<div class="ship-two">' +
-                field('Servidor de voz', 'qwen_audio_host', s.qwen_audio_host || 'dashscope-intl.aliyuncs.com') +
+                field('Servidor de voz', 'qwen_audio_host', s.qwen_audio_host || '', 'text', 'placeholder="auto: el mismo de Qwen"') +
                 field('Voz del asistente', 'qwen_voice', s.qwen_voice || 'longanhuan_v3.1') +
               '</div>' +
+              '<div class="xs muted" style="margin-top:6px">En uso: ' +
+                App.esc(((data.ai || {}).voz || {}).host || 'sin servidor') +
+                ' · ASR ' + App.esc((((data.ai || {}).voz || {}).asrModel) || 'sin modelo') +
+                ' · TTS ' + App.esc((((data.ai || {}).voz || {}).ttsModel) || 'sin modelo') + '</div>' +
               '<div class="flex" style="gap:8px;margin-top:12px;flex-wrap:wrap">' +
                 '<button type="button" class="btn btn-primary btn-sm" data-act="ai-save">' + App.icon('save') + 'Guardar IA</button>' +
                 '<button type="button" class="btn btn-ghost btn-sm" data-act="ai-test">' + App.icon('bolt') + 'Probar general</button>' +
@@ -15956,6 +15965,7 @@ var qrcode = function() {
       keys: keys,
       models: models,
       routes: routes,
+      baseUrl: values.qwen_base_url,
       voice: { host: values.qwen_audio_host, voice: values.qwen_voice }
     }).then(function (res) {
       var guardadas = res.savedKeys || [];
@@ -16017,7 +16027,9 @@ var qrcode = function() {
         size: 'sm',
         body: '<div class="banner good">' + icon('check_circle') +
             '<div>Conexión correcta con <b>' + esc(res.providerLabel || res.provider) + '</b>' +
-            '<div class="xs muted" style="margin-top:2px">Modelo: ' + esc(res.model) + '</div></div></div>' +
+            '<div class="xs muted" style="margin-top:2px">Modelo: ' + esc(res.model) +
+              (res.baseUrl ? ' · Servidor: ' + esc(String(res.baseUrl).replace(/^https?:\/\//, '').replace(/\/compatible-mode.*$/, '')) : '') +
+            '</div></div></div>' +
           '<div class="ai-bubble" style="margin-top:10px">' + esc(res.reply) + '</div>',
         footer: '<button class="btn btn-primary" data-act="close-modal">Cerrar</button>'
       });

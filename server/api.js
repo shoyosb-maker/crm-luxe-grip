@@ -389,13 +389,28 @@ function attachmentsFor(refId) {
 }
 
 /** Ajustes de voz (Qwen ASR/TTS). */
+/**
+ * Ajustes de voz. Si no hay servidor guardado se usa el mismo de Qwen
+ * (plan de pago por uso o de suscripción) y los modelos de audio que
+ * corresponden a ese plan.
+ */
 function voiceSettings() {
   const s = publicSettings();
+  const r = rawSettings();
+  const claveQwen = String(r.ai_key_qwen || '');
+  const planToken = /^sk-sp-/.test(claveQwen);
+  const base = ai.qwenBase(claveQwen, r.qwen_base_url);
+  const hostDerivado = String(base).replace(/^https?:\/\//i, '').split('/')[0];
+  // El host guardado manda, salvo que sea el de pago por uso y la clave sea
+  // de suscripción (en ese caso la clave solo vale en el servidor del plan).
+  const guardado = String(s.qwen_audio_host || '').trim();
+  const explicito = guardado && !(planToken && guardado === voice.hostOf(''));
   return {
-    host: s.qwen_audio_host,
+    host: explicito ? guardado : hostDerivado,
     voice: s.qwen_voice,
-    asrModel: s.qwen_asr_model,
-    ttsModel: s.qwen_tts_model
+    asrModel: String(r.qwen_asr_model || '').trim() || (planToken ? 'qwen-audio-3.0-asr-flash' : voice.DEFAULT_ASR),
+    ttsModel: String(r.qwen_tts_model || '').trim() || (planToken ? 'qwen-audio-3.0-tts-plus' : voice.DEFAULT_TTS),
+    planToken
   };
 }
 
@@ -609,7 +624,7 @@ function publicSettings() {
       return acc;
     }, {}),
     ai_routes: aiRoutes(s),
-    qwen_audio_host: s.qwen_audio_host || voice.hostOf(''),
+    qwen_audio_host: s.qwen_audio_host || '',
     qwen_voice: s.qwen_voice || voice.DEFAULT_VOICE,
     qwen_asr_model: s.qwen_asr_model || voice.DEFAULT_ASR,
     qwen_tts_model: s.qwen_tts_model || voice.DEFAULT_TTS,
@@ -1785,7 +1800,7 @@ const SETTING_KEYS = new Set([
   'email_from', 'email_from_name', 'email_user', 'email_host', 'email_port', 'email_reply_to',
   'ship_from_name', 'ship_from_line1', 'ship_from_city', 'ship_from_phone', 'ship_from_email',
   'ai_provider', 'ai_api_key', 'ai_key_deepseek', 'ai_key_openai', 'ai_key_anthropic', 'ai_key_kimi', 'ai_key_qwen',
-  'qwen_audio_host', 'qwen_voice', 'qwen_asr_model', 'qwen_tts_model',
+  'qwen_base_url', 'qwen_audio_host', 'qwen_voice', 'qwen_asr_model', 'qwen_tts_model',
   'ai_model_fast', 'ai_model_smart'
 ]);
 
@@ -3149,6 +3164,12 @@ function aiKeysSet(s) {
   return out;
 }
 
+/** Servidor de Qwen guardado en Ajustes (vacío = se deduce de la clave). */
+function aiBaseUrl(s) {
+  const raw = s || rawSettings();
+  return String(raw.qwen_base_url || '').trim();
+}
+
 /** Reparto por tarea: qué proveedor atiende cada tipo de trabajo. */
 function aiRoutes(s) {
   const raw = s || rawSettings();
@@ -3244,6 +3265,8 @@ function aiConfig() {
     tasks: ai.TASKS,
     providerModels,
     voz,
+    baseUrl: ai.qwenBase(String(s.ai_key_qwen || ''), aiBaseUrl(s)),
+    baseUrlSaved: aiBaseUrl(s),
     models: {
       fast: ai.modelFor(cfg.provider, 'fast', cfg.models[cfg.provider]),
       smart: ai.modelFor(cfg.provider, 'smart', cfg.models[cfg.provider])
@@ -3331,6 +3354,11 @@ function aiSaveConfig(payload) {
   upsert.run('ai_models', JSON.stringify(overrides));
 
   // Voz de Qwen (ASR/TTS): host, voz y modelos.
+  if (p.baseUrl !== undefined) {
+    const base = text(p.baseUrl, 200);
+    if (base) upsert.run('qwen_base_url', base);
+    else del.run('qwen_base_url');
+  }
   if (p.voice && typeof p.voice === 'object') {
     if (p.voice.host !== undefined) upsert.run('qwen_audio_host', text(p.voice.host, 120));
     if (p.voice.voice !== undefined) upsert.run('qwen_voice', text(p.voice.voice, 60));
@@ -5366,7 +5394,8 @@ async function aiAgent(payload) {
     system: AI_SYSTEM,
     history: limpio,
     tools: AI_TOOLS,
-    executeTool: executeAiTool
+    executeTool: executeAiTool,
+    baseUrl: aiBaseUrl()
   });
 
   const steps = result.steps.map((s) => ({
@@ -5401,28 +5430,60 @@ async function aiTest(payload) {
   // Prueba el proveedor elegido para "Conversación general" (o el indicado).
   const provider = ai.PROVIDERS[p.provider] ? String(p.provider) : cfg.provider;
   const info = ai.providerInfo(provider);
-  const apiKey = String(rawSettings()[info.keySetting] || '');
+  const settings = rawSettings();
+  const apiKey = String(settings[info.keySetting] || '');
   if (!apiKey) throw new Error('Falta la API key de IA para ' + info.label);
 
   const caps = info.caps || {};
   const model = ai.modelFor(provider, 'fast', cfg.models[provider]);
-  const res = await ai.callModel({
-    provider,
-    apiKey,
-    model,
-    system: 'Responde en español, en una sola frase corta.',
-    messages: [{ role: 'user', content: String(p.prompt || 'Confirma en una frase que la conexión funciona y di qué modelo eres.') }],
-    tools: []
-  });
-  return {
-    ok: true,
-    provider,
-    providerLabel: info.label,
-    model,
-    vision: Boolean(caps.vision),
-    pdf: Boolean(caps.pdf),
-    reply: res.text
-  };
+  const prompt = String(p.prompt || 'Confirma en una frase que la conexión funciona y di qué modelo eres.');
+
+  // Qwen tiene un servidor por tipo de plan (pago por uso o suscripción) y la
+  // clave solo vale en el suyo, así que se prueban los candidatos y se guarda
+  // el que responde.
+  const bases = provider === 'qwen'
+    ? [aiBaseUrl(settings), ai.QWEN_BASE_TOKEN, ai.QWEN_BASE, ai.QWEN_BASE_CODING].filter(Boolean)
+    : [''];
+  const probados = [];
+  let ultimoError = null;
+  let errorClave = null;
+  for (const base of bases) {
+    if (probados.includes(base)) continue;
+    probados.push(base);
+    try {
+      const res = await ai.callModel({
+        provider,
+        apiKey,
+        model,
+        system: 'Responde en español, en una sola frase corta.',
+        messages: [{ role: 'user', content: prompt }],
+        tools: [],
+        baseUrl: base
+      });
+      if (provider === 'qwen') {
+        db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+          .run('qwen_base_url', base);
+      }
+      return {
+        ok: true,
+        provider,
+        providerLabel: info.label,
+        model,
+        baseUrl: base,
+        vision: Boolean(caps.vision),
+        pdf: Boolean(caps.pdf),
+        reply: res.text
+      };
+    } catch (err) {
+      const msg = String((err && err.message) || '');
+      ultimoError = err;
+      // Se prueban otros servidores solo si el fallo es de credenciales o de
+      // ruta; los errores reales del modelo se devuelven tal cual.
+      if (!/\b(401|403|404)\b/.test(msg)) throw err;
+      if (/\b(401|403)\b/.test(msg) && !errorClave) errorClave = err;
+    }
+  }
+  throw errorClave || ultimoError || new Error('No se pudo probar la IA');
 }
 
 
