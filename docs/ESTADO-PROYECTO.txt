@@ -395,8 +395,11 @@ cambios ya persisten en el servidor.
       qrcode-generator MIT), datos del envio, firmas y pie. Las imagenes
       se incrustan con server/png.js (lector PNG propio: RGB + alfa como
       XObject con SMask). En simulación el mensaje queda
-      simulado pero el PDF queda visible y descargable; en real se envía
-      el texto con el enlace de rastreo por WhatsApp. Total de
+      simulado pero el PDF queda visible y descargable; en real se sube el
+      PDF a Meta (/media) y se envia como documento de WhatsApp con el
+      numero de guia como pie; si Meta lo rechaza, cae al texto con el
+      enlace de rastreo y el motivo queda anotado (fuera de la ventana de
+      24 h solo valen plantillas, error 131047). Total de
       herramientas del agente: 45.
   [x] Aviso de versión nueva: /api/health incluye build (mtime de
       index.html) y la app lo compara cada 90 s y al volver a la pestaña;

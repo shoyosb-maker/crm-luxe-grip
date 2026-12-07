@@ -2665,6 +2665,39 @@ function orderSnapshot(row) {
   };
 }
 
+/** Sube un archivo a los servidores de Meta y devuelve su media id. */
+async function subirMediaWhatsApp(buffer, nombre, mime) {
+  const s = publicSettings();
+  const phoneId = String(s.wa_phone_id || '');
+  const token = String(s.wa_token || '');
+  if (!phoneId || !token) {
+    return { ok: false, error: 'WhatsApp no está configurado: faltan el Phone Number ID y el Access Token.' };
+  }
+  const form = new FormData();
+  form.append('messaging_product', 'whatsapp');
+  form.append('type', mime || 'application/pdf');
+  form.append('file', new Blob([buffer], { type: mime || 'application/pdf' }), nombre || 'documento.pdf');
+  let res;
+  try {
+    res = await fetch('https://graph.facebook.com/v20.0/' + encodeURIComponent(phoneId) + '/media', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token },
+      body: form,
+      signal: AbortSignal.timeout(60000)
+    });
+  } catch (err) {
+    return { ok: false, error: 'No se pudo subir el archivo a WhatsApp: ' + String((err && err.message) || err) };
+  }
+  const raw = await res.text();
+  let data = null;
+  try { data = raw ? JSON.parse(raw) : null; } catch (err) { data = null; }
+  if (!res.ok || !data || !data.id) {
+    const detalle = (data && data.error && data.error.message) || raw.slice(0, 200);
+    return { ok: false, status: res.status, error: 'WhatsApp rechazó el archivo: ' + detalle };
+  }
+  return { ok: true, id: String(data.id) };
+}
+
 async function enviarWhatsApp(args) {
   const s = publicSettings();
   const phoneId = String(s.wa_phone_id || '');
@@ -2680,11 +2713,31 @@ async function enviarWhatsApp(args) {
 
   const audioUrl = args && args.audio_url ? String(args.audio_url) : '';
   const mensaje = args && args.mensaje ? String(args.mensaje) : '';
-  if (!audioUrl && !mensaje.trim()) return { ok: false, error: 'Falta el mensaje o el audio.' };
+  const documento = args && args.documento && args.documento.buffer ? args.documento : null;
+  if (!audioUrl && !documento && !mensaje.trim()) return { ok: false, error: 'Falta el mensaje o el audio.' };
 
-  const body = audioUrl
-    ? { messaging_product: 'whatsapp', to, type: 'audio', audio: { link: audioUrl } }
-    : { messaging_product: 'whatsapp', to, type: 'text', text: { body: mensaje.slice(0, 4000) } };
+  // Con documento el PDF viaja como archivo de WhatsApp: se sube primero a Meta.
+  let mediaId = '';
+  if (documento) {
+    const subida = await subirMediaWhatsApp(documento.buffer, documento.nombre || 'documento.pdf', documento.mime || 'application/pdf');
+    if (!subida.ok) return subida;
+    mediaId = subida.id;
+  }
+
+  const body = mediaId
+    ? {
+        messaging_product: 'whatsapp',
+        to,
+        type: 'document',
+        document: {
+          id: mediaId,
+          filename: String((documento && documento.nombre) || 'documento.pdf').slice(0, 240),
+          caption: mensaje.slice(0, 1024)
+        }
+      }
+    : audioUrl
+      ? { messaging_product: 'whatsapp', to, type: 'audio', audio: { link: audioUrl } }
+      : { messaging_product: 'whatsapp', to, type: 'text', text: { body: mensaje.slice(0, 4000) } };
 
   let res;
   try {
@@ -2701,12 +2754,16 @@ async function enviarWhatsApp(args) {
   let data = null;
   try { data = raw ? JSON.parse(raw) : null; } catch (err) { data = null; }
   if (!res.ok) {
+    const code = data && data.error && data.error.code;
     const detalle = (data && data.error && data.error.message) || raw.slice(0, 200);
-    return { ok: false, status: res.status, error: 'WhatsApp rechazó el envío: ' + detalle };
+    const extra = code === 131047
+      ? ' Fuera de la ventana de 24 h: Meta solo deja responder con una plantilla aprobada.'
+      : '';
+    return { ok: false, status: res.status, code, error: 'WhatsApp rechazó el envío: ' + detalle + extra };
   }
   return {
     ok: true,
-    tipo: audioUrl ? 'audio' : 'texto',
+    tipo: mediaId ? 'documento' : audioUrl ? 'audio' : 'texto',
     telefono: to,
     mensaje_id: data && data.messages && data.messages[0] ? data.messages[0].id : ''
   };
@@ -3284,10 +3341,23 @@ async function sendGuideToChatAsync(payload) {
       '. Puedes seguir el envío aquí: ' + guide.trackingUrl).trim();
 
   let envio = null;
+  let notaEnvio = '';
   if (!simulado && normKey(slot.thread.canal) === 'whatsapp' && slot.thread.telefono) {
-    // Meta no puede descargar archivos con sesión: se manda el enlace de rastreo.
-    envio = await enviarWhatsApp({ telefono: slot.thread.telefono, mensaje: texto + ' ' + guide.trackingUrl });
-    if (!envio.ok) throw new Error(envio.error || 'No se pudo enviar el WhatsApp');
+    // Primero se intenta el PDF como documento (subida a Meta); si Meta lo
+    // rechaza se manda el texto con el enlace de rastreo, que siempre vale.
+    envio = await enviarWhatsApp({
+      telefono: slot.thread.telefono,
+      mensaje: texto,
+      documento: { buffer: pdf, nombre, mime: 'application/pdf' }
+    });
+    if (!envio.ok) {
+      const motivo = envio.error || 'Meta rechazó el documento';
+      envio = await enviarWhatsApp({ telefono: slot.thread.telefono, mensaje: texto + ' ' + guide.trackingUrl });
+      if (!envio.ok) throw new Error(envio.error || motivo);
+      notaEnvio = 'No se pudo enviar el PDF como documento (' + motivo + '). Se envió el texto con el enlace de rastreo.';
+    } else {
+      notaEnvio = 'Guía enviada por WhatsApp como documento PDF (' + nombre + ').';
+    }
   }
 
   const msg = {
@@ -3301,7 +3371,7 @@ async function sendGuideToChatAsync(payload) {
     externo_msg_id: (envio && envio.mensaje_id) || '',
     estado: simulado ? 'simulado' : 'enviado',
     fecha: nowIso(),
-    meta: simulado ? 'Modo simulación: la guía quedó adjunta y no salió de Meta.' : ''
+    meta: simulado ? 'Modo simulación: la guía quedó adjunta y no salió de Meta.' : notaEnvio
   };
   slot.messages = Array.isArray(slot.messages) ? slot.messages : [];
   slot.messages.push(msg);
@@ -3324,7 +3394,7 @@ async function sendGuideToChatAsync(payload) {
     simulado,
     aviso: simulado
       ? 'Modo simulación: el PDF quedó adjunto en la conversación y el mensaje no salió de Meta.'
-      : 'Guía enviada por WhatsApp.'
+      : notaEnvio
   };
 }
 

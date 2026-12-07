@@ -154,7 +154,11 @@ PDF con `server/png.js`, un lector de PNG propio que separa RGB y transparencia 
 | 2 | Busca el envío: guía/número indicado o el más reciente de la cuenta de esa conversación |
 | 3 | Arma el PDF 102 x 152 mm con los datos reales del envío |
 | 4 | Lo guarda como adjunto (`scope: chat`) y publica el mensaje con `adjunto` |
-| 5 | En simulación el mensaje queda **simulado**; en real manda el texto con el enlace de rastreo por WhatsApp |
+| 5 | En simulación el mensaje queda **simulado**; en real se **sube el PDF a Meta** (`/media`) y se envía como **documento** de WhatsApp con el número de guía como pie |
+
+Si Meta rechaza el archivo (tipo no admitido, token inválido, número sin opt-in…), el envío cae al
+**texto con el enlace de rastreo** y el motivo queda anotado en el mensaje. Fuera de la ventana de
+24 h Meta solo admite plantillas aprobadas (error `131047`), y el mensaje lo explica.
 
 Ejemplo de orden al agente: *"El cliente Héctor pide su guía, envíale la guía por WhatsApp"*.
 La RPC también está expuesta como `sendGuideToChat`.
