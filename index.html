@@ -1344,75 +1344,188 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
   .tabbar button { flex: 0 0 auto; white-space: nowrap; }
 }
 
+/* Componentes móviles del visor (ocultos en escritorio) */
+.visor-mobile-actions { display: none; }
+.visor-menu, .visor-menu-scrim { display: none; }
+.vp-close {
+  display: none; align-items: center; justify-content: center;
+  width: 28px; height: 28px; padding: 0; margin-left: 2px; flex: none;
+  border: 0; border-radius: 50%; background: rgba(120, 130, 150, .18);
+  color: rgba(233, 238, 245, .85); cursor: pointer;
+}
+.vp-close .ms { font-size: 17px; }
+.vp-close:hover { background: rgba(150, 160, 180, .3); color: #FFF; }
+
 @media (max-width: 860px) {
   .app-shell.visor-mode .content {
-    height: auto; overflow: visible; padding: 12px 12px 28px;
+    height: calc(100vh - var(--topbar));
+    height: calc(100dvh - var(--topbar));
+    padding: 0; overflow: hidden;
   }
   .inbox { grid-template-columns: minmax(0, 1fr); }
   .inbox > * { min-width: 0; }
   #lgcrm-local-pill { display: none !important; }
+
+  /* El mapa ocupa toda la pantalla */
   .visor {
-    display: flex; flex-direction: column; gap: 12px;
-    height: auto; min-height: 0; overflow: visible;
-    background: transparent; padding-bottom: 8px;
+    position: relative; display: block;
+    height: 100%; min-height: 0; overflow: hidden;
+    background: var(--lowest); padding: 0;
   }
+  .visor-stage {
+    position: absolute; inset: 0; height: auto;
+    border: 0; border-radius: 0; background: var(--lowest);
+  }
+  .visor-toolbar { display: none; }
+  .visor-legend {
+    position: absolute; left: 10px; bottom: 14px; transform: none; z-index: 6;
+    max-width: calc(100% - 132px); flex-wrap: wrap; white-space: normal;
+    border-radius: 14px; padding: 7px 10px;
+  }
+  .visor-legend .xs:last-child { display: none; }
+
+  /* Telemetría compacta arriba del mapa */
+  .globe-telemetry {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 9px 14px;
+    left: 8px; right: 8px; top: 10px; transform: none;
+    padding: 10px 12px; border-radius: 16px;
+    background: rgba(10, 13, 19, .72);
+    border: 1px solid rgba(255, 255, 255, .08);
+  }
+  .globe-tm-k { font-size: 8.5px; letter-spacing: .11em; }
+  .globe-tm-v { font-size: 12.5px; }
+
+  /* Cada panel se abre como hoja inferior sobre el mapa */
   .visor-panel {
-    position: relative; width: 100%;
-    max-height: none; border-radius: 18px;
+    position: absolute; left: 8px; right: 8px; bottom: 8px; top: auto;
+    width: auto; max-height: 64dvh; border-radius: 20px;
+    transform: translateY(calc(100% + 24px)); opacity: 0; pointer-events: none;
+    transition: transform .3s cubic-bezier(.32, .72, 0, 1), opacity .2s ease;
+    z-index: 20;
   }
   .visor-panel.tl,
   .visor-panel.tr,
   .visor-panel.bl,
-  .visor-panel.br { top: auto; left: auto; right: auto; bottom: auto; }
-  .visor-panel.tl { order: 1; }
-  .visor-panel.tr { order: 2; }
-  .visor-toolbar { order: 3; }
-  .visor-stage { order: 4; }
-  .visor-panel.bl { order: 5; }
-  .visor-panel.br { order: 6; }
-  .visor-legend { order: 7; }
-
-  .visor-toolbar {
-    position: relative; top: auto; left: auto; transform: none;
-    width: 100%; max-width: none; flex-wrap: wrap; justify-content: center;
-    white-space: normal; border-radius: 16px; padding: 10px 10px 8px; gap: 6px;
+  .visor-panel.br {
+    left: 8px; right: 8px; bottom: 8px; top: auto; max-height: 64dvh;
   }
-  .visor-toolbar .vt-title {
-    width: 100%; justify-content: center; font-size: 10px; margin-bottom: 2px;
+  .visor-panel.mobile-open { transform: none; opacity: 1; pointer-events: auto; }
+  .visor-panel .vp-head { position: relative; padding: 16px 14px 12px; border-radius: 20px 20px 0 0; }
+  .visor-panel.mobile-open .vp-head::before {
+    content: ""; position: absolute; top: 6px; left: 50%; transform: translateX(-50%);
+    width: 40px; height: 3px; border-radius: 99px; background: rgba(255, 255, 255, .2);
   }
-  .visor-toolbar .vt-sep { display: none; }
-  .visor-toolbar .btn { flex: 1 1 120px; justify-content: center; }
-
-  .visor-stage {
-    position: relative; inset: auto; height: 280px; border-radius: 18px;
-    overflow: hidden; border: 1px solid var(--outline-variant); background: var(--lowest);
+  .visor-panel .vp-head > .ms { display: none; }
+  .visor-panel .vp-body {
+    overflow-y: auto; padding: 12px 14px calc(24px + env(safe-area-inset-bottom, 0px));
+    overscroll-behavior: contain;
   }
-  .visor-panel .vp-head { padding: 12px 14px; }
-  .visor-panel .vp-body { overflow: visible; padding: 12px 14px 14px; }
   .visor-panel .vp-stat { padding: 8px 0; }
   .visor-panel .vp-stat-v { font-size: 15px; }
-
   .visor-panel.tl .vp-body {
     display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px;
   }
   .visor-panel.tl .vp-stat:first-child { grid-column: 1 / -1; }
+  .vp-close { display: inline-flex; }
 
-  .visor-legend {
-    position: static; transform: none; left: auto; bottom: auto;
-    width: 100%; justify-content: center; flex-wrap: wrap;
-    white-space: normal; border-radius: 14px; padding: 8px 12px;
+  /* Botón flotante "Paneles" */
+  .visor-mobile-actions {
+    display: block; position: absolute; right: 12px; bottom: 16px; z-index: 18;
   }
-  .visor-legend .xs:last-child { display: none; }
+  .vma-btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 10px 16px; border: 1px solid rgba(255, 255, 255, .16);
+    border-radius: 999px; cursor: pointer;
+    background: rgba(20, 24, 32, .86); color: #F7F2E9;
+    font-family: var(--font-body); font-size: 12px; font-weight: 600;
+    -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%);
+    box-shadow: 0 14px 34px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .1);
+  }
+  .vma-btn .ms { color: var(--primary); font-size: 19px; }
+  .visor.sheet-open .visor-mobile-actions {
+    opacity: 0; pointer-events: none; transform: translateY(10px);
+    transition: opacity .18s ease, transform .18s ease;
+  }
 
-  /* "Datos" en móvil: oculta el mapa y deja solo las tarjetas.
-     La barra se queda para poder volver al mapa. */
-  .visor--clean .visor-panel { opacity: 1; pointer-events: auto; transform: none; }
-  .visor--clean .visor-stage,
-  .visor--clean .visor-legend { display: none; }
+  /* Menú lateral para elegir el panel */
+  .visor-menu-scrim {
+    display: block; position: absolute; inset: 0; z-index: 26;
+    background: rgba(4, 6, 10, .52); opacity: 0; pointer-events: none;
+    transition: opacity .2s ease;
+  }
+  .visor-menu-scrim.open { opacity: 1; pointer-events: auto; }
+  .visor-menu {
+    display: flex; flex-direction: column;
+    position: absolute; top: 0; right: 0; bottom: 0; width: min(330px, 84%);
+    z-index: 27; background: linear-gradient(180deg, rgba(27, 31, 39, .98), rgba(13, 16, 22, .99));
+    border-left: 1px solid rgba(255, 255, 255, .08);
+    box-shadow: -24px 0 60px rgba(0, 0, 0, .55);
+    transform: translateX(100%);
+    transition: transform .28s cubic-bezier(.32, .72, 0, 1);
+  }
+  .visor-menu.open { transform: none; }
+  .vm-head {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+    padding: 18px 14px 14px 18px; border-bottom: 1px solid rgba(255, 255, 255, .07);
+  }
+  .vm-title { font-family: var(--font-display); font-size: 18px; color: #F7F2E9; }
+  .vm-sub { font-size: 10.5px; color: var(--on-variant); margin-top: 2px; }
+  .vm-list { display: flex; flex-direction: column; gap: 4px; padding: 10px; overflow-y: auto; }
+  .vm-item {
+    display: flex; align-items: center; gap: 12px; width: 100%;
+    padding: 11px 10px; border: 0; border-radius: 14px;
+    background: transparent; color: inherit; text-align: left; cursor: pointer;
+  }
+  .vm-item:active, .vm-item:hover { background: rgba(255, 255, 255, .06); }
+  .vm-ic {
+    width: 38px; height: 38px; flex: none; display: grid; place-items: center;
+    border-radius: 12px; background: rgba(255, 193, 116, .12); color: var(--primary);
+  }
+  .vm-txt { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+  .vm-txt b { font-size: 13px; color: #F7F2E9; }
+  .vm-txt span { font-size: 10.5px; color: var(--on-variant); }
+  .vm-item > .ms { color: rgba(200, 208, 220, .45); font-size: 18px; }
+  .vm-foot {
+    margin-top: auto; padding: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+    border-top: 1px solid rgba(255, 255, 255, .07);
+  }
+  .vm-foot .btn { justify-content: center; }
+  .vm-foot .btn:last-child { grid-column: 1 / -1; }
+
+  /* Hoja inferior al tocar un estado del mapa */
+  .state-sheet {
+    left: 8px; right: 8px; top: auto; bottom: 8px; width: auto;
+    max-height: 64dvh; border-radius: 20px; z-index: 22;
+    transform: translateY(110%); opacity: 0;
+  }
+  .state-sheet.on { transform: none; opacity: 1; }
+  .state-sheet .ss-map { min-height: 150px; }
 
   .vp-row { padding: 10px; }
   .vp-row-main b { font-size: 13px; }
   .vp-row-main span { font-size: 10.5px; }
+}
+
+/* El detalle de ciudad también se abre como hoja inferior */
+@media (max-width: 860px) {
+  .modal-wrap.city-sheet {
+    align-items: flex-end; padding: 0;
+    background: rgba(4, 6, 10, .18);
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  .city-sheet .modal {
+    max-width: none; width: 100%; max-height: 70dvh;
+    border-radius: 22px 22px 0 0;
+    animation: citySheetUp .32s cubic-bezier(.32, .72, 0, 1);
+  }
+  .city-sheet .modal-head { border-radius: 22px 22px 0 0; }
+  .city-sheet .modal-body { padding: 14px 16px 22px; }
+  .city-sheet .city-modal { gap: 12px; }
+  .city-sheet .cm-canvas { height: 150px; }
+  @keyframes citySheetUp {
+    from { opacity: 0; transform: translateY(40px); }
+    to { opacity: 1; transform: none; }
+  }
 }
 
 .visor--clean .visor-toolbar [data-act="map-reset"],
@@ -3972,12 +4085,20 @@ ZZG7622JJA4ArNlFrnEbWwxKNwDgaJLbG22xtuLCfYlbpQLA6tJwQS4SbhndAdc55IJIAW6DiwAOkQLA
     var width = container.clientWidth || 800;
     var height = container.clientHeight || 460;
 
+    // En pantallas verticales hay que alejar la cámara para que el mapa
+    // completo (todo EE. UU.) quepa a lo ancho.
+    function homeDistance(w, h) {
+      var aspect = Math.max(0.35, (w || 1) / (h || 1));
+      return Math.max(4.5, Math.min(8.5, 4.5 / Math.min(1, aspect) * 0.92));
+    }
+
     var scene = new THREE.Scene();
     var camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 100);
     var view = {
       tx: 0,
       ty: 0,
-      distance: 4.5,
+      distance: homeDistance(width, height),
+      homeDistance: homeDistance(width, height),
       tilt: 0.56,
       fov: 38,
       azim: 0,
@@ -5020,6 +5141,7 @@ ZZG7622JJA4ArNlFrnEbWwxKNwDgaJLbG22xtuLCfYlbpQLA6tJwQS4SbhndAdc55IJIAW6DiwAOkQLA
     }
 
     function showStatePanel(code) {
+      try { window.dispatchEvent(new CustomEvent('lg-map-open')); } catch (e) {}
       closeSheet();
       var host = container.parentNode || container;
       sheetEl = document.createElement('div');
@@ -5070,6 +5192,7 @@ ZZG7622JJA4ArNlFrnEbWwxKNwDgaJLbG22xtuLCfYlbpQLA6tJwQS4SbhndAdc55IJIAW6DiwAOkQLA
 
     function openCityModal(code, cityName) {
       if (!cityName) return;
+      try { window.dispatchEvent(new CustomEvent('lg-map-open')); } catch (e) {}
       if (typeof options.onCityClick === 'function') {
         var detail = (citySalesNorm[code] || {})[normCity(cityName)] || null;
         options.onCityClick({ code: code, city: cityName, detail: detail });
@@ -5553,6 +5676,10 @@ ZZG7622JJA4ArNlFrnEbWwxKNwDgaJLbG22xtuLCfYlbpQLA6tJwQS4SbhndAdc55IJIAW6DiwAOkQLA
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      var nextHome = homeDistance(w, h);
+      if (Math.abs(view.distance - view.homeDistance) < 0.05) view.distance = nextHome;
+      view.homeDistance = nextHome;
+      updateCamera();
     }
 
     var observer = null;
@@ -5907,7 +6034,8 @@ ZZG7622JJA4ArNlFrnEbWwxKNwDgaJLbG22xtuLCfYlbpQLA6tJwQS4SbhndAdc55IJIAW6DiwAOkQLA
         view.tx = 0;
         view.ty = 0;
         view.azim = 0;
-        view.distance = 4.5;
+        view.distance = homeDistance(container.clientWidth, container.clientHeight);
+        view.homeDistance = view.distance;
         view.tilt = 0.56;
         view.fov = 38;
         tween = null;
@@ -10157,6 +10285,7 @@ var qrcode = function() {
   }
 
   function openCityModal(data) {
+    try { window.dispatchEvent(new CustomEvent('lg-map-open')); } catch (e) {}
     hookModalClose();
     var code = data && data.code ? String(data.code) : '';
     var city = data && data.city ? String(data.city) : 'Ciudad';
@@ -10245,6 +10374,8 @@ var qrcode = function() {
         });
       }
     });
+    var cityWrap = document.querySelector('#modal-root .modal-wrap');
+    if (cityWrap) cityWrap.classList.add('city-sheet');
   }
 
 
@@ -10446,9 +10577,19 @@ var qrcode = function() {
             '<span class="vp-title">' + App.esc(title) + '</span>' +
             (badgeText ? '<span class="vp-badge">' + App.esc(badgeText) + '</span>' : '') +
             '<span class="grow"></span>' + App.icon('expand_more') +
+            '<button class="vp-close" data-act="visor-close" aria-label="Cerrar panel">' +
+              App.icon('close') + '</button>' +
           '</header>' +
           '<div class="vp-body">' + bodyHtml + '</div>' +
         '</section>';
+      }
+
+      function menuItem(pos, iconName, title, sub) {
+        return '<button class="vm-item" data-act="visor-panel" data-panel="' + pos + '">' +
+          '<span class="vm-ic">' + App.icon(iconName) + '</span>' +
+          '<span class="vm-txt"><b>' + App.esc(title) + '</b><span>' + App.esc(sub) + '</span></span>' +
+          App.icon('chevron_right') +
+        '</button>';
       }
 
       function stat(label, value, foot, accent) {
@@ -10489,11 +10630,84 @@ var qrcode = function() {
             '<span class="xs muted mono">' + App.money(0) + ' – ' + App.money(maxZone) + '</span>' +
             '<span class="xs muted">· Arrastra para mover · rueda para zoom · rueda pulsada para girar</span>' +
           '</div>' +
+          '<div class="visor-mobile-actions">' +
+            '<button class="vma-btn" data-act="visor-menu">' +
+              App.icon('view_sidebar') + '<span>Paneles</span>' +
+            '</button>' +
+          '</div>' +
+          '<div class="visor-menu-scrim" data-act="visor-menu-close"></div>' +
+          '<aside class="visor-menu" id="visor-menu" aria-label="Paneles de Equipo y metas">' +
+            '<div class="vm-head">' +
+              '<div><div class="vm-title">Paneles</div>' +
+                '<div class="vm-sub">Elige qué ver sobre el mapa</div></div>' +
+              '<button class="btn btn-ghost btn-icon" data-act="visor-menu-close" aria-label="Cerrar menú">' +
+                App.icon('close') + '</button>' +
+            '</div>' +
+            '<div class="vm-list">' +
+              menuItem('tl', 'flag', 'Metas', 'Q4, proyección y velocidad') +
+              menuItem('tr', 'groups', 'Equipo', d.sellers.length + ' vendedores y avance') +
+              menuItem('bl', 'map', 'Zonas', d.zones.length + ' estados y materiales') +
+              menuItem('br', 'hub', 'Canales e IA', 'Meta y coaching') +
+            '</div>' +
+            '<div class="vm-foot">' +
+              '<button class="btn btn-ghost btn-sm" data-act="map-reset">' +
+                App.icon('center_focus_strong') + 'Centrar</button>' +
+              '<button class="btn btn-ghost btn-sm" data-act="visor-full">' +
+                App.icon('fullscreen') + 'Pantalla completa</button>' +
+              '<button class="btn btn-primary btn-sm" data-act="adjust-quotas">' +
+                App.icon('tune') + 'Ajustar cuotas</button>' +
+            '</div>' +
+          '</aside>' +
         '</div>';
     });
   };
 
   App.on('go-inventory', function () { App.go('inventory'); });
+
+  function closeVisorMobile() {
+    var menu = document.getElementById('visor-menu');
+    if (menu) menu.classList.remove('open');
+    var scrim = document.querySelector('.visor-menu-scrim');
+    if (scrim) scrim.classList.remove('open');
+    var openPanels = document.querySelectorAll('.visor-panel.mobile-open');
+    for (var i = 0; i < openPanels.length; i++) openPanels[i].classList.remove('mobile-open');
+    var visor = document.getElementById('visor');
+    if (visor) visor.classList.remove('sheet-open');
+  }
+
+  App.on('visor-menu', function () {
+    var menu = document.getElementById('visor-menu');
+    var scrim = document.querySelector('.visor-menu-scrim');
+    if (menu) menu.classList.add('open');
+    if (scrim) scrim.classList.add('open');
+  });
+
+  App.on('visor-menu-close', function () { closeVisorMobile(); });
+
+  App.on('visor-panel', function (el) {
+    var key = el.getAttribute('data-panel');
+    closeVisorMobile();
+    var panel = document.querySelector('.visor-panel.' + key);
+    if (!panel) return;
+    panel.classList.remove('collapsed');
+    panel.classList.add('mobile-open');
+    var visor = document.getElementById('visor');
+    if (visor) visor.classList.add('sheet-open');
+    var body = panel.querySelector('.vp-body');
+    if (body) body.scrollTop = 0;
+  });
+
+  App.on('visor-close', function (el) {
+    var panel = el.closest ? el.closest('.visor-panel') : null;
+    if (panel) panel.classList.remove('mobile-open');
+    var visor = document.getElementById('visor');
+    if (visor) visor.classList.remove('sheet-open');
+  });
+
+  window.addEventListener('lg-map-open', closeVisorMobile);
+  window.addEventListener('resize', function () {
+    if (window.innerWidth > 860) closeVisorMobile();
+  });
 
   App.on('map-reset', function () {
     if (window.UsaMap3D) window.UsaMap3D.reset();
@@ -10529,7 +10743,14 @@ var qrcode = function() {
 
   App.on('vp-toggle', function (el) {
     var panel = el && el.closest ? el.closest('.visor-panel') : null;
-    if (panel) panel.classList.toggle('collapsed');
+    if (!panel) return;
+    if (window.innerWidth <= 860) {
+      panel.classList.remove('mobile-open');
+      var visor = document.getElementById('visor');
+      if (visor) visor.classList.remove('sheet-open');
+      return;
+    }
+    panel.classList.toggle('collapsed');
   });
 
   App.after.analytics = function () {
