@@ -113,8 +113,9 @@ async function transcribe(opts) {
   };
   const body = { model: o.model || DEFAULT_ASR, input };
   if (format) {
+    // Sin sample_rate fijo: el servicio detecta la frecuencia real del audio
+    // (enviarla mal recorta o deforma la transcripción).
     body.parameters = { format };
-    if (format === 'wav') body.parameters.sample_rate = '16000';
   }
 
   const data = await postJson(apiBase(o.host) + '/services/aigc/multimodal-generation/generation', o.apiKey, body, o.timeout);
