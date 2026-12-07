@@ -1,13 +1,17 @@
-﻿'use strict';
+'use strict';
 
 /**
  * Guía de envío en PDF (102 x 152 mm / 4 x 6 in), generada en el servidor
- * sin dependencias: texto Helvetica y barcode Code128-B vectorial.
+ * sin dependencias. Replica la etiqueta de la app (Equipo y metas → Ver guía):
+ * fondo crema con degradado, doble marco dorado, escudo, bloques de origen y
+ * destino, código de barras Code128-B vectorial y QR del rastreo.
  *
  * buildGuidePdf({ numero, guia, codigo, transportista, servicio, estado,
  *                 peso, items, valor, eta, creado, destino, origen, trackingUrl })
  *   -> Buffer con el PDF listo para guardar o enviar.
  */
+
+const qrcode = require('./qr');
 
 // Anchos de cada símbolo Code128 (6 elementos alternando barra/espacio).
 const CODE128 = [
@@ -43,6 +47,18 @@ function code128Codes(value) {
   return codes;
 }
 
+/* Colores de la etiqueta (equivalentes a los del CSS .guia-sheet). */
+const INK = [0.122, 0.106, 0.078];
+const BODY = [0.231, 0.204, 0.165];
+const GOLD = [0.776, 0.631, 0.357];
+const GOLD_TEXT = [0.541, 0.42, 0.18];
+const GOLD_LIGHT = [0.663, 0.561, 0.353];
+const MUTED = [0.478, 0.416, 0.298];
+const SIGN = [0.431, 0.373, 0.267];
+const CREAM_TOP = [0.988, 0.973, 0.933];
+const CREAM_MID = [0.961, 0.929, 0.867];
+const CREAM_BOTTOM = [0.933, 0.886, 0.792];
+
 /** WinAnsi: se descartan los caracteres que la fuente estándar no imprime. */
 function latin(value) {
   return String(value === undefined || value === null ? '' : value)
@@ -57,41 +73,61 @@ function pdfEscape(value) {
   return latin(value).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
 }
 
-const INK = [0.106, 0.102, 0.09];
-const GOLD = [0.69, 0.553, 0.247];
-const MUTED = [0.42, 0.4, 0.37];
-const CREAM = [0.984, 0.968, 0.925];
+const NARROW = 'ijlrtfI.,;:!|()[]{}\'"`';
+const WIDE_LOWER = 'mw';
+const WIDE_UPPER = 'MW';
+const DIGITS = '0123456789';
 
-/** Ancho aproximado del texto (fuentes estándar, sin métricas reales). */
-function textWidth(value, size, bold) {
-  return latin(value).length * size * (bold ? 0.56 : 0.5);
+/** Ancho aproximado del texto en puntos (fuentes estándar). */
+function measure(value, size, opts) {
+  const o = opts || {};
+  const txt = latin(value);
+  let unidades = 0;
+  for (const ch of txt) {
+    let w;
+    if (ch === ' ') w = 0.25;
+    else if (DIGITS.indexOf(ch) >= 0) w = 0.5;
+    else if (NARROW.indexOf(ch) >= 0) w = 0.3;
+    else if (WIDE_LOWER.indexOf(ch) >= 0) w = 0.75;
+    else if (WIDE_UPPER.indexOf(ch) >= 0) w = 0.86;
+    else if (/[A-ZÁÉÍÓÚÑÜ]/.test(ch)) w = 0.66;
+    else if (/[a-záéíóúñü]/.test(ch)) w = 0.48;
+    else w = 0.5;
+    unidades += w;
+  }
+  let ancho = unidades * size;
+  if (o.bold) ancho *= 1.06;
+  if (o.mono) ancho = txt.length * size * 0.6;
+  if (o.spacing) ancho += txt.length * o.spacing * size;
+  return ancho;
 }
 
 /** Corta el texto en líneas que quepan en `width` puntos. */
-function wrap(value, width, size, bold, maxLines) {
+function wrap(value, width, size, opts) {
+  const o = opts || {};
   const words = latin(value).split(/\s+/).filter(Boolean);
   const lines = [];
   let line = '';
   for (const word of words) {
     const next = line ? line + ' ' + word : word;
-    if (textWidth(next, size, bold) > width && line) {
+    if (measure(next, size, o) > width && line) {
       lines.push(line);
       line = word;
-      if (maxLines && lines.length >= maxLines) break;
+      if (o.maxLines && lines.length >= o.maxLines) break;
     } else {
       line = next;
     }
   }
-  if (line && (!maxLines || lines.length < maxLines)) lines.push(line);
-  if (maxLines && lines.length > maxLines) lines.length = maxLines;
+  if (line && (!o.maxLines || lines.length < o.maxLines)) lines.push(line);
+  if (o.maxLines && lines.length > o.maxLines) lines.length = o.maxLines;
   return lines.length ? lines : [''];
 }
 
 /** Recorta el texto con ".." para que quepa en `width` puntos. */
-function fitText(value, width, size) {
+function fitText(value, width, size, opts) {
   let txt = latin(value);
-  if (textWidth(txt, size, false) <= width) return txt;
-  while (txt.length > 4 && textWidth(txt + '..', size, false) > width) txt = txt.slice(0, -1);
+  if (measure(txt, size, opts) <= width) return txt;
+  while (txt.length > 4 && measure(txt + '..', size, opts) > width) txt = txt.slice(0, -1);
   return txt + '..';
 }
 
@@ -114,63 +150,138 @@ function buildGuidePdf(guide) {
   const destino = g.destino || {};
   const origen = g.origen || {};
   const codigo = String(g.codigo || g.guia || '').replace(/[^A-Za-z0-9]/g, '');
-  const W = 288;
-  const H = 432;
-  const M = 18;
-  const inner = W - M * 2;
+  const W = 289.13;   // 102 mm
+  const H = 430.87;   // 152 mm
+  const PAD = { l: 18.43, t: 17.01, b: 14.17 };
+  const x0 = PAD.l;
+  const x1 = W - PAD.l;
+  const inner = x1 - x0;
+  const centerX = W / 2;
   const ops = [];
 
   const fill = (rgb) => rgb.map((v) => v.toFixed(3)).join(' ') + ' rg';
   const stroke = (rgb) => rgb.map((v) => v.toFixed(3)).join(' ') + ' RG';
-  const text = (x, y, size, font, color, value) => {
-    ops.push('BT ' + fill(color) + ' /' + font + ' ' + size + ' Tf 1 0 0 1 ' + x.toFixed(2) + ' ' + y.toFixed(2) + ' Tm (' + pdfEscape(value) + ') Tj ET');
+  const rect = (x, y, w, h, rgb) => ops.push(fill(rgb) + ' ' + x.toFixed(2) + ' ' + y.toFixed(2) + ' ' + w.toFixed(2) + ' ' + h.toFixed(2) + ' re f');
+  const line = (ax, ay, bx, by, width, rgb) => ops.push(stroke(rgb) + ' ' + width + ' w ' + ax.toFixed(2) + ' ' + ay.toFixed(2) + ' m ' + bx.toFixed(2) + ' ' + by.toFixed(2) + ' l S');
+
+  const text = (x, y, size, font, color, value, opts) => {
+    const o = opts || {};
+    const tc = o.spacing ? o.spacing * size : 0;
+    let px = x;
+    if (o.align === 'center') px = x - measure(value, size, o) / 2;
+    if (o.align === 'right') px = x - measure(value, size, o);
+    // Tc forma parte del estado gráfico: se fija siempre para no heredar espaciados.
+    ops.push('BT ' + fill(color) + ' /' + font + ' ' + size + ' Tf ' + tc.toFixed(3) + ' Tc ' +
+      '1 0 0 1 ' + px.toFixed(2) + ' ' + y.toFixed(2) + ' Tm (' + pdfEscape(value) + ') Tj ET');
   };
-  const line = (x1, y1, x2, y2, width, rgb) => {
-    ops.push(stroke(rgb) + ' ' + width + ' w ' + x1.toFixed(2) + ' ' + y1.toFixed(2) + ' m ' + x2.toFixed(2) + ' ' + y2.toFixed(2) + ' l S');
-  };
 
-  // Fondo crema + marco.
-  ops.push(fill(CREAM) + ' 0 0 ' + W + ' ' + H + ' re f');
-  ops.push(stroke(GOLD) + ' 1.2 w ' + (M - 6) + ' ' + (M - 6) + ' ' + (inner + 12) + ' ' + (H - (M - 6) * 2) + ' re S');
-
-  let y = H - M - 6;
-
-  // Cabecera
-  text(M, y - 8, 9, 'F2', INK, 'LUXE GRIP AND');
-  text(M, y - 18, 7.5, 'F2', GOLD, 'CATTLE BRAND');
-  text(W - M - textWidth('GUÍA DE ENVÍO', 12, true), y - 8, 12, 'F2', INK, 'GUÍA DE ENVÍO');
-  text(W - M - textWidth('SHIPPING MANIFEST', 6, false), y - 16, 6, 'F1', MUTED, 'SHIPPING MANIFEST');
-  y -= 26;
-  line(M, y, W - M, y, 0.8, GOLD);
-
-  // Origen / destino
-  const colW = (inner - 12) / 2;
-  const col2 = M + colW + 12;
-  y -= 12;
-  text(M, y, 6.5, 'F2', MUTED, 'ORIGEN');
-  text(col2, y, 6.5, 'F2', MUTED, 'DESTINO');
-  y -= 12;
-  const origenLineas = [origen.nombre || '', origen.linea1 || '', origen.ciudad || '', origen.telefono || ''].filter(Boolean);
-  const destinoLineas = [destino.cuenta || '', destino.contacto || '', destino.linea1 || '', destino.ciudad || '', destino.telefono || ''].filter(Boolean);
-  const origenTxt = origenLineas.flatMap((v, i) => wrap(v, colW, i === 0 ? 8.5 : 7.5, i === 0, 2));
-  const destinoTxt = destinoLineas.flatMap((v, i) => wrap(v, colW, i === 0 ? 8.5 : 7.5, i === 0, 0));
-  const filas = Math.max(origenTxt.length, destinoTxt.length);
-  for (let i = 0; i < filas; i++) {
-    if (origenTxt[i]) text(M, y - i * 10, i === 0 ? 8.5 : 7.5, i === 0 ? 'F2' : 'F1', INK, origenTxt[i]);
-    if (destinoTxt[i]) text(col2, y - i * 10, i === 0 ? 8.5 : 7.5, i === 0 ? 'F2' : 'F1', INK, destinoTxt[i]);
+  // Fondo crema: degradado vertical que imita el radial de la app.
+  const bandas = 90;
+  for (let i = 0; i < bandas; i++) {
+    const t = i / (bandas - 1);
+    const from = t < 0.52 ? CREAM_TOP : CREAM_MID;
+    const to = t < 0.52 ? CREAM_MID : CREAM_BOTTOM;
+    const k = t < 0.52 ? t / 0.52 : (t - 0.52) / 0.48;
+    const rgb = from.map((v, n) => v + (to[n] - v) * k);
+    rect(0, H - (H / bandas) * (i + 1), W, H / bandas + 0.6, rgb);
   }
-  y -= filas * 10 + 6;
-  line(M, y, W - M, y, 0.5, GOLD);
 
-  // Número de guía + barcode
-  y -= 13;
-  text(M, y, 6.5, 'F2', MUTED, 'Nº DE GUÍA · TRACKING NO.');
+  // Doble marco dorado.
+  ops.push(stroke(GOLD) + ' 1.42 w ' + (7.37) + ' ' + (7.37) + ' ' + (W - 14.74) + ' ' + (H - 14.74) + ' re S');
+  ops.push(stroke(GOLD) + ' 0.43 w ' + (10.2) + ' ' + (10.2) + ' ' + (W - 20.4) + ' ' + (H - 20.4) + ' re S');
+
+  let top = H - PAD.t;
+
+  // Escudo de la marca (no se puede incrustar el SVG del logo del navegador).
+  const shieldW = 34;
+  const shieldH = 42.5;
+  const sx = centerX - shieldW / 2;
+  const sy = top - shieldH;
+  ops.push(stroke(GOLD) + ' 1.1 w ' + fill(INK));
+  ops.push(
+    (sx).toFixed(2) + ' ' + (sy + shieldH * 0.72).toFixed(2) + ' m ' +
+    (sx).toFixed(2) + ' ' + (sy + shieldH * 0.28).toFixed(2) + ' l ' +
+    (centerX).toFixed(2) + ' ' + (sy + shieldH * 0.1).toFixed(2) + ' l ' +
+    (sx + shieldW).toFixed(2) + ' ' + (sy + shieldH * 0.28).toFixed(2) + ' l ' +
+    (sx + shieldW).toFixed(2) + ' ' + (sy + shieldH * 0.72).toFixed(2) + ' l ' +
+    (centerX).toFixed(2) + ' ' + (sy + shieldH * 0.98).toFixed(2) + ' l h B'
+  );
+  text(centerX, sy + shieldH * 0.42, 13, 'F2', GOLD, 'LG', { align: 'center', spacing: 0.08 });
+  text(centerX, sy + shieldH * 0.26, 4.2, 'F1', GOLD_LIGHT, 'EST. 2016', { align: 'center', spacing: 0.12 });
+  top = sy - 8;
+
+  // Marca y título.
+  text(centerX, top - 5.2, 6.6, 'F1', GOLD_TEXT, 'LUXE GRIP AND', { align: 'center', spacing: 0.34 });
+  top -= 5.2 + 4.4;
+  text(centerX, top - 6.4, 8.2, 'F2', INK, 'CATTLE BRAND', { align: 'center', spacing: 0.24 });
+  top -= 6.4 + 8.6;
+  text(centerX, top - 9.4, 12.5, 'F2', INK, 'GUÍA DE ENVÍO', { align: 'center', spacing: 0.09 });
+  top -= 9.4 + 6;
+  text(centerX, top - 4.6, 5.6, 'F1', GOLD_TEXT, 'SHIPPING MANIFEST', { align: 'center', spacing: 0.3 });
+  top -= 4.6 + 7;
+
+  // Regla doble.
+  line(x0, top, x1, top, 0.99, GOLD);
+  line(x0, top - 2.5, x1, top - 2.5, 0.34, GOLD_LIGHT);
+  top -= 9;
+
+  // Origen y destino.
+  const gapCol = 8.5;
+  const colW = (inner - gapCol) / 2;
+  const cx2 = x0 + colW + gapCol;
+  const partyTop = top;
+  const parte = (px, titulo, tituloEn, lineas) => {
+    let y = partyTop - 4.8;
+    text(px, y, 6.2, 'F2', GOLD_TEXT, titulo, { spacing: 0.2 });
+    const tw = measure(titulo, 6.2, { bold: true, spacing: 0.2 });
+    text(px + tw + 2.4, y, 6.1, 'F1', GOLD_LIGHT, tituloEn, { spacing: 0.1 });
+    y -= 9;
+    lineas.forEach((item, idx) => {
+      const esNombre = idx === 0;
+      const fuente = item.mono ? 'F4' : esNombre ? 'F2' : 'F1';
+      const tam = esNombre ? 7.4 : item.mono ? 6.2 : 6.4;
+      const color = esNombre ? INK : BODY;
+      const trozos = wrap(item.texto, colW - 2, tam, { bold: esNombre, mono: item.mono, maxLines: 2 });
+      trozos.forEach((t) => {
+        text(px, y, tam, fuente, color, t, { mono: item.mono });
+        y -= esNombre ? 9 : 8.6;
+      });
+    });
+    return y;
+  };
+
+  const origenLineas = [{ texto: origen.nombre || '' }];
+  if (origen.linea1) origenLineas.push({ texto: origen.linea1 });
+  if (origen.ciudad) origenLineas.push({ texto: origen.ciudad });
+  if (origen.telefono) origenLineas.push({ texto: origen.telefono, mono: true });
+
+  const destinoLineas = [{ texto: destino.cuenta || '—' }];
+  if (destino.contacto) destinoLineas.push({ texto: destino.contacto });
+  if (destino.linea1) destinoLineas.push({ texto: destino.linea1 });
+  if (destino.ciudad) destinoLineas.push({ texto: destino.ciudad });
+  if (destino.telefono) destinoLineas.push({ texto: destino.telefono, mono: true });
+
+  const finOrigen = parte(x0, 'ORIGEN', 'SENDER', origenLineas);
+  const finDestino = parte(cx2, 'DESTINO', 'RECIPIENT', destinoLineas);
+  const partiesBottom = Math.min(finOrigen, finDestino) - 1;
+  line(cx2 - gapCol / 2, partyTop + 1, cx2 - gapCol / 2, partiesBottom, 0.43, GOLD_LIGHT);
+  top = partiesBottom - 9;
+
+  // Número de guía.
+  text(x0, top - 4.4, 5.8, 'F2', GOLD_TEXT, 'Nº DE GUÍA · TRACKING NO.', { spacing: 0.18 });
   const carrier = [g.transportista, g.servicio].filter(Boolean).join(' · ');
-  text(W - M - textWidth(carrier, 6.5, true), y, 6.5, 'F2', GOLD, carrier);
-  y -= 18;
-  const guiaTxt = String(g.guia || '—');
-  text(M, y, 13, 'F3', INK, guiaTxt);
-  y -= 10;
+  text(x1, top - 4.4, 5.8, 'F2', BODY, carrier, { align: 'right', spacing: 0.06 });
+  top -= 4.4 + 14;
+  const guiaTxt = fitText(String(g.guia || '—'), inner, 15, { mono: true, spacing: 0.06 });
+  text(x0, top - 11, 15, 'F3', INK, guiaTxt, { spacing: 0.06, mono: true });
+  top -= 11 + 7;
+
+  // Código de barras + QR.
+  const barH = 42.5;
+  const qrSize = 56.7;
+  const qrGap = 8.5;
+  const barW = inner - qrSize - qrGap;
+  const barTop = top;
 
   const codes = code128Codes(codigo);
   if (codes.length) {
@@ -179,87 +290,100 @@ function buildGuidePdf(guide) {
       const pattern = CODE128[code] || '';
       for (let i = 0; i < pattern.length; i++) modules += Number(pattern.charAt(i));
     }
-    const quiet = 10;
+    const quiet = 6;
     const total = modules + quiet * 2;
-    const moduleW = Math.min(1.7, inner / total);
-    const barH = 52;
-    const top = y - 6;
-    const base = top - barH;
-    let x = M + (inner - total * moduleW) / 2 + quiet * moduleW;
+    const moduleW = Math.min(1.6, barW / total);
+    const barBase = barTop - barH;
+    let bx = x0 + (barW - total * moduleW) / 2 + quiet * moduleW;
     for (const code of codes) {
       const pattern = CODE128[code] || '';
       for (let i = 0; i < pattern.length; i++) {
         const w = Number(pattern.charAt(i)) * moduleW;
-        if (i % 2 === 0) ops.push(fill(INK) + ' ' + x.toFixed(2) + ' ' + base.toFixed(2) + ' ' + w.toFixed(2) + ' ' + barH + ' re f');
-        x += w;
+        if (i % 2 === 0) rect(bx, barBase, w, barH, INK);
+        bx += w;
       }
     }
-    y = base - 10;
-    text(M + (inner - textWidth(codigo, 7.5, true)) / 2, y, 7.5, 'F3', MUTED, codigo);
-  y -= 8;
   }
 
-  line(M, y, W - M, y, 0.5, GOLD);
+  const qrX = x1 - qrSize;
+  rect(qrX, barTop - qrSize, qrSize, qrSize, [1, 1, 1]);
+  ops.push(stroke(GOLD) + ' 0.43 w ' + qrX.toFixed(2) + ' ' + (barTop - qrSize).toFixed(2) + ' ' + qrSize + ' ' + qrSize + ' re S');
+  try {
+    const qrTexto = String(g.trackingUrl || codigo || '');
+    if (qrTexto) {
+      const qr = qrcode(0, 'M');
+      qr.addData(qrTexto);
+      qr.make();
+      const n = qr.getModuleCount();
+      const quiet = 2;
+      const cell = qrSize / (n + quiet * 2);
+      for (let row = 0; row < n; row++) {
+        for (let col = 0; col < n; col++) {
+          if (qr.isDark(row, col)) {
+            rect(qrX + (col + quiet) * cell, barTop - (row + quiet + 1) * cell, cell * 1.02, cell * 1.02, INK);
+          }
+        }
+      }
+    }
+  } catch (err) {
+    // Si el QR falla, la etiqueta sigue sirviendo con el número de guía.
+  }
 
-  // Datos del envío
+  top = barTop - qrSize - 4;
+  text(x1, top - 3.6, 5.4, 'F1', MUTED, 'Escanea el QR para rastrear el envío', { align: 'right', spacing: 0.08 });
+  top -= 3.6 + 9;
+
+  // Datos del envío (dos columnas, etiqueta a la izquierda y valor a la derecha).
   const meta = [
-    ['Envío', g.numero || '—'],
     ['Fecha', fecha(g.creado)],
     ['Entrega estimada', fecha(g.eta)],
-    ['Transportista', [g.transportista, g.servicio].filter(Boolean).join(' · ') || '—'],
     ['Peso / medidas', g.peso || '—'],
+    ['Contenido', g.items || '—'],
     ['Valor declarado', money(g.valor)],
-    ['Estado', g.estado || '—'],
-    ['Contenido', g.items || '—']
+    ['Estado', g.estado || '—']
   ];
-  y -= 12;
-  const halfW = inner / 2;
-  for (let i = 0; i < meta.length; i += 2) {
-    const fila = meta.slice(i, i + 2);
-    let alto = 10;
-    fila.forEach(([etiqueta, valor], col) => {
-      const x = M + col * halfW;
-      const valorTxt = wrap(valor, halfW - 8, 7.5, false, 2);
-      text(x, y, 6, 'F2', MUTED, etiqueta.toUpperCase());
-      valorTxt.forEach((t, n) => text(x, y - 9 - n * 8.5, 7.5, 'F1', INK, t));
-      alto = Math.max(alto, 9 + valorTxt.length * 8.5);
-    });
-    y -= alto + 4;
-  }
+  const filaAlto = 11.5;
+  meta.forEach((par, idx) => {
+    const fila = Math.floor(idx / 2);
+    const px = idx % 2 === 0 ? x0 : cx2;
+    const y = top - fila * filaAlto - 4.4;
+    const [etiqueta, valor] = par;
+    const etiquetaTxt = etiqueta.toUpperCase();
+    text(px, y, 5.6, 'F1', GOLD_TEXT, etiquetaTxt, { spacing: 0.12 });
+    const libre = Math.max(24, colW - measure(etiquetaTxt, 5.6, { spacing: 0.12 }) - 6);
+    // Si el valor no cabe, se reduce un poco la letra en vez de cortarlo.
+    let tam = 6.2;
+    let valorTxt = latin(valor);
+    while (tam > 4.8 && measure(valorTxt, tam, { bold: true }) > libre) tam -= 0.2;
+    if (measure(valorTxt, tam, { bold: true }) > libre) valorTxt = fitText(valorTxt, libre, tam, { bold: true });
+    text(px + colW, y, tam, 'F2', INK, valorTxt, { align: 'right', bold: true });
+    line(px, y - 3, px + colW, y - 3, 0.34, GOLD_LIGHT);
+  });
+  top -= Math.ceil(meta.length / 2) * filaAlto;
 
-  // Firma de recibido: ocupa el espacio libre de la etiqueta.
-  const pie = M + 26;
-  const libre = y - 12 - pie;
-  if (libre > 26) {
-    const alto = libre - 2;
-    ops.push(stroke(GOLD) + ' 0.5 w ' + M + ' ' + pie + ' ' + inner + ' ' + alto + ' re S');
-    text(M + 8, pie + alto - 12, 6, 'F2', MUTED, 'RECIBIDO POR · RECEIVED BY');
-    const mitad = (inner - 24) / 2;
-    line(M + 8, pie + 13, M + 8 + mitad, pie + 13, 0.5, MUTED);
-    line(M + 16 + mitad, pie + 13, W - M - 8, pie + 13, 0.5, MUTED);
-    text(M + 8, pie + 5, 5.5, 'F1', MUTED, 'Nombre / Name');
-    text(M + 16 + mitad, pie + 5, 5.5, 'F1', MUTED, 'Fecha / Date');
-  }
+  // Firmas y pie (anclados al borde inferior).
+  const footY = PAD.b;
+  text(x0, footY, 5.2, 'F1', MUTED, latin(g.numero || '').toUpperCase(), { spacing: 0.12 });
+  const pie = 'luxegrip.com · ' + (origen.email || '');
+  text(x1, footY, 5.2, 'F1', MUTED, fitText(pie, inner - 40, 5.2, { spacing: 0.12 }), { align: 'right', spacing: 0.12 });
 
-  // Pie
-  line(M, M + 20, W - M, M + 20, 0.5, GOLD);
-  const marca = 'Luxe Grip CRM';
-  const marcaW = textWidth(marca, 6, false);
-  const url = String(g.trackingUrl || '').replace(/^https?:\/\//, '');
-  if (url) {
-    text(M, M + 11, 5.5, 'F1', MUTED, fitText('Rastrea en: ' + url, inner - marcaW - 10, 5.5));
-  }
-  text(W - M - marcaW, M + 11, 6, 'F1', GOLD, marca);
+  const signY = footY + 18;
+  const halfW = (inner - 20) / 2;
+  [[x0, 'FIRMA ORIGEN'], [cx2, 'RECIBIDO POR']].forEach(([px, etiqueta]) => {
+    line(px, signY, px + halfW, signY, 0.57, SIGN);
+    text(px, signY - 6.5, 5.6, 'F1', SIGN, etiqueta, { spacing: 0.14 });
+  });
 
   const content = Buffer.from(ops.join('\n'), 'latin1');
   const objs = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + W + ' ' + H + '] /Resources << /Font << /F1 5 0 R /F2 6 0 R /F3 7 0 R >> >> /Contents 4 0 R >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + W + ' ' + H + '] /Resources << /Font << /F1 5 0 R /F2 6 0 R /F3 7 0 R /F4 8 0 R >> >> /Contents 4 0 R >>',
     null,
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold /Encoding /WinAnsiEncoding >>'
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding /WinAnsiEncoding >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold /Encoding /WinAnsiEncoding >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>'
   ];
 
   const chunks = [];

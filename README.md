@@ -138,14 +138,17 @@ calcula en el servidor con el inventario.
 
 #### Enviar la guía de un envío al cliente
 
-`enviar_guia` genera el **PDF de la etiqueta** (4 x 6 in, Code128 real) en el servidor
-(`server/guia.js`, sin dependencias) y lo adjunta al mensaje de la conversación:
+`enviar_guia` genera el **PDF de la etiqueta** en el servidor (`server/guia.js`, sin dependencias)
+y lo adjunta al mensaje de la conversación. El PDF **replica la etiqueta de la app**
+(Equipo y metas → estado → ciudad → venta → *Ver guía*): fondo crema con degradado, doble marco
+dorado, escudo de la marca, origen/destino, número de guía, **Code128-B vectorial**, **QR** del
+rastreo, datos del envío, firmas y pie.
 
 | Paso | Qué hace |
 | --- | --- |
 | 1 | Identifica la conversación por `conversacion_id` (o `telefono`) |
 | 2 | Busca el envío: guía/número indicado o el más reciente de la cuenta de esa conversación |
-| 3 | Arma el PDF con origen, destino, número de guía, barcode, datos y firma de recibido |
+| 3 | Arma el PDF 102 x 152 mm con los datos reales del envío |
 | 4 | Lo guarda como adjunto (`scope: chat`) y publica el mensaje con `adjunto` |
 | 5 | En simulación el mensaje queda **simulado**; en real manda el texto con el enlace de rastreo por WhatsApp |
 

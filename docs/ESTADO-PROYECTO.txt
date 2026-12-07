@@ -385,11 +385,15 @@ cambios ya persisten en el servidor.
   [x] Enviar la guía al cliente desde la conversación: herramienta
       enviar_guia (RPC sendGuideToChat) que identifica la conversación y
       el envío (por guía o por la cuenta del chat), genera el PDF de la
-      etiqueta 4x6 in en el servidor (server/guia.js, sin dependencias:
-      texto Helvetica + barcode Code128-B vectorial) y lo adjunta al
-      mensaje. En simulación el mensaje queda simulado pero el PDF queda
-      visible y descargable; en real se envía el texto con el enlace de
-      rastreo por WhatsApp. Total de herramientas del agente: 45.
+      etiqueta en el servidor (server/guia.js, sin dependencias) y lo
+      adjunta al mensaje. El PDF replica la etiqueta de la app (Equipo y
+      metas > Ver guía): 102 x 152 mm, fondo crema con degradado, doble
+      marco dorado, escudo, origen/destino, numero de guia, Code128-B
+      vectorial, QR del rastreo (server/qr.js, qrcode-generator MIT),
+      datos del envio, firmas y pie. En simulación el mensaje queda
+      simulado pero el PDF queda visible y descargable; en real se envía
+      el texto con el enlace de rastreo por WhatsApp. Total de
+      herramientas del agente: 45.
   [x] Aviso de versión nueva: /api/health incluye build (mtime de
       index.html) y la app lo compara cada 90 s y al volver a la pestaña;
       si cambió muestra un aviso "Hay una versión nueva del CRM" con botón
