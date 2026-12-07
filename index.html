@@ -14006,7 +14006,7 @@ var qrcode = function() {
         '</header>' +
         '<div class="ai-body" id="ai-body"></div>' +
         '<form class="ai-foot" id="ai-form">' +
-          '<textarea id="ai-input" rows="1" placeholder="Pídeme algo: analiza ventas, revisa el inventario, redacta un correo o envía un WhatsApp…"></textarea>' +
+          '<textarea id="ai-input" rows="1" placeholder="Pídeme algo: pipeline, cuentas, cotizaciones, inventario, bandeja, conversaciones, automatizaciones o metas…"></textarea>' +
           '<button class="ai-send" id="ai-send" type="submit" title="Enviar">' + icon('send') + '</button>' +
         '</form>' +
       '</section>';
@@ -14050,11 +14050,12 @@ var qrcode = function() {
   function welcome() {
     var sugerencias = [
       'Resumen del negocio',
-      'Analiza las ventas por estado',
-      'Revisa los pedidos en producción',
-      'Redacta un correo de seguimiento'
+      '¿Cómo va el pipeline?',
+      'Crea una oportunidad de 25000 USD',
+      'Revisa la Bandeja IA',
+      'Responde al último mensaje de WhatsApp'
     ];
-    return '<div class="ai-msg"><div class="ai-bubble">Hola. Soy el asistente del CRM: puedo consultar pedidos, cotizaciones y cuentas, analizar ventas, crear borradores de correo y enviar WhatsApp. ¿Qué hacemos?</div></div>' +
+    return '<div class="ai-msg"><div class="ai-bubble">Hola. Soy el agente del CRM y puedo administrarlo todo: pipeline, cuentas 360°, cotizaciones, pedidos, envíos, catálogo, Bandeja IA, conversaciones, automatizaciones y metas del equipo. ¿Qué hacemos?</div></div>' +
       '<div class="ai-suggests">' + sugerencias.map(function (s) {
         return '<button class="ai-suggest" data-act="ai-suggest" data-text="' + esc(s) + '">' + esc(s) + '</button>';
       }).join('') + '</div>';
