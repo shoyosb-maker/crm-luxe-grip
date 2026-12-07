@@ -2650,6 +2650,7 @@ var SERVER_METHODS = {
   inventoryData: 1, customOrderDetail: 1, customOrderOptions: 1,
   createCustomOrder: 1, updateCustomOrder: 1, deleteCustomOrder: 1,
   quotesData: 1, quoteDetail: 1, createQuote: 1, addQuoteItem: 1, saveQuote: 1, sendQuote: 1, deleteQuote: 1,
+  analyticsData: 1, citySales: 1, saveUserQuotas: 1,
   createShipment: 1, shipmentData: 1, clearData: 1,
   statesData: 1, saveState: 1, uploadOrderFile: 1, deleteOrderFile: 1,
   webhookInfo: 1, webhookSelfTest: 1, clearWebhookEvents: 1,
@@ -3422,8 +3423,9 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
 
   // En simulación el agente de IA escribe en el servidor: si una sección aún no
   // existe allí, se guarda la de ejemplo para que sus cambios no borren el resto.
+  // `analyticsData` y `citySales` no están: se calculan en el servidor con el inventario.
   var AI_SECTIONS = ['pipelineData', 'chatsData', 'chatThreads', 'inboxData',
-    'automationsData', 'analyticsData', 'teamData', 'catalog'];
+    'automationsData', 'teamData', 'catalog'];
 
   function seedServerSections(sections) {
     if (window.LG_MODE && window.LG_MODE.isReal && window.LG_MODE.isReal()) return;
@@ -11113,11 +11115,12 @@ var qrcode = function() {
             stat('Meta grupal', App.money(k.meta), d.sellers.length + ' ejecutivos con meta') +
             stat('Proyección cierre IA', App.pct(k.projectionPct, 1), App.money(k.projectionAmount) + ' estimados') +
             stat('Velocidad media', k.velocity + ' días', 'ciclo de venta cerrado') +
-            stat('Tasa de respuesta', App.pct(k.responseRate, 1), 'cuentas que respondieron')) +
+            stat('Tasa de respuesta', App.pct(k.responseRate, 1), 'cuentas que respondieron') +
+            '<div class="xs muted" style="margin-top:8px">Calculado con envíos y pedidos de Inventario</div>') +
           panel('tr', 'Equipo', d.sellers.length + ' vendedores',
             sellers + '<button class="vp-foot-btn" data-act="team-all">' + App.icon('groups') + 'Ver todo el equipo</button>') +
           panel('bl', 'Zonas', d.zones.length + ' estados',
-            (zones || '<div class="empty">Sin despachos</div>') + materialsBanner) +
+            (zones || '<div class="empty">Sin envíos registrados todavía.<div class="xs muted" style="margin-top:4px">Crea un pedido en Inventario y su orden de envío para verlo en el mapa.</div></div>') + materialsBanner) +
           panel('br', 'Canales e IA', 'Meta',
             channels + '<div class="vp-sep"></div>' + coaching) +
           '<div class="visor-legend">' +
@@ -11263,7 +11266,7 @@ var qrcode = function() {
     App.api('analyticsData').then(function (d) {
       var rows = d.sellers.map(function (s) {
         return '<label class="field" style="margin-bottom:10px"><span>' + App.esc(s.nombre) + '</span>' +
-          '<input type="number" name="meta_' + App.esc(s.id) + '" value="' + s.meta + '" step="1000" min="0"></label>';
+          '<input type="number" name="meta_' + App.esc(s.id) + '" data-nombre="' + App.esc(s.nombre) + '" value="' + s.meta + '" step="1000" min="0"></label>';
       }).join('');
       App.modal({
         title: 'Ajustar cuotas del equipo',
@@ -11279,7 +11282,11 @@ var qrcode = function() {
     var form = document.getElementById('quota-form');
     var quotas = [];
     form.querySelectorAll('input').forEach(function (input) {
-      quotas.push({ id: input.name.replace('meta_', ''), meta: input.value });
+      quotas.push({
+        id: input.name.replace('meta_', ''),
+        nombre: input.getAttribute('data-nombre') || '',
+        meta: input.value
+      });
     });
     el.disabled = true;
     return App.api('saveUserQuotas', { quotas: quotas }).then(function (res) {

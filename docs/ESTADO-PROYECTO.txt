@@ -157,6 +157,10 @@ cambios ya persisten en el servidor.
     deleteQuote           Borra la cotización y sus conceptos (no los pedidos)
     createShipment        Orden de envío; el pedido pasa a "Enviado"
     shipmentData          Guía, eventos y URL de rastreo
+    analyticsData         Equipo y metas: KPIs, vendedores, zonas y canales
+                          calculados con envíos y pedidos del inventario
+    citySales             Ventas por estado y ciudad para el mapa (misma fuente)
+    saveUserQuotas        Metas por vendedor (tabla app_state teamData)
     settingsData          Ajustes del CRM
     saveSettings          Guardar ajustes
     clearData             Borra pedidos, cotizaciones, envíos y archivos
@@ -351,6 +355,15 @@ cambios ya persisten en el servidor.
       cuentas semilla se ocultan (accounts.is_demo = 1); solo quedan los
       registros propios. Se pueden crear cuentas reales en Cuentas 360 →
       Nueva cuenta (RPC createAccount).
+  [x] Equipo y metas con datos del inventario (RPC analyticsData y
+      citySales): las ventas son los envíos con guía (valor, ciudad y
+      estado del destino), la proyección suma los pedidos abiertos, el
+      comercial sale de accounts.owner, las metas de app_state/teamData
+      (pantalla Cuotas → saveUserQuotas), la velocidad son los días de
+      tránsito y los canales/respuesta salen de las conversaciones. El
+      mapa por estado y ciudad y la ficha de ciudad usan la misma fuente,
+      así que coinciden con Inventario; sin envíos la pantalla queda en
+      cero y lo explica.
   [x] Agente de IA con OpenAI, DeepSeek y Anthropic (server/ai.js):
       selección automática de modelo (rápido/avanzado), bucle de
       herramientas y botón flotante "IA" con chat en todas las pantallas.

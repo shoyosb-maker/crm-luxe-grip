@@ -587,6 +587,7 @@ function shipmentView(row) {
     cuenta: row.cuenta,
     contacto: row.contacto,
     direccion: row.direccion,
+    ciudad: row.ciudad || '',
     transportista: row.transportista,
     servicio: row.servicio,
     guia: row.guia,
@@ -1044,6 +1045,359 @@ function shipmentData(payload) {
     },
     events: events.map((e) => ({ titulo: e.titulo, detalle: e.detalle, fecha: e.fecha }))
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* Equipo y metas con datos del inventario                             */
+/* ------------------------------------------------------------------ */
+
+/* "120 Marca 1 + 25 Funda Vaquera" -> [{cantidad, nombre}] */
+function shipmentProducts(items) {
+  return String(items || '')
+    .split(/\s*\+\s*/)
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => {
+      const m = part.match(/^(\d+)\s*(.*)$/);
+      return { cantidad: m ? Math.max(1, num(m[1])) : 1, nombre: (m ? m[2] : part).trim() || 'Sin detalle' };
+    });
+}
+
+function initialsOf(nombre) {
+  const parts = String(nombre || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '—';
+  return (parts[0][0] + (parts[1] ? parts[1][0] : '')).toUpperCase();
+}
+
+/* Catálogo guardado: sirve para completar SKU, precio e imagen de un envío. */
+function catalogByProduct() {
+  const list = readStateSection('catalog');
+  const map = {};
+  if (Array.isArray(list)) {
+    list.forEach((it) => {
+      if (it && it.nombre) map[normKey(it.nombre)] = it;
+    });
+  }
+  return map;
+}
+
+function sellerRoster() {
+  const team = sectionOf('teamData');
+  const members = Array.isArray(team.members) ? team.members : [];
+  const map = {};
+  members.forEach((m) => {
+    if (!m || !m.nombre) return;
+    map[normKey(m.nombre)] = {
+      id: m.id || 'OWN-' + normKey(m.nombre).replace(/[^a-z0-9]+/g, '-'),
+      nombre: m.nombre,
+      rol: m.rol || 'Comercial',
+      avatar: m.avatar || initialsOf(m.nombre),
+      meta: num(m.meta),
+      area: m.areaLabel || ''
+    };
+  });
+  return map;
+}
+
+/**
+ * Todo sale de las tablas de inventario: los envíos son las ventas y los
+ * pedidos abiertos la proyección. Las metas vienen de Equipo y metas
+ * (teamData) y el comercial asignado de la cuenta (accounts.owner).
+ */
+function buildAnalytics() {
+  const shipments = db.prepare('SELECT * FROM shipments').all().map(shipmentView);
+  const events = {};
+  for (const ev of db.prepare('SELECT * FROM shipment_events ORDER BY fecha').all()) {
+    (events[ev.shipment_id] = events[ev.shipment_id] || []).push({ titulo: ev.titulo, detalle: ev.detalle, fecha: ev.fecha });
+  }
+  const accounts = db.prepare('SELECT * FROM accounts').all();
+  const accById = {};
+  const accByName = {};
+  accounts.forEach((a) => {
+    accById[a.id] = a;
+    accByName[normKey(a.nombre)] = a;
+  });
+
+  const ownerOf = (shipment) => {
+    const acc = shipment.accountId ? accById[shipment.accountId] : accByName[normKey(shipment.cuenta)];
+    return acc && acc.owner ? acc.owner : '';
+  };
+
+  const catalog = catalogByProduct();
+  const skip = /cancelad|devuelt/i;
+  const sales = shipments.filter((s) => !skip.test(String(s.estado || '')));
+  const total = round2(sales.reduce((sum, s) => sum + num(s.valor), 0));
+
+  const roster = sellerRoster();
+  const sellers = {};
+  const sellerKey = (nombre) => normKey(nombre) || 'sin asignar';
+  const touchSeller = (nombre) => {
+    const key = sellerKey(nombre);
+    if (sellers[key]) return sellers[key];
+    const known = nombre ? roster[sellerKey(nombre)] : null;
+    const label = nombre || 'Sin asignar';
+    sellers[key] = {
+      id: known ? known.id : 'OWN-' + key.replace(/[^a-z0-9]+/g, '-'),
+      nombre: label,
+      rol: known ? known.rol : 'Sin asignar',
+      avatar: known ? known.avatar : initialsOf(label),
+      meta: known ? known.meta : 0,
+      logrado: 0,
+      pedidos: 0,
+      ciudades: {}
+    };
+    return sellers[key];
+  };
+  // Los del equipo aparecen aunque todavía no tengan ventas.
+  Object.keys(roster).forEach((key) => touchSeller(roster[key].nombre));
+
+  const zonesMap = {};
+  const citiesMap = {};
+
+  sales.forEach((s) => {
+    const owner = ownerOf(s);
+    const seller = touchSeller(owner);
+    seller.logrado = round2(seller.logrado + num(s.valor));
+    seller.pedidos += 1;
+
+    const city = String(s.ciudad || '').trim()
+      || String(s.destino || '').split(',')[0].trim()
+      || 'Sin ciudad';
+    const estado = String(s.estado_geo || '').trim().toUpperCase() || 'Sin estado';
+    seller.ciudades[estado + '|' + city] = 1;
+
+    const products = shipmentProducts(s.items).map((p) => {
+      const item = catalog[normKey(p.nombre)];
+      return {
+        nombre: p.nombre,
+        cantidad: p.cantidad,
+        sku: item ? item.sku : '',
+        categoria: item ? item.categoria : '',
+        subcategoria: item ? item.subcategoria : '',
+        precio: item ? num(item.precio) : 0,
+        precio_max: item ? num(item.precio_max) : 0,
+        variantes: item ? item.variantes : '',
+        descripcion: item ? item.descripcion : '',
+        imagen: item ? item.imagen : ''
+      };
+    });
+
+    const cityKey = estado + '|' + city;
+    const cityRow = citiesMap[cityKey] || (citiesMap[cityKey] = {
+      estado, ciudad: city, valor: 0, pedidos: 0, vendedores: {}, envios: []
+    });
+    cityRow.valor = round2(cityRow.valor + num(s.valor));
+    cityRow.pedidos += 1;
+    const sellerNamed = owner || 'Sin asignar';
+    const cSeller = cityRow.vendedores[sellerKey(sellerNamed)] || (cityRow.vendedores[sellerKey(sellerNamed)] = { nombre: sellerNamed, valor: 0, pedidos: 0 });
+    cSeller.valor = round2(cSeller.valor + num(s.valor));
+    cSeller.pedidos += 1;
+
+    cityRow.envios.push({
+      id: s.id,
+      numero: s.numero,
+      cliente: s.cuenta || 'Cliente',
+      comercial: owner || 'Sin asignar',
+      transportista: s.transportista || '',
+      servicio: s.servicio || '',
+      guia: s.guia || '',
+      estado: s.estado || '',
+      fecha: s.created_at || '',
+      eta: s.eta || '',
+      valor: num(s.valor),
+      peso: s.peso || '',
+      destino: s.destino || [city, estado].filter(Boolean).join(', '),
+      productos: products,
+      eventos: events[s.id] || []
+    });
+
+    const zoneRow = zonesMap[estado] || (zonesMap[estado] = { estado, valor: 0, pedidos: 0, ciudades: {} });
+    zoneRow.valor = round2(zoneRow.valor + num(s.valor));
+    zoneRow.pedidos += 1;
+    zoneRow.ciudades[city] = 1;
+  });
+
+  const citySales = {};
+  Object.keys(citiesMap).forEach((key) => {
+    const row = citiesMap[key];
+    const stateBucket = citySales[row.estado] || (citySales[row.estado] = {
+      total: 0, pedidos: 0, vendedores: [], ciudades: []
+    });
+    stateBucket.total = round2(stateBucket.total + row.valor);
+    stateBucket.pedidos += row.pedidos;
+    stateBucket.ciudades.push({
+      ciudad: row.ciudad,
+      valor: row.valor,
+      pedidos: row.pedidos,
+      pct: 0,
+      vendedores: Object.keys(row.vendedores).map((k) => row.vendedores[k]).sort((a, b) => b.valor - a.valor),
+      envios: row.envios.sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)))
+    });
+    Object.keys(row.vendedores).forEach((k) => {
+      const seller = row.vendedores[k];
+      const agg = stateBucket.vendedores.find((x) => x.nombre === seller.nombre);
+      if (agg) {
+        agg.valor = round2(agg.valor + seller.valor);
+        agg.pedidos += seller.pedidos;
+      } else {
+        stateBucket.vendedores.push({ nombre: seller.nombre, valor: seller.valor, pedidos: seller.pedidos });
+      }
+    });
+  });
+  Object.keys(citySales).forEach((estado) => {
+    const bucket = citySales[estado];
+    bucket.vendedores.sort((a, b) => b.valor - a.valor);
+    bucket.ciudades.sort((a, b) => b.valor - a.valor);
+    bucket.ciudades.forEach((c) => {
+      c.pct = bucket.total > 0 ? round2((c.valor / bucket.total) * 100) : 0;
+    });
+  });
+
+  const zones = Object.keys(zonesMap)
+    .map((estado) => ({
+      estado,
+      pedidos: zonesMap[estado].pedidos,
+      valor: zonesMap[estado].valor,
+      pct: total > 0 ? round2((zonesMap[estado].valor / total) * 100) : 0,
+      ciudades: Object.keys(zonesMap[estado].ciudades).length
+    }))
+    .sort((a, b) => b.valor - a.valor);
+
+  const openOrders = allOrders().filter((o) => o.estado !== 'Enviado' && o.estado !== 'Cancelado');
+  const openValue = round2(openOrders.reduce((sum, o) => sum + num(o.total), 0));
+
+  const sellerList = Object.keys(sellers).map((key) => {
+    const s = sellers[key];
+    return {
+      id: s.id,
+      nombre: s.nombre,
+      rol: s.rol,
+      avatar: s.avatar,
+      meta: s.meta,
+      logrado: s.logrado,
+      pct: s.meta > 0 ? round2((s.logrado / s.meta) * 100) : 0,
+      pedidos: s.pedidos,
+      ciudades: Object.keys(s.ciudades).length
+    };
+  }).sort((a, b) => b.logrado - a.logrado || a.nombre.localeCompare(b.nombre));
+
+  const meta = round2(sellerList.reduce((sum, s) => sum + s.meta, 0));
+  const projectionAmount = round2(total + openValue);
+
+  const diasTransito = sales
+    .map((s) => (s.created_at && s.eta ? daysBetween(s.created_at, s.eta) : null))
+    .filter((d) => d !== null && d >= 0);
+  const velocity = diasTransito.length
+    ? Math.max(1, Math.round(diasTransito.reduce((a, b) => a + b, 0) / diasTransito.length))
+    : 0;
+
+  const chatThreads = sectionOf('chatThreads');
+  const threads = Object.keys(chatThreads).map((k) => chatThreads[k]).filter((slot) => slot && slot.thread);
+  const answered = threads.filter((slot) => (slot.messages || []).some((m) => m.direccion === 'saliente')).length;
+  const responseRate = threads.length ? round2((answered / threads.length) * 100) : 0;
+
+  // Canales = conversaciones reales agrupadas por canal (WhatsApp, Instagram, Messenger).
+  const CHANNEL_LABEL = { whatsapp: 'WhatsApp Business', instagram: 'Instagram DM & Reels', messenger: 'Messenger' };
+  const channelCount = {};
+  threads.forEach((slot) => {
+    const canal = normKey(slot.thread.canal) || 'sin canal';
+    channelCount[canal] = (channelCount[canal] || 0) + 1;
+  });
+  const channels = Object.keys(channelCount)
+    .map((canal) => ({
+      canal: CHANNEL_LABEL[canal] || canal,
+      deals: channelCount[canal],
+      pct: threads.length ? round2((channelCount[canal] / threads.length) * 100) : 0
+    }))
+    .sort((a, b) => b.deals - a.deals);
+
+  const coaching = [];
+  const best = sellerList.filter((s) => s.meta > 0)[0];
+  if (best) {
+    coaching.push(best.pct >= 100
+      ? { titulo: 'Impulso en ' + best.nombre, detalle: 'Va al ' + round2(best.pct) + '% de su meta con ' + best.pedidos + ' envíos. Sostén el ritmo para cerrar el trimestre arriba.', tono: 'positivo' }
+      : { titulo: 'Oportunidad en ' + best.nombre, detalle: 'Está al ' + round2(best.pct) + '% de su meta. Es quien más ha despachado: conviene apoyarlo con los pedidos abiertos.', tono: 'alerta' });
+  }
+  const lowest = sellerList.filter((s) => s.meta > 0 && s.pct < 60).pop();
+  if (lowest) {
+    coaching.push({ titulo: 'Meta en riesgo: ' + lowest.nombre, detalle: 'Solo lleva ' + round2(lowest.pct) + '% de ' + moneyShort(lowest.meta) + '. Revisa su cartera de pedidos con el equipo.', tono: 'alerta' });
+  }
+  if (!coaching.length) {
+    coaching.push({ titulo: 'Sin ventas todavía', detalle: 'Cuando registres pedidos y envíos en Inventario, aquí aparecerán las metas y el avance real del equipo.', tono: 'alerta' });
+  }
+
+  return {
+    analytics: {
+      ok: true,
+      source: 'inventario',
+      kpis: {
+        meta,
+        closed: total,
+        achievedPct: meta > 0 ? round2((total / meta) * 100) : 0,
+        projectionAmount,
+        projectionPct: meta > 0 ? round2((projectionAmount / meta) * 100) : 0,
+        velocity,
+        responseRate,
+        riskAccounts: accounts.filter((a) => Number(a.salud) > 0 && Number(a.salud) < 50).length,
+        openOrders: openOrders.length,
+        openValue
+      },
+      sellers: sellerList,
+      coaching,
+      zones,
+      channels,
+      lowStock: [],
+      materials: materialsFrom(openOrders)
+    },
+    citySales
+  };
+}
+
+function moneyShort(value) {
+  const n = num(value);
+  if (n >= 1000000) return '$' + round2(n / 1000000) + 'M';
+  if (n >= 1000) return '$' + Math.round(n / 1000) + 'k';
+  return '$' + round2(n);
+}
+
+function analyticsData() {
+  return buildAnalytics().analytics;
+}
+
+function citySalesData() {
+  return buildAnalytics().citySales;
+}
+
+/* Las cuotas del equipo viven en teamData (app_state) porque alimentan la
+   meta grupal de Equipo y metas y la herramienta ajustar_meta del agente. */
+function saveUserQuotas(payload) {
+  const quotas = Array.isArray(payload && payload.quotas) ? payload.quotas : [];
+  const team = sectionOf('teamData');
+  const members = Array.isArray(team.members) ? team.members : [];
+  quotas.forEach((q) => {
+    const id = String((q && q.id) || '').trim();
+    if (!id) return;
+    const meta = Math.max(0, num(q.meta));
+    let member = members.find((m) => String(m.id) === id);
+    if (!member) {
+      const nombre = text(q.nombre, 120);
+      if (!nombre) return;
+      member = {
+        id, nombre, rol: 'Comercial', avatar: initialsOf(nombre), email: '',
+        area: 'ventas', areaLabel: 'Ventas', meta: 0, logrado: 0, pct: 0,
+        pedidos: 0, ciudades: 0, abiertas: 0
+      };
+      members.push(member);
+    }
+    member.meta = meta;
+    member.pct = meta > 0 ? round2((num(member.logrado) / meta) * 100) : 0;
+  });
+  const next = Object.assign({}, team, { members, total: members.length });
+  if (!Array.isArray(next.areas) || !next.areas.length) {
+    next.areas = [{ key: 'ventas', label: 'Ventas', total: members.length }];
+  }
+  writeStateSection('teamData', next);
+  return { ok: true, meta: round2(members.reduce((sum, m) => sum + num(m.meta), 0)), members: members.length };
 }
 
 /* ------------------------------------------------------------------ */
@@ -3004,13 +3358,17 @@ async function executeAiTool(name, args) {
     }
 
     case 'listar_equipo': {
-      const team = teamState();
+      const board = buildAnalytics().analytics;
       return {
         ok: true,
-        total: team.members.length,
-        miembros: team.members.map((m) => ({
-          id: m.id, nombre: m.nombre, rol: m.rol || '', area: m.areaLabel || m.area || '',
-          meta: num(m.meta), logrado: num(m.logrado), pct: num(m.pct), pedidos: num(m.pedidos)
+        fuente: 'inventario',
+        meta_grupal: board.kpis.meta,
+        cerrado: board.kpis.closed,
+        avance_pct: board.kpis.achievedPct,
+        total: board.sellers.length,
+        miembros: board.sellers.map((m) => ({
+          id: m.id, nombre: m.nombre, rol: m.rol,
+          meta: m.meta, logrado: m.logrado, pct: m.pct, envios: m.pedidos
         }))
       };
     }
@@ -3020,14 +3378,29 @@ async function executeAiTool(name, args) {
       if (!meta) return { ok: false, error: 'Indica la nueva meta (mayor a cero)' };
       const key = String(a.id || '').toUpperCase();
       const nombre = normKey(a.nombre);
-      const member = team.members.find((m) => String(m.id || '').toUpperCase() === key)
-        || (nombre ? team.members.find((m) => normKey(m.nombre).indexOf(nombre) !== -1) : null);
-      if (!member) return { ok: false, error: 'No encontré a esa persona en el equipo' };
+      const board = buildAnalytics().analytics;
+      const target = board.sellers.find((m) => String(m.id || '').toUpperCase() === key)
+        || (nombre ? board.sellers.find((m) => normKey(m.nombre).indexOf(nombre) !== -1) : null);
+      if (!target) return { ok: false, error: 'No encontré a esa persona en el equipo' };
+      let member = team.members.find((m) => String(m.id || '').toUpperCase() === String(target.id).toUpperCase())
+        || team.members.find((m) => normKey(m.nombre) === normKey(target.nombre));
+      if (!member) {
+        member = {
+          id: target.id, nombre: target.nombre, rol: target.rol || 'Comercial',
+          avatar: target.avatar || initialsOf(target.nombre), email: '',
+          area: 'ventas', areaLabel: 'Ventas', meta: 0, logrado: 0, pct: 0,
+          pedidos: 0, ciudades: 0, abiertas: 0
+        };
+        team.members.push(member);
+      }
       member.meta = meta;
       member.pct = meta > 0 ? round2((num(member.logrado) / meta) * 100) : 0;
-      const raw = Object.assign({}, team.raw, { members: team.members });
-      writeStateSection('teamData', raw);
-      return { ok: true, miembro: { id: member.id, nombre: member.nombre, meta: member.meta, logrado: num(member.logrado), pct: member.pct } };
+      writeStateSection('teamData', Object.assign({}, team.raw, { members: team.members, total: team.members.length }));
+      return {
+        ok: true,
+        miembro: { id: member.id, nombre: member.nombre, meta, logrado: num(member.logrado), pct: member.pct },
+        meta_grupal: round2(team.members.reduce((sum, m) => sum + num(m.meta), 0))
+      };
     }
 
     default:
@@ -3146,6 +3519,9 @@ module.exports = {
   deleteQuote,
   createShipment,
   shipmentData,
+  analyticsData,
+  citySales: citySalesData,
+  saveUserQuotas,
   settingsData,
   saveSettings,
   clearData,

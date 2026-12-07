@@ -54,6 +54,8 @@ Todas las llamadas son `POST /api/rpc/<método>` con JSON en el cuerpo y respond
 | `clearData` | Borra pedidos, cotizaciones, envíos y sus archivos (conserva cuentas y ajustes). |
 | `uploadOrderFile`, `deleteOrderFile` | Alta y borrado de archivos de diseño de un pedido. |
 | `statesData`, `saveState` | Estado compartido de pipeline, chats, catálogo, equipo, etc. |
+| `analyticsData`, `citySales` | Equipo y metas y mapa de ventas calculados con los envíos y pedidos del inventario. |
+| `saveUserQuotas` | Guarda las metas por vendedor (equipo). |
 | `webhookInfo`, `webhookSelfTest`, `clearWebhookEvents` | Estado del webhook de Meta, prueba de token y firma, y limpieza del historial. |
 
 `GET /api/health` devuelve estado y conteos, útil para monitoreo (público).
@@ -78,6 +80,20 @@ prueba; en **modo real** se procesan en vivo. Los últimos eventos se ven en Int
   envíos, cuentas creadas con **Cuentas 360 → Nueva cuenta** (`createAccount`), oportunidades
   y cambios guardados desde ese momento.
 - Volver a simulación restaura los ejemplos; los registros reales siguen ahí.
+
+### Equipo y metas
+
+La pantalla **Equipo y metas** (y su mapa por estado/ciudad) no usa el pipeline: se
+calcula en el servidor con el inventario.
+
+- **Ventas** = envíos con guía (`shipments`): valor, ciudad y estado del destino.
+- **Proyección** = ventas cerradas + pedidos abiertos (`custom_orders` sin enviar).
+- **Comercial** de cada venta = `accounts.owner` de la cuenta del envío.
+- **Metas** = equipo guardado en `teamData`; se editan con **Cuotas** (`saveUserQuotas`).
+- **Velocidad** = días de tránsito promedio; **respuesta** y **canales** salen de las
+  conversaciones.
+- Sin envíos registrados la pantalla queda en cero y avisa que hay que crear pedidos en
+  Inventario: así los números siempre coinciden con el inventario.
 
 ### Agente de IA
 
