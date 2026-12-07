@@ -9557,6 +9557,7 @@ var qrcode = function() {
         '</div>';
 
       var proximas = (tl.proximas || []);
+      var visibles = proximas.slice(0, 8);
       var resumen = tl.resumen || {};
 
       function deliveryCard(e) {
@@ -9594,7 +9595,12 @@ var qrcode = function() {
             '</div>' +
           '</div>' +
           (proximas.length
-            ? '<div class="delivery-grid">' + proximas.map(deliveryCard).join('') + '</div>'
+            ? '<div class="delivery-grid">' + visibles.map(deliveryCard).join('') + '</div>' +
+              (proximas.length > visibles.length
+                ? '<div class="flex" style="justify-content:center;margin-top:12px">' +
+                  '<button class="btn btn-ghost btn-sm" data-act="go-timeline">' + App.icon('calendar_month') +
+                  'Ver las ' + proximas.length + ' próximas en el cronograma</button></div>'
+                : '')
             : '<div class="empty">' + App.icon('event_available') + 'Sin entregas programadas en los próximos 21 días.</div>') +
         '</div>';
 
