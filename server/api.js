@@ -500,6 +500,16 @@ function publicSettings() {
       openai: Boolean(s.ai_key_openai),
       anthropic: Boolean(s.ai_key_anthropic)
     },
+    ai_keys_masked: {
+      deepseek: maskKey(s.ai_key_deepseek),
+      openai: maskKey(s.ai_key_openai),
+      anthropic: maskKey(s.ai_key_anthropic)
+    },
+    ai_keys_updated: {
+      deepseek: String(s.ai_key_updated_deepseek || ''),
+      openai: String(s.ai_key_updated_openai || ''),
+      anthropic: String(s.ai_key_updated_anthropic || '')
+    },
     ai_model_fast: s.ai_model_fast || '',
     ai_model_smart: s.ai_model_smart || ''
   };
@@ -2536,17 +2546,37 @@ function aiConfigRaw() {
   };
 }
 
+/** Vista parcial de una clave: sk-…f347fd */
+function maskKey(value) {
+  const s = String(value || '');
+  if (!s) return '';
+  if (s.length <= 12) return '••••' + s.slice(-2);
+  return s.slice(0, 3) + '…' + s.slice(-4);
+}
+
 function aiConfig() {
+  const s = rawSettings();
   const cfg = aiConfigRaw();
   return {
     provider: cfg.provider,
     label: cfg.info.label,
     hasKey: Boolean(cfg.apiKey),
     keysSet: cfg.keysSet,
+    keysMasked: {
+      deepseek: maskKey(s.ai_key_deepseek),
+      openai: maskKey(s.ai_key_openai),
+      anthropic: maskKey(s.ai_key_anthropic)
+    },
+    keysUpdated: {
+      deepseek: String(s.ai_key_updated_deepseek || ''),
+      openai: String(s.ai_key_updated_openai || ''),
+      anthropic: String(s.ai_key_updated_anthropic || '')
+    },
     models: {
       fast: ai.modelFor(cfg.provider, 'fast', cfg.models),
       smart: ai.modelFor(cfg.provider, 'smart', cfg.models)
     },
+    modelsCustom: cfg.models,
     note: cfg.info.note,
     providers: Object.keys(ai.PROVIDERS).map((key) => ({
       key,
@@ -2555,6 +2585,37 @@ function aiConfig() {
     })),
     tools: AI_TOOLS.map((t) => t.name)
   };
+}
+
+/**
+ * Guarda la configuración de IA desde su propia tarjeta: proveedor, clave
+ * (o borrado de clave) y modelos. No toca el resto de ajustes.
+ */
+function aiSaveConfig(payload) {
+  const p = payload || {};
+  const provider = ['deepseek', 'openai', 'anthropic'].includes(String(p.provider))
+    ? String(p.provider) : (rawSettings().ai_provider || 'deepseek');
+  const slot = ai.providerInfo(provider).keySetting;
+  const upsert = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
+  const del = db.prepare('DELETE FROM settings WHERE key = ?');
+
+  let accion = 'sin cambios';
+  const clear = p.clearKey === true || String(p.clearKey) === 'true';
+  if (clear) {
+    del.run(slot);
+    del.run('ai_key_updated_' + provider);
+    accion = 'clave eliminada';
+  } else if (p.apiKey !== undefined && String(p.apiKey).trim()) {
+    upsert.run(slot, text(p.apiKey, 300));
+    upsert.run('ai_key_updated_' + provider, nowIso());
+    accion = 'clave guardada';
+  }
+
+  upsert.run('ai_provider', provider);
+  if (p.modelFast !== undefined) upsert.run('ai_model_fast', text(p.modelFast, 80));
+  if (p.modelSmart !== undefined) upsert.run('ai_model_smart', text(p.modelSmart, 80));
+
+  return Object.assign({ ok: true, accion }, aiConfig());
 }
 
 function orderSnapshot(row) {
@@ -3759,6 +3820,7 @@ module.exports = {
   accountDetail,
   setOperationMode,
   aiConfig,
+  aiSaveConfig,
   aiAgent,
   aiTest,
   createAttachment,

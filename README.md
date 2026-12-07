@@ -100,6 +100,10 @@ calcula en el servidor con el inventario.
 
 - Proveedores: **OpenAI**, **DeepSeek** y **Anthropic** (Ajustes → Inteligencia artificial).
   Cada proveedor guarda su propia API key en la tabla `settings` (nunca en el repositorio).
+- La tarjeta **Inteligencia artificial** tiene su propio botón **Guardar IA**: guarda proveedor,
+  clave y modelos sin tocar el resto de ajustes. Muestra la clave enmascarada
+  (`sk-…f347fd`), la fecha en que se guardó y un botón **Quitar clave**.
+  RPC: `aiSaveConfig` (también borra la clave con `clearKey`).
 - El modelo se elige **automáticamente** (`ai.pickTier`): tareas cortas → modelo rápido;
   análisis, planes o varias preguntas → modelo avanzado. Se puede forzar con
   `ai_model_fast` / `ai_model_smart`.

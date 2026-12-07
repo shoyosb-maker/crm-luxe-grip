@@ -2694,7 +2694,7 @@ var SERVER_METHODS = {
   createAttachment: 1, deleteAttachment: 1, attachmentsFor: 1,
   webhookInfo: 1, webhookSelfTest: 1, clearWebhookEvents: 1,
   setOperationMode: 1, createAccount: 1, accountDetail: 1,
-  aiConfig: 1, aiAgent: 1, aiTest: 1
+  aiConfig: 1, aiAgent: 1, aiTest: 1, aiSaveConfig: 1
 };
 var SERVER_STATE = { online: null };
 
@@ -13854,6 +13854,21 @@ var qrcode = function() {
 (function () {
   'use strict';
 
+  /** Texto de estado de la clave del proveedor elegido. */
+  function aiKeyState(s) {
+    var p = s.ai_provider || 'deepseek';
+    var label = { deepseek: 'DeepSeek', openai: 'OpenAI', anthropic: 'Anthropic' }[p] || p;
+    var tiene = Boolean((s.ai_keys || {})[p]);
+    if (!tiene) {
+      return 'Sin clave para ' + label + '. Pega la que te dio el proveedor y pulsa Guardar IA. ' +
+        'La clave se guarda en el servidor, no en el navegador.';
+    }
+    var mask = (s.ai_keys_masked || {})[p] || '';
+    var when = (s.ai_keys_updated || {})[p] || '';
+    return 'Guardada en el servidor: ' + mask + (when ? ' · ' + App.dateShort(when) : '') +
+      '. Déjala vacía para conservarla.';
+  }
+
   Views.settings = function () {
     return App.api('settingsData').then(function (data) {
       var s = data.settings;
@@ -13999,7 +14014,7 @@ var qrcode = function() {
               '</div>' +
             '</div>' +
 
-            '<div class="card">' +
+            '<div class="card" id="ai-settings">' +
               '<div class="card-head" style="margin-bottom:12px"><div><h3 class="card-title">Inteligencia artificial</h3>' +
                 '<p class="card-sub">Agente con OpenAI, DeepSeek o Anthropic</p></div>' +
                 (s.ai_api_key ? App.badge('Conectada', 'success', 'auto_awesome') : App.badge('Sin clave', 'warn', 'key_off')) + '</div>' +
@@ -14017,17 +14032,19 @@ var qrcode = function() {
               '<label class="field" style="margin-top:12px"><span>API key</span>' +
                 '<input type="password" name="ai_api_key" id="ai-key" value="" autocomplete="off" placeholder="' +
                   (s.ai_api_key ? '•••••• guardada (deja vacío para conservarla)' : 'sk-...') + '"></label>' +
-              '<div class="xs muted" style="margin-top:6px">La clave se guarda en el servidor, no en el navegador. Cada proveedor conserva la suya.</div>' +
+              '<div class="xs muted" style="margin-top:6px" id="ai-key-state">' + App.esc(aiKeyState(s)) + '</div>' +
               '<div style="margin-top:12px">' +
                 field('Modelo avanzado (opcional)', 'ai_model_smart', s.ai_model_smart, 'text', 'placeholder="auto"') + '</div>' +
+              '<div class="flex" style="gap:8px;margin-top:12px;flex-wrap:wrap">' +
+                '<button type="button" class="btn btn-primary btn-sm" data-act="ai-save">' + App.icon('save') + 'Guardar IA</button>' +
+                '<button type="button" class="btn btn-ghost btn-sm" data-act="ai-test">' + App.icon('bolt') + 'Probar</button>' +
+                (s.ai_api_key ? '<button type="button" class="btn btn-ghost btn-sm danger" data-act="ai-clear-key">' + App.icon('key_off') + 'Quitar clave</button>' : '') +
+                '<button type="button" class="btn btn-ghost btn-sm" data-act="ai-chat-open">' + App.icon('forum') + 'Abrir chat</button>' +
+              '</div>' +
               '<div class="banner info" style="margin-top:12px;align-items:flex-start">' + App.icon('auto_awesome') +
                 '<div>El agente elige modelo <b>rápido</b> o <b>avanzado</b> según la tarea para cuidar el consumo. ' +
                 'En DeepSeek se usa <b>deepseek-chat</b> porque el modelo de razonamiento no admite herramientas.</div></div>' +
               '<div class="card-sub" style="margin-top:12px">Administra pipeline, cuentas 360°, cotizaciones, pedidos, envíos, catálogo, Bandeja IA, conversaciones, automatizaciones y metas del equipo.</div>' +
-              '<div class="flex" style="gap:8px;margin-top:10px">' +
-                '<button type="button" class="btn btn-primary btn-sm" data-act="ai-test">' + App.icon('bolt') + 'Probar IA</button>' +
-                '<button type="button" class="btn btn-ghost btn-sm" data-act="ai-chat-open">' + App.icon('forum') + 'Abrir chat de IA</button>' +
-              '</div>' +
             '</div>' +
 
             '<div class="card">' +
@@ -14483,6 +14500,53 @@ var qrcode = function() {
     });
   });
 
+  App.on('ai-save', function (el) {
+    var card = document.getElementById('ai-settings');
+    if (!card) return;
+    var values = App.formValues(card);
+    var apiKey = String(values.ai_api_key || '').trim();
+    el.disabled = true;
+    return App.api('aiSaveConfig', {
+      provider: values.ai_provider,
+      apiKey: apiKey,
+      modelFast: values.ai_model_fast,
+      modelSmart: values.ai_model_smart
+    }).then(function (res) {
+      App.toast(res.accion === 'clave guardada'
+        ? 'Clave de ' + res.label + ' guardada en el servidor'
+        : 'Configuración de IA guardada', 'ok');
+      return App.api('bootstrap').then(function (boot) {
+        App.state.boot = boot;
+        App.renderShell();
+        App.render();
+      });
+    }).catch(function (err) {
+      el.disabled = false;
+      App.toast(err.message || 'No se pudo guardar la IA', 'err');
+    });
+  });
+
+  App.on('ai-clear-key', function (el) {
+    var card = document.getElementById('ai-settings');
+    var provider = card ? App.formValues(card).ai_provider : '';
+    App.confirm(
+      'Quitar la clave de IA',
+      'El agente dejará de responder hasta que cargues otra clave de ese proveedor.',
+      'Quitar clave',
+      function () {
+        return App.api('aiSaveConfig', { provider: provider, clearKey: true }).then(function () {
+          App.toast('Clave eliminada', 'ok');
+          return App.api('bootstrap').then(function (boot) {
+            App.state.boot = boot;
+            App.renderShell();
+            App.render();
+          });
+        });
+      },
+      true
+    );
+  });
+
   App.on('ai-test', function (el) {
     el.disabled = true;
     return App.api('aiTest').then(function (res) {
@@ -14506,12 +14570,24 @@ var qrcode = function() {
     var t = ev.target;
     if (!t || !t.getAttribute || t.getAttribute('data-act') !== 'ai-provider') return;
     var key = document.getElementById('ai-key');
+    var state = document.getElementById('ai-key-state');
     var boot = (App.state && App.state.boot) || {};
-    var keys = (boot.settings && boot.settings.ai_keys) || {};
+    var st = (boot.settings) || {};
+    var p = t.value;
+    var tiene = Boolean((st.ai_keys || {})[p]);
     if (key) {
       key.value = '';
-      key.placeholder = keys[t.value] ? '•••••• guardada (deja vacío para conservarla)' : 'sk-...';
+      key.placeholder = tiene ? '•••••• guardada (deja vacío para conservarla)' : 'sk-...';
     }
+    if (state) {
+      state.textContent = tiene
+        ? 'Guardada en el servidor: ' + ((st.ai_keys_masked || {})[p] || '') +
+          ((st.ai_keys_updated || {})[p] ? ' · ' + App.dateShort((st.ai_keys_updated || {})[p]) : '') +
+          '. Déjala vacía para conservarla.'
+        : 'Sin clave para este proveedor. Pega la que te dio y pulsa Guardar IA.';
+    }
+    var clear = document.querySelector('[data-act="ai-clear-key"]');
+    if (clear) clear.style.display = tiene ? '' : 'none';
   });
 
   // El botón solo aparece con la sesión iniciada (cuando existe el armazón).

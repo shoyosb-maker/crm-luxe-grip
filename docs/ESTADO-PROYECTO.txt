@@ -171,6 +171,8 @@ cambios ya persisten en el servidor.
     createAttachment      Sube un adjunto del chat (audio, imagen o documento)
     deleteAttachment      Borra un adjunto
     attachmentsFor        Lista los adjuntos de una conversación
+    aiConfig              Proveedor, claves enmascaradas y herramientas
+    aiSaveConfig          Guarda proveedor, clave y modelos de IA (o borra la clave)
 
   GET  /api/health        Estado y conteos (público)
   GET  /api/session       ¿Hay sesión activa?
@@ -367,6 +369,10 @@ cambios ya persisten en el servidor.
       mapa por estado y ciudad y la ficha de ciudad usan la misma fuente,
       así que coinciden con Inventario; sin envíos la pantalla queda en
       cero y lo explica.
+  [x] La tarjeta Inteligencia artificial guarda sola (RPC aiSaveConfig):
+      proveedor, clave y modelos, con la clave enmascarada (sk-…xxxx), la
+      fecha de guardado y botón para quitarla. Cada proveedor conserva su
+      propia clave y el resto de ajustes no se toca.
   [x] Adjuntos en el chat de IA y en Conversaciones: clip, arrastrar y soltar
       y grabación de audio con el micrófono. Los archivos se guardan en el
       servidor (tabla attachments + carpeta files) y se sirven por
