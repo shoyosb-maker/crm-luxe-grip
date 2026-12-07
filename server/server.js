@@ -253,7 +253,7 @@ const server = http.createServer(async (req, res) => {
     return json(res, 200, { result });
   } catch (err) {
     const message = (err && err.message) || 'Error interno';
-    const status = /no encontrad|no válid|escribe|completa|agrega|no disponible|supera|permitid|vacío/i.test(message) ? 400 : 500;
+    const status = /no encontrad|no válid|inválid|no es un correo|escribe|falta |completa|agrega|no disponible|supera|permitid|vacío|ya se envi/i.test(message) ? 400 : 500;
     console.error(`${req.method} ${req.url} -> ${status}: ${message}`);
     try {
       return json(res, status, { error: message });

@@ -58,6 +58,11 @@ Todas las llamadas son `POST /api/rpc/<método>` con JSON en el cuerpo y respond
 | `analyticsData`, `citySales` | Equipo y metas y mapa de ventas calculados con los envíos y pedidos del inventario. |
 | `timelineData` | Cronograma: envíos por fecha de entrega (ETA) y pedidos por fecha comprometida, con guía, estado y días restantes. |
 | `saveUserQuotas` | Guarda las metas por vendedor (equipo). |
+| `emailConfig`, `emailSaveConfig` | Correo saliente: remitente, nombre, contraseña de aplicación, servidor y puerto (la contraseña se guarda enmascarada). |
+| `emailTest` | Envía un correo de prueba para validar las credenciales de Gmail. |
+| `emailSend`, `emailDraft` | Envía un correo (con guía PDF adjunta opcional) o lo guarda como borrador. |
+| `emailData` | Configuración, historial de correos y estadísticas del día. |
+| `inboxData`, `saveDraft`, `sendDraft`, `discardDraft`, `approveAllDrafts`, `processEmailQueue` | Bandeja IA sobre la tabla `emails`: editar, enviar de verdad, descartar y procesar el lote aprobado. |
 | `webhookInfo`, `webhookSelfTest`, `clearWebhookEvents` | Estado del webhook de Meta, prueba de token y firma, y limpieza del historial. |
 
 `GET /api/health` devuelve estado, conteos y `build` (la marca de la versión publicada),
@@ -99,6 +104,41 @@ calcula en el servidor con el inventario.
 - Sin envíos registrados la pantalla queda en cero y avisa que hay que crear pedidos en
   Inventario: así los números siempre coinciden con el inventario.
 
+### Correo saliente (Gmail)
+
+El CRM envía correos reales con **tu Gmail** (o cualquier servidor SMTP) y también deja que
+la IA los mande. No usa librerías externas: el cliente SMTP está en `server/email.js`.
+
+**Configurarlo (una vez):**
+
+1. En la cuenta de Google activa la **verificación en 2 pasos**.
+2. Crea una **contraseña de aplicación** de 16 caracteres en
+   `myaccount.google.com/apppasswords` (la contraseña normal de Gmail no funciona por SMTP).
+3. En **Ajustes → Correo saliente (Gmail)** carga: correo del remitente, nombre visible,
+   la contraseña de aplicación, servidor (`smtp.gmail.com`), puerto (`465`) y, si quieres,
+   un correo de respuesta.
+4. Pulsa **Enviar prueba**: llega un correo de confirmación a la misma cuenta.
+
+Notas técnicas:
+
+- Puerto **465** = TLS directo; cualquier otro puerto (587) usa **STARTTLS** automáticamente.
+- La contraseña se guarda en `settings` y solo se devuelve enmascarada (`abc…mnop`).
+- La guía de envío se adjunta como **PDF** (misma etiqueta 4×6 del CRM).
+- Límite: `daily_cap` correos por día (Ajustes → Envío y cuotas). El chip de la barra
+  superior muestra los enviados de hoy.
+- En **modo simulación** los correos quedan con estado *Simulado* y no salen; la prueba de
+  credenciales sí intenta salir siempre.
+- Cada correo se guarda en la tabla `emails` con estado (`borrador`, `aprobado`, `enviado`,
+  `simulado`, `error`), el mensaje de error de Gmail y los adjuntos usados.
+
+**Dónde se envía:**
+
+- **Bandeja IA → Redactar**: correo nuevo, con opción de guardar como borrador o enviar.
+- **Cuentas 360 → Enviar correo**: prellena el correo del contacto del comité y permite
+  adjuntar la guía de un envío de esa cuenta.
+- **Agente IA**: herramienta `enviar_correo` (con `adjuntar_guia` + `envio_id` si el cliente
+  pidió su guía por correo) y `crear_borrador_correo` para dejarlo en la Bandeja.
+
 ### Entregas y cronograma
 
 - **Centro de mando** abre con la tarjeta **Próximas entregas**: una ficha por envío de los
@@ -124,7 +164,7 @@ calcula en el servidor con el inventario.
   análisis, planes o varias preguntas → modelo avanzado. Se puede forzar con
   `ai_model_fast` / `ai_model_smart`.
 - Botón flotante **IA** en todas las pantallas: chat con historial local que llama a
-  `aiAgent`. El agente administra **todos los módulos** con 45 herramientas reales:
+  `aiAgent`. El agente administra **todos los módulos** con 46 herramientas reales:
 
 | Módulo | Herramientas |
 | --- | --- |
@@ -134,7 +174,7 @@ calcula en el servidor con el inventario.
 | Pedidos | `listar_pedidos`, `crear_pedido`, `actualizar_estado_pedido` |
 | Envíos | `listar_envios`, `crear_envio`, `actualizar_envio`, `enviar_guia` |
 | Catálogo | `listar_productos`, `crear_producto`, `actualizar_producto` |
-| Bandeja IA | `listar_bandeja`, `crear_borrador_correo`, `actualizar_borrador`, `enviar_borrador`, `descartar_borrador` |
+| Bandeja IA | `listar_bandeja`, `crear_borrador_correo`, `enviar_correo`, `actualizar_borrador`, `enviar_borrador`, `descartar_borrador` |
 | Conversaciones | `listar_conversaciones`, `leer_conversacion`, `responder_conversacion`, `actualizar_conversacion` |
 | Automatizaciones | `listar_automatizaciones`, `crear_automatizacion`, `activar_automatizacion`, `eliminar_automatizacion` |
 | Equipo y metas | `listar_equipo`, `ajustar_meta` |

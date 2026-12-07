@@ -179,6 +179,30 @@ CREATE TABLE IF NOT EXISTS webhook_events (
   received_at  TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_webhook_received ON webhook_events(received_at);
+
+-- Correos salientes: borradores de la IA, envíos manuales y su historial.
+-- Los adjuntos se guardan como metadatos JSON; el binario vive en files/.
+CREATE TABLE IF NOT EXISTS emails (
+  id         TEXT PRIMARY KEY,
+  para       TEXT NOT NULL DEFAULT '',
+  cc         TEXT NOT NULL DEFAULT '',
+  contacto   TEXT NOT NULL DEFAULT '',
+  cuenta     TEXT NOT NULL DEFAULT '',
+  account_id TEXT NOT NULL DEFAULT '',
+  asunto     TEXT NOT NULL DEFAULT '',
+  cuerpo     TEXT NOT NULL DEFAULT '',
+  estado     TEXT NOT NULL DEFAULT 'borrador',
+  origen     TEXT NOT NULL DEFAULT 'manual',
+  secuencia  TEXT NOT NULL DEFAULT '',
+  paso       TEXT NOT NULL DEFAULT '',
+  adjuntos   TEXT NOT NULL DEFAULT '',
+  error      TEXT NOT NULL DEFAULT '',
+  message_id TEXT NOT NULL DEFAULT '',
+  creado     TEXT NOT NULL,
+  enviado_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_emails_creado ON emails(creado);
+CREATE INDEX IF NOT EXISTS idx_emails_estado ON emails(estado);
 `);
 
 function readSeed(name, fallback) {

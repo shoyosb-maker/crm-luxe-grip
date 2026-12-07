@@ -2289,6 +2289,27 @@ function localTimeline() {
   };
 }
 
+/** Correo saliente en modo local (sin servidor): solo demuestra la interfaz. */
+function localEmailConfig() {
+  var saved = localEmailConfig.saved || {};
+  return {
+    from: saved.from || '',
+    fromName: saved.fromName || (PAYLOAD.data && PAYLOAD.data.bootstrap && PAYLOAD.data.bootstrap.brand
+      ? PAYLOAD.data.bootstrap.brand.name : 'Luxe Grip'),
+    user: saved.user || saved.from || '',
+    host: saved.host || 'smtp.gmail.com',
+    port: Number(saved.port) || 465,
+    replyTo: saved.replyTo || '',
+    hasPass: Boolean(saved.pass),
+    passMasked: saved.pass ? '••••' : '',
+    ready: Boolean(saved.from && saved.pass),
+    updated: '',
+    dryRun: true,
+    gmail: true,
+    hint: 'Gmail no acepta la contraseña normal por SMTP: activa la verificación en 2 pasos y crea una contraseña de aplicación de 16 caracteres.'
+  };
+}
+
 const ROUTES = {
   bootstrap: () => PAYLOAD.data.bootstrap,
   dashboardData: () => PAYLOAD.data.dashboardData,
@@ -2303,6 +2324,12 @@ const ROUTES = {
   simulateChatWebhook: p => mockSimulateChat(p),
   accountData: p => PAYLOAD.accounts[p] || PAYLOAD.accounts[Object.keys(PAYLOAD.accounts)[0]],
   inboxData: () => PAYLOAD.data.inboxData,
+  emailConfig: () => localEmailConfig(),
+  emailSaveConfig: p => { localEmailConfig.saved = Object.assign({}, localEmailConfig.saved, p || {}); return { ok: true, config: localEmailConfig() }; },
+  emailTest: () => ({ ok: true, to: localEmailConfig.saved.from || 'demo@luxegrip.test', aviso: 'Sin servidor: la prueba no salió (modo local).' }),
+  emailSend: p => ({ ok: true, simulado: true, correo: { id: 'EMA-LOCAL', para: (p && p.para) || '', asunto: (p && p.asunto) || '', estado: 'simulado' }, aviso: 'Modo local: el correo no salió.' }),
+  emailDraft: p => ({ ok: true, id: 'EMA-LOCAL', aviso: 'Modo local: el borrador no se guardó en el servidor.' }),
+  emailData: () => ({ config: localEmailConfig(), emails: [], stats: { pending: 0, queued: 0, sentToday: 0, errors: 0 }, quota: { used: 0, cap: 80, dryRun: true } }),
   automationsData: () => PAYLOAD.data.automationsData,
   analyticsData: () => PAYLOAD.data.analyticsData,
   citySales: () => PAYLOAD.data.citySales,
@@ -2845,7 +2872,9 @@ var SERVER_METHODS = {
   createAttachment: 1, deleteAttachment: 1, attachmentsFor: 1,
   webhookInfo: 1, webhookSelfTest: 1, clearWebhookEvents: 1,
   setOperationMode: 1, createAccount: 1, accountDetail: 1,
-  aiConfig: 1, aiAgent: 1, aiTest: 1, aiSaveConfig: 1
+  aiConfig: 1, aiAgent: 1, aiTest: 1, aiSaveConfig: 1,
+  emailData: 1, emailConfig: 1, emailSaveConfig: 1, emailTest: 1, emailSend: 1, emailDraft: 1,
+  inboxData: 1, saveDraft: 1, sendDraft: 1, discardDraft: 1, approveAllDrafts: 1, processEmailQueue: 1
 };
 var SERVER_STATE = { online: null };
 
@@ -10265,6 +10294,7 @@ var qrcode = function() {
             '<button class="btn btn-ghost" data-act="open-audience">' + App.icon('groups') + 'Audiencias</button>' +
             '<button class="btn btn-ghost" data-act="open-new-account">' + App.icon('add_business') + 'Nueva cuenta</button>' +
             '<button class="btn btn-ghost" data-act="open-activity" data-id="' + App.esc(a.id) + '">' + App.icon('event') + 'Programar llamada</button>' +
+            '<button class="btn btn-ghost" data-act="account-email" data-id="' + App.esc(a.id) + '">' + App.icon('mail') + 'Enviar correo</button>' +
             '<button class="btn btn-primary" data-act="account-proposal" data-id="' + App.esc(a.id) + '">' + App.icon('send') + 'Enviar propuesta</button>' +
           '</div>' +
         '</div>' +
@@ -10420,6 +10450,30 @@ var qrcode = function() {
     }).catch(function (err) { App.toast(err.message, 'err'); });
   });
 
+  App.on('account-email', function (el) {
+    var id = el.getAttribute('data-id');
+    el.disabled = true;
+    var pedir = function () {
+      return App.api('accountData', id).catch(function () { return App.api('accountDetail', { id: id }); });
+    };
+    return pedir().then(function (data) {
+      var a = (data && data.account) || {};
+      var contactos = ((data && data.contacts) || [])
+        .map(function (c) { return { nombre: c.nombre, email: c.email }; })
+        .filter(function (c) { return c.email; });
+      App.composeEmail({
+        accountId: a.id || id,
+        cuenta: a.nombre || '',
+        contactos: contactos,
+        para: contactos.length ? contactos[0].email : '',
+        asunto: 'Luxe Grip · ' + (a.nombre || 'seguimiento'),
+        note: 'Si eliges un envío, se adjunta su guía PDF.'
+      });
+    }).catch(function (err) {
+      App.toast(err.message || String(err), 'err');
+    }).finally(function () { el.disabled = false; });
+  });
+
   App.on('open-activity', function (el) {
     var accountId = el.getAttribute('data-id');
     App.modal({
@@ -10462,7 +10516,7 @@ var qrcode = function() {
   var listFilter = 'pendientes';
 
   var ESTADO = {
-    borrador: { label: 'Borrador IA', variant: 'warn', icon: 'auto_awesome' },
+    borrador: { label: 'Borrador', variant: 'warn', icon: 'auto_awesome' },
     aprobado: { label: 'En cola', variant: 'secondary', icon: 'schedule_send' },
     enviado: { label: 'Enviado', variant: 'success', icon: 'mark_email_read' },
     simulado: { label: 'Simulado', variant: 'neutral', icon: 'science' },
@@ -10511,9 +10565,11 @@ var qrcode = function() {
       return '' +
         '<div class="page-head">' +
           '<div><h2>Bandeja de seguimiento</h2>' +
-            '<p>' + data.stats.pending + ' borradores IA listos · ' + data.stats.queued + ' en cola · ' + data.stats.sentToday + ' procesados hoy</p></div>' +
+            '<p>' + data.stats.pending + (data.stats.pending === 1 ? ' borrador listo' : ' borradores listos') +
+              ' · ' + data.stats.queued + ' en cola · ' + data.stats.sentToday + ' procesados hoy</p></div>' +
           '<div class="spacer"></div>' +
           '<div class="page-actions">' +
+            '<button class="btn btn-ghost" data-act="compose-email">' + App.icon('edit') + 'Redactar</button>' +
             '<button class="btn btn-ghost" data-act="inbox-refresh">' + App.icon('refresh') + 'Actualizar</button>' +
             '<button class="btn btn-primary" data-act="approve-batch"' + (data.stats.pending ? '' : ' disabled') + '>' +
               App.icon('bolt') + 'Aprobar lote IA</button>' +
@@ -10542,6 +10598,155 @@ var qrcode = function() {
     });
   };
 
+  /* ---------------------- Redactar correo --------------------------- */
+
+  var compose = { accountId: '', cuenta: '', contactos: [] };
+
+  /** Ventana para escribir un correo nuevo (Bandeja IA y Cuentas 360). */
+  App.composeEmail = function (opts) {
+    var o = opts || {};
+    compose = {
+      accountId: o.accountId || '',
+      cuenta: o.cuenta || '',
+      contactos: Array.isArray(o.contactos) ? o.contactos.filter(function (c) { return c && c.email; }) : []
+    };
+    var emails = compose.contactos.map(function (c) { return c.email; });
+    var datalist = emails.length
+      ? '<datalist id="compose-emails">' + emails.map(function (e) { return '<option value="' + App.esc(e) + '"></option>'; }).join('') + '</datalist>'
+      : '';
+    var chips = compose.contactos.length
+      ? '<div class="flex wrap" style="gap:6px;margin-top:-4px">' + compose.contactos.slice(0, 6).map(function (c) {
+          return '<button type="button" class="btn btn-ghost btn-sm" data-act="compose-to" data-email="' + App.esc(c.email) + '">' +
+            App.icon('person') + App.esc(c.nombre || c.email) + '</button>';
+        }).join('') + '</div>'
+      : '';
+
+    App.modal({
+      title: o.title || 'Nuevo correo',
+      size: 'sm',
+      body:
+        '<form id="compose-form" class="flex-col" style="gap:12px">' +
+          '<label class="field"><span>Para</span>' +
+            '<input type="text" name="para" list="compose-emails" placeholder="cliente@dominio.com" value="' +
+              App.esc(o.para || '') + '">' + datalist + '</label>' +
+          chips +
+          '<label class="field"><span>Copia (opcional)</span>' +
+            '<input type="text" name="cc" placeholder="otra@dominio.com" value="' + App.esc(o.cc || '') + '"></label>' +
+          '<label class="field"><span>Asunto</span>' +
+            '<input type="text" name="asunto" value="' + App.esc(o.asunto || '') + '"></label>' +
+          '<label class="field"><span>Mensaje</span>' +
+            '<textarea name="cuerpo" rows="9">' + App.esc(o.cuerpo || '') + '</textarea></label>' +
+          '<label class="field"><span>Adjuntar guía PDF (opcional)</span>' +
+            '<select name="envio_id" id="compose-guia"><option value="">Sin adjunto</option></select></label>' +
+          '<div class="xs muted" id="compose-note">' +
+            App.esc(o.note || 'El correo sale desde la cuenta configurada en Ajustes → Correo.') + '</div>' +
+        '</form>',
+      footer: '<button class="btn btn-ghost" data-act="close-modal">Cancelar</button>' +
+        '<button class="btn btn-ghost" data-act="compose-draft">' + App.icon('save') + 'Guardar borrador</button>' +
+        '<button class="btn btn-primary" data-act="compose-send">' + App.icon('send') + 'Enviar correo</button>'
+    });
+
+    // Envíos de la cuenta para poder adjuntar su guía.
+    App.api('inventoryData').then(function (inv) {
+      var select = document.getElementById('compose-guia');
+      if (!select) return;
+      var envios = ((inv && inv.shipments) || []).filter(function (s) {
+        if (!compose.cuenta) return true;
+        return String(s.cuenta || '').toLowerCase() === compose.cuenta.toLowerCase();
+      }).slice(0, 40);
+      if (!envios.length) {
+        select.disabled = true;
+        var note = document.getElementById('compose-note');
+        if (note) note.textContent = compose.cuenta
+          ? 'Esta cuenta no tiene envíos con guía: el correo saldrá sin adjunto.'
+          : 'No hay envíos con guía para adjuntar.';
+        return;
+      }
+      select.innerHTML = '<option value="">Sin adjunto</option>' + envios.map(function (s) {
+        return '<option value="' + App.esc(s.id) + '">' + App.esc((s.numero || '') + ' · ' + (s.guia || '')) + '</option>';
+      }).join('');
+    }).catch(function () { /* sin inventario se puede enviar sin adjunto */ });
+  };
+
+  App.on('compose-to', function (el) {
+    var input = document.querySelector('#compose-form input[name="para"]');
+    if (input) input.value = el.getAttribute('data-email') || '';
+  });
+
+  App.on('compose-email', function () { App.composeEmail({}); });
+
+  App.on('compose-send', function (el) {
+    var form = document.getElementById('compose-form');
+    if (!form) return;
+    var values = App.formValues(form);
+    var para = String(values.para || '').trim();
+    if (!/^[^\s@,;]+@[^\s@,;]+\.[A-Za-z]{2,}$/.test(para)) {
+      return App.toast('Escribe un correo válido en "Para"', 'err');
+    }
+    if (!String(values.asunto || '').trim()) return App.toast('Falta el asunto', 'err');
+    if (!String(values.cuerpo || '').trim()) return App.toast('Falta el mensaje', 'err');
+
+    var payload = {
+      para: para,
+      cc: String(values.cc || '').trim(),
+      asunto: String(values.asunto || '').trim(),
+      cuerpo: values.cuerpo,
+      cuenta: compose.cuenta,
+      accountId: compose.accountId,
+      envio_id: values.envio_id || '',
+      adjuntar_guia: Boolean(values.envio_id)
+    };
+    var dry = App.state.boot.settings.dry_run;
+
+    function enviar() {
+      el.disabled = true;
+      return App.api('emailSend', payload).then(function (res) {
+        App.closeModal();
+        App.toast(res.aviso || (res.simulado ? 'Correo simulado' : 'Correo enviado'), 'ok');
+        if (App.state.route === 'inbox') App.render();
+        App.refresh();
+      }).catch(function (err) {
+        el.disabled = false;
+        App.toast(err.message || String(err), 'err');
+      });
+    }
+
+    if (dry) return enviar();
+    App.confirm(
+      'Enviar correo',
+      'Saldrá ahora a ' + para + (payload.adjuntar_guia ? ' con la guía adjunta' : '') + '.',
+      'Enviar',
+      enviar
+    );
+  });
+
+  App.on('compose-draft', function (el) {
+    var form = document.getElementById('compose-form');
+    if (!form) return;
+    var values = App.formValues(form);
+    var para = String(values.para || '').trim();
+    if (!/^[^\s@,;]+@[^\s@,;]+\.[A-Za-z]{2,}$/.test(para)) {
+      return App.toast('Escribe un correo válido en "Para"', 'err');
+    }
+    el.disabled = true;
+    return App.api('emailDraft', {
+      para: para,
+      cc: String(values.cc || '').trim(),
+      asunto: String(values.asunto || '').trim() || '(sin asunto)',
+      cuerpo: String(values.cuerpo || ''),
+      cuenta: compose.cuenta,
+      accountId: compose.accountId,
+      envio_id: values.envio_id || '',
+      adjuntar_guia: Boolean(values.envio_id)
+    }).then(function (res) {
+      App.closeModal();
+      App.toast(res.aviso || 'Borrador guardado en la Bandeja IA', 'ok');
+    }).catch(function (err) {
+      el.disabled = false;
+      App.toast(err.message || String(err), 'err');
+    });
+  });
+
   function renderEditor(e, data) {
     var editable = e.estado === 'borrador' || e.estado === 'aprobado' || e.estado === 'error';
     var q = data.quota;
@@ -10566,10 +10771,15 @@ var qrcode = function() {
       '</div>' +
 
       '<div class="banner info" style="margin-bottom:14px">' + App.icon('psychology') +
-        '<div><div class="xs strong">Contexto detectado por IA</div>' +
-        '<div class="small" style="margin-top:3px">' + App.esc(e.contexto) + '</div></div></div>' +
+        '<div><div class="xs strong">' + (e.origen === 'ia' ? 'Redactado por el agente IA' : e.origen === 'prueba' ? 'Correo de prueba' : 'Correo del CRM') + '</div>' +
+        '<div class="small" style="margin-top:3px">' + App.esc(e.contexto ||
+          (e.origen === 'ia'
+            ? 'Borrador generado por el agente; revísalo antes de enviarlo.'
+            : 'Escrito en el CRM. Se envía desde el correo configurado en Ajustes.')) + '</div></div></div>' +
 
       '<form id="mail-form" class="flex-col" style="gap:12px">' +
+        '<label class="field"><span>Para</span>' +
+          '<input type="text" name="para" value="' + App.esc(e.email || e.para || '') + '"' + (editable ? '' : ' disabled') + '></label>' +
         '<label class="field"><span>Asunto</span>' +
           '<input type="text" name="asunto" value="' + App.esc(e.asunto) + '"' + (editable ? '' : ' disabled') + '></label>' +
         '<label class="field"><span>Tono sugerido</span>' +
@@ -10577,6 +10787,11 @@ var qrcode = function() {
         '<label class="field"><span>Cuerpo</span>' +
           '<textarea name="cuerpo" rows="12"' + (editable ? '' : ' disabled') + '>' + App.esc(e.cuerpo) + '</textarea></label>' +
       '</form>' +
+
+      (e.adjuntos_count
+        ? '<div class="flex wrap" style="gap:6px;margin-top:10px">' + App.badge(e.adjuntos_count + ' adjunto(s)', 'secondary', 'attach_file') +
+          e.adjuntos.map(function (a) { return App.badge(a.nombre || 'adjunto', 'neutral', 'description'); }).join('') + '</div>'
+        : '') +
 
       (e.error ? '<div class="banner warn" style="margin-top:12px">' + App.icon('error') + '<span>' + App.esc(e.error) + '</span></div>' : '') +
 
@@ -14533,10 +14748,20 @@ var qrcode = function() {
   }
 
   Views.settings = function () {
-    return App.api('settingsData').then(function (data) {
+    return Promise.all([
+      App.api('settingsData'),
+      App.api('emailConfig').catch(function () { return null; })
+    ]).then(function (res) {
+      var data = res[0];
       var s = data.settings;
       var q = data.quota;
       var t = data.triggers;
+      var email = res[1] || {
+        from: s.email_from || '', fromName: s.email_from_name || '', user: s.email_user || '',
+        host: s.email_host || 'smtp.gmail.com', port: s.email_port || 465, replyTo: s.email_reply_to || '',
+        hasPass: Boolean(s.email_pass_set), passMasked: s.email_pass_masked || '', ready: Boolean(s.email_ready),
+        updated: s.email_updated || '', dryRun: s.dry_run, gmail: true
+      };
       var qPct = Math.min(100, Math.round((q.used / (q.cap || 1)) * 100));
       var hookUrl = location.origin + '/api/webhooks/meta';
 
@@ -14594,7 +14819,7 @@ var qrcode = function() {
                 '<div>' + (s.dry_run
                   ? '<b>Modo simulación.</b> Los eventos del webhook se guardan como prueba y ningún correo sale.'
                   : '<b>Modo real.</b> Meta puede verificar y entregar eventos en la Callback URL.') +
-                  '<div class="xs muted" style="margin-top:3px">Los correos reales requieren configurar SMTP (pendiente); el webhook ya funciona.</div>' +
+                  '<div class="xs muted" style="margin-top:3px">Los correos salen por el Gmail configurado en <b>Correo saliente</b>; en simulación quedan marcados como simulados.</div>' +
                 '</div></div>' +
             '</div>' +
 
@@ -14622,6 +14847,39 @@ var qrcode = function() {
           '</div>' +
 
           '<div class="flex-col">' +
+            '<div class="card" id="email-settings">' +
+              '<div class="card-head" style="margin-bottom:12px"><div><h3 class="card-title">Correo saliente (Gmail)</h3>' +
+                '<p class="card-sub">Envía correos a clientes desde tu Gmail y deja que la IA los mande</p></div>' +
+                (email.ready ? App.badge('Conectado', 'success', 'mark_email_read') : App.badge('Sin configurar', 'warn', 'key_off')) + '</div>' +              '<div id="email-form" class="flex-col" style="gap:12px">' +
+                field('Correo del remitente', 'email_from', email.from, 'text', 'placeholder="tucorreo@gmail.com"') +
+                field('Nombre visible', 'email_from_name', email.fromName, 'text', 'placeholder="Luxe Grip"') +
+                '<label class="field"><span>Contraseña de aplicación de Gmail</span>' +
+                  '<input type="password" name="email_pass_input" autocomplete="off" value="" placeholder="' +
+                    (email.hasPass ? '•••••• guardada (deja vacío para conservarla)' : '16 caracteres sin espacios') + '"></label>' +
+                '<div class="grid grid-2" style="gap:12px">' +
+                  field('Usuario SMTP', 'email_user', email.user, 'text', 'placeholder="igual al correo"') +
+                  field('Puerto', 'email_port', email.port, 'number', 'min="1" max="65535"') +
+                '</div>' +
+                field('Servidor SMTP', 'email_host', email.host, 'text', 'placeholder="smtp.gmail.com"') +
+                field('Responder a (opcional)', 'email_reply_to', email.replyTo, 'text', 'placeholder="soporte@tudominio.com"') +
+              '</div>' +
+              '<div class="banner ' + (email.ready ? 'good' : 'info') + '" style="margin-top:12px;align-items:flex-start">' +
+                App.icon(email.ready ? 'verified' : 'key') +
+                '<div>' + (email.ready
+                  ? '<b>Listo para enviar.</b> Los correos salen desde ' + App.esc(email.from) + '.'
+                  : '<b>Para Gmail:</b> activa la verificación en 2 pasos y crea una <b>contraseña de aplicación</b> de 16 caracteres.') +
+                  '<div class="xs muted" style="margin-top:3px">La contraseña normal de Gmail no funciona por SMTP. Se guarda cifrada en el servidor y solo se usa para enviar.</div>' +
+                  '<div class="xs muted" style="margin-top:3px">myaccount.google.com/apppasswords</div>' +
+                '</div></div>' +
+              '<div class="flex wrap" style="gap:8px;margin-top:10px">' +
+                '<button type="button" class="btn btn-primary btn-sm" data-act="save-email">' + App.icon('save') + 'Guardar correo</button>' +
+                '<button type="button" class="btn btn-ghost btn-sm" data-act="test-email"' + (email.ready ? '' : ' disabled') + '>' +
+                  App.icon('send') + 'Enviar prueba</button>' +
+                (email.hasPass ? '<button type="button" class="btn btn-ghost btn-sm" data-act="clear-email-pass">' + App.icon('delete') + 'Quitar contraseña</button>' : '') +
+              '</div>' +
+              (email.updated ? '<div class="xs muted" style="margin-top:8px">Actualizado ' + App.esc(App.dateShort(email.updated)) + ' ' + App.esc(App.timeShort(email.updated)) + '</div>' : '') +
+            '</div>' +
+
             '<div class="card">' +
               '<div class="card-head" style="margin-bottom:12px"><div><h3 class="card-title">Envío y cuotas</h3>' +
                 '<p class="card-sub">Límite diario de correos y tamaño de lote</p></div></div>' +
@@ -14830,6 +15088,61 @@ var qrcode = function() {
         App.render();
       }).catch(function (err) { App.toast(err.message || 'No se pudo limpiar', 'err'); });
     }, true);
+  });
+
+  App.on('save-email', function (el) {
+    var box = document.getElementById('email-form');
+    var values = App.formValues(box);
+    var payload = {
+      from: values.email_from,
+      fromName: values.email_from_name,
+      user: values.email_user,
+      host: values.email_host,
+      port: values.email_port,
+      replyTo: values.email_reply_to
+    };
+    if (String(values.email_pass_input || '').trim()) payload.pass = values.email_pass_input;
+    el.disabled = true;
+    return App.api('emailSaveConfig', payload).then(function (res) {
+      var cfg = res.config || {};
+      App.toast(
+        cfg.ready ? 'Correo saliente guardado' : 'Datos guardados. Falta la contraseña de aplicación.',
+        cfg.ready ? 'ok' : 'warn'
+      );
+      return App.api('bootstrap').then(function (boot) {
+        App.state.boot = boot;
+        App.renderShell();
+        App.render();
+      });
+    }).catch(function (err) {
+      el.disabled = false;
+      App.toast(err.message || String(err), 'err');
+    });
+  });
+
+  App.on('clear-email-pass', function () {
+    return App.confirm('Quitar contraseña de correo',
+      'El CRM dejará de enviar correos hasta que cargues otra contraseña de aplicación.',
+      'Quitar', function () {
+        return App.api('emailSaveConfig', { clearPass: true }).then(function () {
+          App.toast('Contraseña de correo eliminada', 'ok');
+          App.render();
+        }).catch(function (err) { App.toast(err.message || String(err), 'err'); });
+      }, true);
+  });
+
+  App.on('test-email', function (el) {
+    var box = document.getElementById('email-form');
+    var values = App.formValues(box);
+    var destino = String(values.email_from || '').trim();
+    el.disabled = true;
+    return App.api('emailTest', { to: destino }).then(function (res) {
+      el.disabled = false;
+      App.toast(res.aviso || ('Prueba enviada a ' + destino), 'ok');
+    }).catch(function (err) {
+      el.disabled = false;
+      App.toast(err.message || 'No se pudo enviar la prueba', 'err');
+    });
   });
 
   App.on('save-settings', function (el) {

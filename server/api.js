@@ -11,6 +11,7 @@ const crypto = require('node:crypto');
 const { db, DB_PATH } = require('./db');
 const ai = require('./ai');
 const guiaPdf = require('./guia');
+const emailer = require('./email');
 
 const VERSION = '1.0.0';
 const WAREHOUSE = 'Hub Central';
@@ -505,6 +506,16 @@ function publicSettings() {
     wa_phone_id: s.wa_phone_id || '',
     wa_token: s.wa_token || '',
     wa_command_phones: s.wa_command_phones || '',
+    email_from: s.email_from || '',
+    email_from_name: s.email_from_name || s.sender_name || '',
+    email_user: s.email_user || s.email_from || '',
+    email_host: s.email_host || 'smtp.gmail.com',
+    email_port: num(s.email_port) || 465,
+    email_reply_to: s.email_reply_to || '',
+    email_ready: Boolean(s.email_from && (s.email_pass || '').trim()),
+    email_pass_masked: maskKey(s.email_pass),
+    email_pass_set: Boolean((s.email_pass || '').trim()),
+    email_updated: s.email_updated || '',
     ship_from_name: s.ship_from_name || 'Luxe Grip',
     ship_from_line1: s.ship_from_line1 || '',
     ship_from_city: s.ship_from_city || '',
@@ -535,7 +546,7 @@ function publicSettings() {
 function quotaStatus() {
   const s = publicSettings();
   const cap = s.daily_cap;
-  return { limit: 100, cap, used: 0, remaining: cap, date: todayIso(), perMessage: 50, dryRun: s.dry_run };
+  return { limit: 100, cap, used: emailsSentToday(), remaining: Math.max(0, cap - emailsSentToday()), date: todayIso(), perMessage: 50, dryRun: s.dry_run };
 }
 
 function brandSeed() {
@@ -1696,6 +1707,7 @@ const SETTING_KEYS = new Set([
   'daily_cap', 'batch_size', 'inbox_label', 'sender_name', 'meta_q4', 'default_zip', 'usps_api_key',
   'meta_app_id', 'meta_verify_token', 'meta_app_secret', 'meta_page_id', 'meta_page_token',
   'ig_account_id', 'ig_token', 'wa_phone_id', 'wa_token', 'wa_command_phones',
+  'email_from', 'email_from_name', 'email_user', 'email_host', 'email_port', 'email_reply_to',
   'ship_from_name', 'ship_from_line1', 'ship_from_city', 'ship_from_phone', 'ship_from_email',
   'ai_provider', 'ai_api_key', 'ai_key_deepseek', 'ai_key_openai', 'ai_key_anthropic',
   'ai_model_fast', 'ai_model_smart'
@@ -2292,6 +2304,25 @@ const AI_TOOLS = [
     }
   },
   {
+    name: 'enviar_correo',
+    description: 'Envía un correo real desde el Gmail configurado (en modo simulación queda registrado como simulado). ' +
+      'Puede adjuntar la guía PDF de un envío. Úsalo cuando el usuario pida mandar un correo a alguien.',
+    parameters: {
+      type: 'object',
+      properties: {
+        para: { type: 'string', description: 'Correo del destinatario' },
+        cc: { type: 'string', description: 'Copia (opcional)' },
+        asunto: { type: 'string' },
+        cuerpo: { type: 'string', description: 'Mensaje en texto plano' },
+        contacto: { type: 'string', description: 'Nombre de la persona' },
+        cuenta: { type: 'string', description: 'Cuenta o empresa' },
+        adjuntar_guia: { type: 'boolean', description: 'Adjunta el PDF de la guía del envío' },
+        envio_id: { type: 'string', description: 'Id, número de orden o número de guía del envío' }
+      },
+      required: ['para', 'asunto', 'cuerpo']
+    }
+  },
+  {
     name: 'crear_borrador_correo',
     description: 'Crea un borrador de correo en la Bandeja IA (no lo envía).',
     parameters: {
@@ -2868,7 +2899,7 @@ const AI_SYSTEM = [
   'Reglas:',
   '1) Nunca inventes datos: si falta información, usa una herramienta o dilo. Antes de modificar algo, busca el registro real (por id o nombre) con una herramienta de lectura.',
   '2) Antes de enviar un WhatsApp, responder una conversación o marcar un correo como enviado, confirma el destinatario y el texto, salvo que el usuario ya lo haya pedido de forma explícita.',
-  '3) Los borradores de correo no se envían solos; avísalo.',
+  '3) Los borradores de correo no se envían solos; avísalo. Para enviar un correo de verdad usa enviar_correo (y adjunta la guía con adjuntar_guia + envio_id si el cliente la pidió por correo).',
   '4) Eliminar oportunidades, cuentas o automatizaciones solo si el usuario lo pide de forma explícita.',
   '5) En modo simulación (dry run) los envíos no salen: quedan como simulados. Dilo cuando aplique.',
   '6) Si el cliente pide su guía o su número de seguimiento, usa enviar_guia con el id de la conversación: genera el PDF de la etiqueta y lo adjunta al mensaje. Después confirma el número de guía.',
@@ -3098,6 +3129,662 @@ async function enviarWhatsApp(args) {
     mensaje_id: data && data.messages && data.messages[0] ? data.messages[0].id : ''
   };
 }
+
+/* ------------------------------------------------------------------ */
+/* Correo saliente (Gmail con contraseña de aplicación o SMTP propio)   */
+/* ------------------------------------------------------------------ */
+
+const EMAIL_MAX_ATTACH = 20 * 1024 * 1024;
+
+const GMAIL_HINT = 'Gmail no acepta la contraseña normal por SMTP: activa la verificación en 2 pasos ' +
+  'y crea una contraseña de aplicación de 16 caracteres en myaccount.google.com/apppasswords.';
+
+function emailSettingsView() {
+  const s = publicSettings();
+  const host = String(s.email_host || 'smtp.gmail.com');
+  return {
+    from: s.email_from || '',
+    fromName: s.email_from_name || s.sender_name || s.brand_name || 'Luxe Grip',
+    user: s.email_user || s.email_from || '',
+    host,
+    port: s.email_port || 465,
+    replyTo: s.email_reply_to || '',
+    hasPass: Boolean(s.email_pass_set),
+    passMasked: s.email_pass_masked || '',
+    ready: Boolean(s.email_ready),
+    updated: String(s.email_updated || ''),
+    dryRun: s.dry_run !== false,
+    gmail: /gmail\.com$/i.test(host),
+    hint: GMAIL_HINT
+  };
+}
+
+function emailSaveConfig(payload) {
+  const p = payload || {};
+  const upsert = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
+  const del = db.prepare('DELETE FROM settings WHERE key = ?');
+
+  if (p.from !== undefined) {
+    const from = text(p.from, 200).toLowerCase();
+    if (from && !emailer.isEmail(from)) throw new Error('El correo del remitente no es válido.');
+    upsert.run('email_from', from);
+  }
+  if (p.fromName !== undefined) upsert.run('email_from_name', text(p.fromName, 120));
+  if (p.user !== undefined) {
+    const user = text(p.user, 200).toLowerCase();
+    if (user && !emailer.isEmail(user)) throw new Error('El usuario SMTP debe ser un correo válido.');
+    upsert.run('email_user', user);
+  }
+  if (p.host !== undefined) upsert.run('email_host', text(p.host, 120) || 'smtp.gmail.com');
+  if (p.port !== undefined) {
+    const port = num(p.port) || 465;
+    if (port < 1 || port > 65535) throw new Error('El puerto SMTP no es válido.');
+    upsert.run('email_port', String(port));
+  }
+  if (p.replyTo !== undefined) {
+    const reply = text(p.replyTo, 200).toLowerCase();
+    if (reply && !emailer.isEmail(reply)) throw new Error('El correo de respuesta no es válido.');
+    upsert.run('email_reply_to', reply);
+  }
+
+  const clear = p.clearPass === true || String(p.clearPass) === 'true';
+  if (clear) {
+    del.run('email_pass');
+    upsert.run('email_updated', nowIso());
+  } else if (p.pass !== undefined && String(p.pass).trim()) {
+    // Gmail muestra la contraseña de aplicación con espacios: se guardan sin ellos.
+    upsert.run('email_pass', String(p.pass).replace(/\s+/g, ''));
+    upsert.run('email_updated', nowIso());
+  }
+
+  const s = rawSettings();
+  if (s.email_from && !s.email_user) upsert.run('email_user', s.email_from);
+  return { ok: true, config: emailSettingsView() };
+}
+
+function nextEmailId() {
+  return 'EMA-' + Date.now().toString(36).toUpperCase() + Math.floor(Math.random() * 100).toString().padStart(2, '0');
+}
+
+const EMAIL_VIEW_FIELDS = `id, para, cc, contacto, cuenta, account_id, asunto, cuerpo, estado,
+  origen, secuencia, paso, adjuntos, error, message_id, creado, enviado_at`;
+
+function emailJson(value) {
+  try {
+    const parsed = JSON.parse(String(value || '[]'));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (err) {
+    return [];
+  }
+}
+
+function emailView(row) {
+  const adjuntos = emailJson(row.adjuntos);
+  return {
+    id: row.id,
+    contacto: row.contacto || row.para || '',
+    email: row.para || '',
+    para: row.para || '',
+    cc: row.cc || '',
+    cuenta: row.cuenta || '',
+    accountId: row.account_id || '',
+    asunto: row.asunto || '',
+    cuerpo: row.cuerpo || '',
+    estado: row.estado || 'borrador',
+    origen: row.origen || 'manual',
+    secuencia: row.secuencia || (row.origen === 'ia' ? 'Agente IA' : row.origen === 'prueba' ? 'Prueba' : 'Manual'),
+    paso: row.paso || '',
+    tono: row.origen === 'ia' ? 'IA' : 'Humano',
+    adjuntos,
+    adjuntos_count: adjuntos.length,
+    error: row.error || '',
+    message_id: row.message_id || '',
+    creado: row.creado,
+    enviado: row.enviado_at || ''
+  };
+}
+
+function emailRow(id) {
+  return db.prepare('SELECT ' + EMAIL_VIEW_FIELDS + ' FROM emails WHERE id = ?').get(String(id || '')) || null;
+}
+
+function emailInsert(record) {
+  db.prepare(`INSERT INTO emails (id, para, cc, contacto, cuenta, account_id, asunto, cuerpo, estado,
+              origen, secuencia, paso, adjuntos, error, message_id, creado, enviado_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(
+      record.id, record.para || '', record.cc || '', record.contacto || '', record.cuenta || '',
+      record.account_id || '', record.asunto || '', record.cuerpo || '', record.estado || 'borrador',
+      record.origen || 'manual', record.secuencia || '', record.paso || '', record.adjuntos || '[]',
+      record.error || '', record.message_id || '', record.creado || nowIso(), record.enviado_at || ''
+    );
+  return emailRow(record.id);
+}
+
+function emailUpdate(id, fields) {
+  const keys = Object.keys(fields || {});
+  if (!keys.length) return emailRow(id);
+  const sets = keys.map((k) => k + ' = ?').join(', ');
+  const values = keys.map((k) => fields[k]);
+  db.prepare('UPDATE emails SET ' + sets + ' WHERE id = ?').run(...values, String(id));
+  return emailRow(id);
+}
+
+function emailDelete(id) {
+  db.prepare('DELETE FROM emails WHERE id = ?').run(String(id));
+}
+
+function emailsSentToday() {
+  const today = todayIso();
+  const row = db.prepare(`SELECT COUNT(*) AS c FROM emails
+    WHERE estado IN ('enviado', 'simulado')
+      AND substr(CASE WHEN enviado_at <> '' THEN enviado_at ELSE creado END, 1, 10) = ?`).get(today);
+  return Number(row && row.c) || 0;
+}
+
+function emailStats() {
+  const rows = db.prepare(`SELECT estado, origen, creado, enviado_at FROM emails
+    WHERE substr(CASE WHEN enviado_at <> '' THEN enviado_at ELSE creado END, 1, 10) >= ?
+       OR estado IN ('borrador', 'aprobado', 'error')`).all(todayIso());
+  const stats = { pending: 0, queued: 0, sentToday: 0, errors: 0, total: 0, enviados: 0, simulados: 0 };
+  for (const r of rows) {
+    stats.total += 1;
+    if (r.estado === 'borrador') stats.pending += 1;
+    else if (r.estado === 'aprobado') { stats.pending += 1; stats.queued += 1; }
+    else if (r.estado === 'error') stats.errors += 1;
+    else if (r.estado === 'enviado' || r.estado === 'simulado') {
+      const fecha = String(r.enviado_at || r.creado || '').slice(0, 10);
+      if (fecha === todayIso()) stats.sentToday += 1;
+      if (r.estado === 'enviado') stats.enviados += 1;
+      else stats.simulados += 1;
+    }
+  }
+  return stats;
+}
+
+/** Busca un envío por id, número de orden o número de guía. */
+function shipmentForEmail(hint) {
+  const wanted = String(hint || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  if (!wanted) return null;
+  const rows = db.prepare('SELECT * FROM shipments ORDER BY created_at DESC').all();
+  return rows.find((r) => {
+    const id = String(r.id || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    const numero = String(r.numero || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    const guia = String(r.guia || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    return id === wanted || numero === wanted || guia === wanted;
+  }) || null;
+}
+
+function guideEmailPart(row) {
+  const guide = guideForShipment(row);
+  const pdf = guiaPdf.buildGuidePdf(guide);
+  return {
+    nombre: 'guia-' + (guide.codigo || row.id) + '.pdf',
+    mime: 'application/pdf',
+    base64: pdf.toString('base64'),
+    ref: { tipo: 'guia', shipment_id: row.id, nombre: 'guia-' + (guide.codigo || row.id) + '.pdf' }
+  };
+}
+
+function attachmentEmailPart(id) {
+  const row = attachmentRow(String(id || ''));
+  if (!row) return null;
+  const filePath = path.join(FILES_DIR, row.id + '.' + row.ext);
+  if (!fs.existsSync(filePath)) return null;
+  const buffer = fs.readFileSync(filePath);
+  if (buffer.length > EMAIL_MAX_ATTACH) throw new Error('El adjunto ' + row.nombre + ' es demasiado grande para correo.');
+  return {
+    nombre: row.nombre || 'adjunto.' + row.ext,
+    mime: row.mime || 'application/octet-stream',
+    base64: buffer.toString('base64'),
+    ref: { tipo: 'archivo', attachment_id: row.id, nombre: row.nombre || 'adjunto.' + row.ext }
+  };
+}
+
+/**
+ * Resuelve los adjuntos pedidos: la guía PDF de un envío y/o archivos ya
+ * subidos al CRM. Devuelve { partes, refs } (refs se guardan en la fila).
+ */
+function emailAttachments(args) {
+  const a = args || {};
+  const hint = a.envio_id || a.shipmentId || a.guia || a.guia_numero || a.envio;
+  const quiereGuia = a.adjuntar_guia === true || String(a.adjuntar_guia) === 'true' || Boolean(hint);
+  const partes = [];
+
+  if (quiereGuia) {
+    const row = shipmentForEmail(hint);
+    if (!row) {
+      if (hint) throw new Error('No encontré el envío ' + String(hint) + ' para adjuntar su guía.');
+      throw new Error('Para adjuntar la guía indica el envío (id, número de orden o número de guía).');
+    }
+    partes.push(guideEmailPart(row));
+  }
+
+  const ids = [];
+  if (Array.isArray(a.attachmentIds)) ids.push(...a.attachmentIds.filter(Boolean));
+  if (Array.isArray(a.adjuntos)) {
+    a.adjuntos.forEach((x) => {
+      if (typeof x === 'string') ids.push(x);
+      else if (x && x.tipo === 'archivo' && (x.attachment_id || x.id)) ids.push(x.attachment_id || x.id);
+    });
+  }
+  ids.forEach((id) => {
+    const part = attachmentEmailPart(id);
+    if (part) partes.push(part);
+  });
+
+  const bytes = partes.reduce((sum, p) => sum + Math.floor(p.base64.length * 0.75), 0);
+  if (bytes > EMAIL_MAX_ATTACH) throw new Error('Los adjuntos superan los 20 MB permitidos por correo.');
+
+  return { partes, refs: partes.map((p) => p.ref) };
+}
+
+/** Reconstruye los adjuntos guardados en una fila (para reenviar un borrador). */
+function emailStoredAttachments(refs) {
+  const list = Array.isArray(refs) ? refs : emailJson(refs);
+  const partes = [];
+  for (const ref of list) {
+    if (!ref || typeof ref !== 'object') continue;
+    if (ref.tipo === 'guia' && ref.shipment_id) {
+      const row = shipmentForEmail(ref.shipment_id);
+      if (row) partes.push(guideEmailPart(row));
+    } else if (ref.tipo === 'archivo' && ref.attachment_id) {
+      const part = attachmentEmailPart(ref.attachment_id);
+      if (part) partes.push(part);
+    }
+  }
+  return partes;
+}
+
+/**
+ * Envía un correo (o lo registra como simulado) y devuelve el registro.
+ * args: { para, cc, asunto, cuerpo, html, cuenta, contacto, accountId,
+ *         adjuntar_guia, envio_id | guia, attachmentIds, origen, id }
+ */
+async function enviarCorreo(args) {
+  const a = args || {};
+  const s = publicSettings();
+  const destinos = emailer.emailsOf(a.para || a.to || a.email || a.destinatario);
+  if (!destinos.length) throw new Error('Falta el correo del destinatario.');
+  const malo = destinos.find((d) => !emailer.isEmail(d));
+  if (malo) throw new Error('El destinatario no es un correo válido: ' + malo);
+  const cc = emailer.emailsOf(a.cc).join(', ');
+  const maloCC = emailer.emailsOf(a.cc).find((d) => !emailer.isEmail(d));
+  if (maloCC) throw new Error('El destinatario en copia no es válido: ' + maloCC);
+
+  const asunto = text(a.asunto || a.subject, 200);
+  if (!asunto) throw new Error('Falta el asunto del correo.');
+  const cuerpo = String(a.cuerpo || a.text || a.mensaje || '').trim();
+  const html = String(a.html || '').trim();
+  if (!cuerpo && !html) throw new Error('Falta el mensaje del correo.');
+
+  const adjuntos = a.id
+    ? { partes: emailStoredAttachments(emailRow(a.id) ? emailRow(a.id).adjuntos : '[]'), refs: [] }
+    : emailAttachments(a);
+
+  const id = a.id || nextEmailId();
+  const existente = a.id ? emailRow(a.id) : null;
+  const record = {
+    id,
+    para: destinos.join(', '),
+    cc,
+    contacto: text(a.contacto, 120) || (existente ? existente.contacto : ''),
+    cuenta: text(a.cuenta, 120) || (existente ? existente.cuenta : ''),
+    account_id: String(a.accountId || a.account_id || (existente ? existente.account_id : '')),
+    asunto,
+    cuerpo: cuerpo || html,
+    origen: a.origen || (existente ? existente.origen : 'manual'),
+    secuencia: text(a.secuencia, 60) || (existente ? existente.secuencia : ''),
+    paso: text(a.paso, 40) || (existente ? existente.paso : ''),
+    adjuntos: JSON.stringify(adjuntos.refs || (existente ? emailJson(existente.adjuntos) : [])),
+    estado: 'borrador',
+    error: '',
+    message_id: '',
+    creado: existente ? existente.creado : nowIso(),
+    enviado_at: ''
+  };
+
+  if (existente) {
+    emailUpdate(id, {
+      para: record.para, cc: record.cc, contacto: record.contacto, cuenta: record.cuenta,
+      account_id: record.account_id, asunto: record.asunto, cuerpo: record.cuerpo,
+      origen: record.origen, secuencia: record.secuencia, paso: record.paso,
+      adjuntos: record.adjuntos, estado: 'borrador', error: '', message_id: '', enviado_at: ''
+    });
+  } else {
+    emailInsert(record);
+  }
+
+  const simulado = s.dry_run !== false;
+  if (simulado) {
+    emailUpdate(id, {
+      estado: 'simulado',
+      enviado_at: nowIso(),
+      error: 'Modo simulación: el correo no salió.'
+    });
+    return {
+      ok: true,
+      id,
+      simulado: true,
+      correo: emailView(emailRow(id)),
+      aviso: 'Modo simulación: el correo quedó registrado como simulado y no salió de la cuenta.'
+    };
+  }
+
+  if (emailsSentToday() >= s.daily_cap) {
+    const msg = 'Límite diario de correos alcanzado (' + s.daily_cap + '). Súbelo en Ajustes → Envío y cuotas.';
+    emailUpdate(id, { estado: 'error', error: msg });
+    throw new Error(msg);
+  }
+
+  if (!s.email_from || !String(rawSettings().email_pass || '').trim()) {
+    const msg = 'El correo saliente no está configurado. Carga el correo y la contraseña de aplicación en Ajustes → Correo.';
+    emailUpdate(id, { estado: 'error', error: msg });
+    throw new Error(msg);
+  }
+
+  try {
+    const res = await emailer.sendMail({
+      host: s.email_host,
+      port: s.email_port,
+      user: s.email_user || s.email_from,
+      pass: rawSettings().email_pass,
+      from: s.email_from,
+      fromName: s.email_from_name || s.sender_name || s.brand_name,
+      to: record.para,
+      cc: record.cc,
+      replyTo: s.email_reply_to || s.email_from,
+      subject: record.asunto,
+      text: record.cuerpo,
+      attachments: adjuntos.partes
+    });
+    emailUpdate(id, {
+      estado: 'enviado',
+      enviado_at: nowIso(),
+      message_id: res.messageId,
+      error: '',
+      adjuntos: JSON.stringify(adjuntos.refs || emailJson(emailRow(id).adjuntos))
+    });
+    return {
+      ok: true,
+      id,
+      enviado: true,
+      simulado: false,
+      message_id: res.messageId,
+      destinatarios: res.destinatarios,
+      adjuntos: adjuntos.partes.length,
+      correo: emailView(emailRow(id)),
+      aviso: 'Correo enviado desde ' + s.email_from +
+        (adjuntos.partes.length ? ' con ' + adjuntos.partes.length + ' adjunto(s).' : '.')
+    };
+  } catch (err) {
+    emailUpdate(id, { estado: 'error', error: String((err && err.message) || err) });
+    throw err;
+  }
+}
+
+/** Guarda un correo como borrador (sin enviarlo) para revisarlo después. */
+function emailDraft(payload) {
+  const a = payload || {};
+  const destinos = emailer.emailsOf(a.para || a.to || a.email);
+  if (!destinos.length) throw new Error('Falta el correo del destinatario.');
+  const malo = destinos.find((d) => !emailer.isEmail(d));
+  if (malo) throw new Error('El destinatario no es un correo válido: ' + malo);
+  const asunto = text(a.asunto || a.subject, 200);
+  if (!asunto) throw new Error('Falta el asunto del correo.');
+  const cuerpo = String(a.cuerpo || a.text || a.mensaje || '').trim();
+  if (!cuerpo) throw new Error('Falta el mensaje del correo.');
+
+  const nuevos = a.adjuntar_guia || a.envio_id || a.guia || a.attachmentIds ? emailAttachments(a) : { partes: [], refs: [] };
+  const refs = (nuevos.refs || []).length
+    ? nuevos.refs
+    : (emailRow(a.id) ? emailJson(emailRow(a.id).adjuntos) : []);
+
+  const id = a.id || nextEmailId();
+  const existente = a.id ? emailRow(a.id) : null;
+  const record = {
+    id,
+    para: destinos.join(', '),
+    cc: emailer.emailsOf(a.cc).join(', '),
+    contacto: text(a.contacto, 120) || (existente ? existente.contacto : '') || destinos[0],
+    cuenta: text(a.cuenta, 120) || (existente ? existente.cuenta : ''),
+    account_id: String(a.accountId || a.account_id || (existente ? existente.account_id : '')),
+    asunto,
+    cuerpo,
+    origen: a.origen || (existente ? existente.origen : 'manual'),
+    secuencia: text(a.secuencia, 60) || (existente ? existente.secuencia : ''),
+    paso: '',
+    adjuntos: JSON.stringify(refs),
+    estado: 'borrador',
+    error: '',
+    message_id: '',
+    creado: existente ? existente.creado : nowIso(),
+    enviado_at: ''
+  };
+  if (existente) {
+    emailUpdate(id, {
+      para: record.para, cc: record.cc, contacto: record.contacto, cuenta: record.cuenta,
+      account_id: record.account_id, asunto: record.asunto, cuerpo: record.cuerpo,
+      origen: record.origen, adjuntos: record.adjuntos, estado: 'borrador', error: '',
+      message_id: '', enviado_at: ''
+    });
+  } else {
+    emailInsert(record);
+  }
+  return { ok: true, id, correo: emailView(emailRow(id)), aviso: 'Guardado como borrador en la Bandeja IA.' };
+}
+
+/** Correo de prueba: siempre intenta salir de verdad, aunque esté el modo simulación. */
+async function emailTest(payload) {
+  const p = payload || {};
+  const s = publicSettings();
+  const to = emailer.emailsOf(p.to || p.para || s.email_from)[0];
+  if (!emailer.isEmail(to)) throw new Error('Indica un correo de destino válido para la prueba.');
+  if (!s.email_from) throw new Error('Primero guarda el correo del remitente.');
+  if (!String(rawSettings().email_pass || '').trim()) {
+    throw new Error('Primero guarda la contraseña de aplicación de Gmail.');
+  }
+
+  const id = nextEmailId();
+  const asunto = 'Prueba de correo · ' + (s.brand_name || 'Luxe Grip CRM');
+  const cuerpo = 'Hola,\n\nEste correo confirma que ' + (s.brand_name || 'el CRM') +
+    ' ya puede enviar correos desde ' + s.email_from + '.\n\n' +
+    'Servidor: ' + s.email_host + ':' + s.email_port + '\n' +
+    'Enviado: ' + nowIso() + '\n\n— Luxe Grip CRM';
+
+  emailInsert({
+    id, para: to, cc: '', contacto: 'Prueba', cuenta: '', account_id: '',
+    asunto, cuerpo, estado: 'borrador', origen: 'prueba', secuencia: 'Prueba', paso: '',
+    adjuntos: '[]', error: '', message_id: '', creado: nowIso(), enviado_at: ''
+  });
+
+  try {
+    const res = await emailer.sendMail({
+      host: s.email_host,
+      port: s.email_port,
+      user: s.email_user || s.email_from,
+      pass: rawSettings().email_pass,
+      from: s.email_from,
+      fromName: s.email_from_name || s.sender_name || s.brand_name,
+      to,
+      replyTo: s.email_reply_to || s.email_from,
+      subject: asunto,
+      text: cuerpo
+    });
+    emailUpdate(id, { estado: 'enviado', enviado_at: nowIso(), message_id: res.messageId, error: '' });
+    return { ok: true, to, message_id: res.messageId, aviso: 'Correo de prueba enviado a ' + to + '.' };
+  } catch (err) {
+    emailUpdate(id, { estado: 'error', error: String((err && err.message) || err) });
+    throw err;
+  }
+}
+
+function emailData() {
+  const rows = db.prepare('SELECT ' + EMAIL_VIEW_FIELDS + ' FROM emails ORDER BY creado DESC LIMIT 200').all();
+  return {
+    config: emailSettingsView(),
+    emails: rows.map(emailView),
+    stats: emailStats(),
+    quota: quotaStatus()
+  };
+}
+
+/* --- Bandeja IA (misma tabla emails) -------------------------------- */
+
+function inboxState() {
+  const rows = db.prepare('SELECT ' + EMAIL_VIEW_FIELDS + ' FROM emails ORDER BY creado DESC LIMIT 200').all();
+  return { emails: rows.map(emailView), stats: emailStats(), quota: quotaStatus() };
+}
+
+function inboxFind(id) {
+  const key = String(id || '').trim().toUpperCase();
+  if (!key) return null;
+  const row = db.prepare('SELECT ' + EMAIL_VIEW_FIELDS + ' FROM emails WHERE UPPER(id) = ?').get(key);
+  return row ? emailView(row) : null;
+}
+
+function inboxData() {
+  return inboxState();
+}
+
+function saveDraft(payload) {
+  const p = payload || {};
+  const id = String(p.id || '');
+  if (!id) throw new Error('Falta el correo que se va a guardar');
+  const row = emailRow(id);
+  if (!row) throw new Error('Correo no encontrado en la Bandeja IA');
+  if (!['borrador', 'aprobado', 'error'].includes(String(row.estado))) {
+    throw new Error('Ese correo ya se procesó y no se puede editar');
+  }
+  const para = emailer.emailsOf(p.para || p.email || row.para).join(', ');
+  const malo = emailer.emailsOf(para).find((d) => !emailer.isEmail(d));
+  if (malo) throw new Error('El destinatario no es un correo válido: ' + malo);
+  const updated = emailUpdate(id, {
+    para,
+    asunto: text(p.asunto, 200) || row.asunto,
+    cuerpo: p.cuerpo === undefined ? row.cuerpo : String(p.cuerpo),
+    contacto: text(p.contacto, 120) || row.contacto,
+    estado: 'borrador',
+    error: ''
+  });
+  return { ok: true, correo: emailView(updated) };
+}
+
+async function sendDraft(payload) {
+  const id = String((payload && (payload.id || payload)) || '');
+  const row = emailRow(id);
+  if (!row) throw new Error('Correo no encontrado en la Bandeja IA');
+  if (!['borrador', 'aprobado', 'error'].includes(String(row.estado))) {
+    throw new Error('Ese correo ya se envió o se descartó');
+  }
+  const res = await enviarCorreo({
+    id: row.id,
+    para: emailer.emailsOf(payload && payload.para).join(', ') || row.para,
+    cc: row.cc,
+    asunto: text(payload && payload.asunto, 200) || row.asunto,
+    cuerpo: payload && payload.cuerpo !== undefined ? String(payload.cuerpo) : row.cuerpo,
+    contacto: row.contacto,
+    cuenta: row.cuenta,
+    accountId: row.account_id,
+    origen: row.origen,
+    secuencia: row.secuencia,
+    paso: row.paso
+  });
+  return {
+    ok: true,
+    id: res.id,
+    correo: res.correo,
+    simulated: Boolean(res.simulado),
+    aviso: res.aviso
+  };
+}
+
+function discardDraft(payload) {
+  const id = String((payload && (payload.id || payload)) || '');
+  const row = emailRow(id);
+  if (!row) throw new Error('Correo no encontrado en la Bandeja IA');
+  emailDelete(id);
+  return { ok: true, descartado: row.id };
+}
+
+function approveAllDrafts() {
+  const pendientes = db.prepare("SELECT id FROM emails WHERE estado = 'borrador' ORDER BY creado LIMIT 20").all();
+  for (const row of pendientes) emailUpdate(row.id, { estado: 'aprobado' });
+  const left = db.prepare("SELECT COUNT(*) AS c FROM emails WHERE estado = 'borrador'").get();
+  const waiting = db.prepare("SELECT COUNT(*) AS c FROM emails WHERE estado = 'aprobado'").get();
+  return { approved: pendientes.length, pending: Number(left && left.c) || 0, queued: Number(waiting && waiting.c) || 0 };
+}
+
+/** Envía la cola de aprobados respetando el tope diario y el tamaño de lote. */
+async function processEmailQueue() {
+  const s = publicSettings();
+  const lote = Math.max(1, Math.min(20, s.batch_size || 20));
+  const rows = db.prepare("SELECT id FROM emails WHERE estado = 'aprobado' ORDER BY creado LIMIT ?").all(lote);
+  const summary = { processed: 0, sent: 0, simulated: 0, errors: 0, detalle: [] };
+
+  for (const row of rows) {
+    summary.processed += 1;
+    try {
+      const res = await sendDraft({ id: row.id });
+      if (res.simulated) summary.simulated += 1;
+      else summary.sent += 1;
+      summary.detalle.push({ id: row.id, estado: res.correo ? res.correo.estado : '', error: '' });
+    } catch (err) {
+      summary.errors += 1;
+      summary.detalle.push({ id: row.id, estado: 'error', error: String((err && err.message) || err) });
+    }
+    if (emailsSentToday() >= s.daily_cap) break;
+  }
+  return summary;
+}
+
+/**
+ * Migra los borradores que versiones anteriores guardaban en app_state
+ * (inboxData) a la tabla emails. Solo corre cuando la tabla está vacía.
+ */
+function migrateInboxState() {
+  try {
+    const count = db.prepare('SELECT COUNT(*) AS c FROM emails').get();
+    if (Number(count && count.c) > 0) return;
+    const state = readStateSection('inboxData');
+    const list = state && Array.isArray(state.emails) ? state.emails : [];
+    if (!list.length) return;
+    let migrados = 0;
+    for (const e of list) {
+      const estado = ['borrador', 'aprobado', 'enviado', 'simulado', 'error'].includes(String(e.estado))
+        ? String(e.estado) : 'borrador';
+      try {
+        emailInsert({
+          id: String(e.id || nextEmailId()).toUpperCase(),
+          para: e.email || e.para || '',
+          cc: '',
+          contacto: e.contacto || '',
+          cuenta: e.cuenta || '',
+          account_id: e.accountId || '',
+          asunto: e.asunto || '',
+          cuerpo: e.cuerpo || '',
+          estado,
+          origen: e.tono === 'IA' || /IA/i.test(String(e.secuencia || '')) ? 'ia' : 'manual',
+          secuencia: e.secuencia || '',
+          paso: e.paso || '',
+          adjuntos: '[]',
+          error: '',
+          message_id: '',
+          creado: e.creado || e.fecha || nowIso(),
+          enviado_at: estado === 'enviado' || estado === 'simulado' ? (e.enviado || e.fecha || nowIso()) : ''
+        });
+        migrados += 1;
+      } catch (err) {
+        console.error('Correo no migrado (' + (e.id || 'sin id') + '): ' + err.message);
+      }
+    }
+    if (migrados) console.log('Bandeja IA: ' + migrados + ' correos migrados desde app_state.');
+  } catch (err) {
+    console.error('No se pudo migrar la bandeja anterior: ' + err.message);
+  }
+}
+
+migrateInboxState();
 
 /* ------------------------------------------------------------------ */
 /* Módulos del CRM que el agente puede leer y modificar                */
@@ -3495,45 +4182,6 @@ function productToolUpdate(args) {
   return { ok: true, producto: productSnapshot(item) };
 }
 
-/* --- Bandeja IA ----------------------------------------------------- */
-
-function inboxState() {
-  const inbox = sectionOf('inboxData');
-  return {
-    emails: Array.isArray(inbox.emails) ? inbox.emails : [],
-    stats: inbox.stats || {},
-    quota: inbox.quota || {},
-    raw: inbox
-  };
-}
-
-function inboxSave(inbox, emails) {
-  const state = Object.assign({}, inbox.raw, { emails });
-  const stats = Object.assign({ pending: 0, queued: 0, sentToday: 0, errors: 0 }, inbox.stats || {});
-  stats.pending = emails.filter((e) => e.estado === 'borrador' || e.estado === 'aprobado').length;
-  stats.sentToday = emails.filter((e) => e.estado === 'enviado' || e.estado === 'simulado').length;
-  state.stats = stats;
-  writeStateSection('inboxData', state);
-  return state;
-}
-
-function inboxFind(emails, id) {
-  const key = String(id || '').trim().toUpperCase();
-  return emails.find((e) => String(e.id || '').toUpperCase() === key) || null;
-}
-
-function inboxSnapshot(email) {
-  return {
-    id: email.id,
-    contacto: email.contacto || '',
-    email: email.email || '',
-    cuenta: email.cuenta || '',
-    asunto: email.asunto || '',
-    estado: email.estado || '',
-    creado: email.creado || email.fecha || ''
-  };
-}
-
 /* --- Conversaciones ------------------------------------------------- */
 
 function chatsState() {
@@ -3833,26 +4481,62 @@ async function executeAiTool(name, args) {
       };
     }
     case 'crear_borrador_correo': {
-      const inbox = readStateSection('inboxData') || { emails: [], stats: {} };
-      inbox.emails = Array.isArray(inbox.emails) ? inbox.emails : [];
-      const id = 'EMA-IA-' + Date.now().toString(36).toUpperCase();
-      inbox.emails.unshift({
+      const para = emailer.emailsOf(a.para || a.email).join(', ');
+      if (!para) return { ok: false, error: 'Falta el correo del destinatario.' };
+      const malo = emailer.emailsOf(para).find((d) => !emailer.isEmail(d));
+      if (malo) return { ok: false, error: 'El destinatario no es un correo válido: ' + malo };
+      const id = nextEmailId();
+      emailInsert({
         id,
-        contacto: text(a.contacto, 120) || text(a.para, 120),
-        email: text(a.para, 160),
-        cuenta: '',
-        accountId: '',
-        asunto: text(a.asunto, 200),
-        cuerpo: text(a.cuerpo, 4000),
-        tono: 'IA',
+        para,
+        cc: '',
+        contacto: text(a.contacto, 120) || para,
+        cuenta: text(a.cuenta, 120),
+        account_id: String(a.accountId || a.account_id || ''),
+        asunto: text(a.asunto, 200) || '(sin asunto)',
+        cuerpo: text(a.cuerpo, 6000),
         estado: 'borrador',
+        origen: 'ia',
         secuencia: 'Agente IA',
-        fecha: nowIso()
+        paso: '',
+        adjuntos: '[]',
+        error: '',
+        message_id: '',
+        creado: nowIso(),
+        enviado_at: ''
       });
-      inbox.stats = Object.assign({ pending: 0, queued: 0, sentToday: 0, errors: 0 }, inbox.stats || {});
-      inbox.stats.pending = inbox.emails.filter((e) => e.estado === 'borrador').length;
-      writeStateSection('inboxData', inbox);
-      return { ok: true, borrador: id, para: text(a.para, 160), asunto: text(a.asunto, 200), aviso: 'Es un borrador: no se ha enviado.' };
+      return {
+        ok: true,
+        borrador: id,
+        para,
+        asunto: text(a.asunto, 200),
+        aviso: 'Es un borrador de la Bandeja IA: no se ha enviado. Revísalo y envíalo con enviar_borrador.'
+      };
+    }
+    case 'enviar_correo': {
+      try {
+        const res = await enviarCorreo({
+          para: a.para || a.email,
+          cc: a.cc,
+          asunto: a.asunto,
+          cuerpo: a.cuerpo,
+          cuenta: a.cuenta,
+          contacto: a.contacto,
+          accountId: a.accountId || a.account_id,
+          envio_id: a.envio_id,
+          guia: a.guia,
+          adjuntar_guia: a.adjuntar_guia === true || String(a.adjuntar_guia) === 'true',
+          origen: 'ia'
+        });
+        return {
+          ok: true,
+          correo: res.correo,
+          simulado: Boolean(res.simulado),
+          aviso: res.aviso
+        };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
     }
     case 'enviar_whatsapp':
       return enviarWhatsApp({ telefono: a.telefono, mensaje: a.mensaje });
@@ -3990,44 +4674,45 @@ async function executeAiTool(name, args) {
       const rows = inbox.emails
         .filter((e) => !estado || normKey(e.estado) === estado)
         .slice(0, limite)
-        .map(inboxSnapshot);
+        .map((e) => ({
+          id: e.id, contacto: e.contacto, email: e.email, cuenta: e.cuenta,
+          asunto: e.asunto, estado: e.estado, creado: e.creado, adjuntos: e.adjuntos_count, error: e.error
+        }));
       return { ok: true, total: inbox.emails.length, pendientes: inbox.stats.pending || 0, correos: rows };
     }
     case 'actualizar_borrador': {
-      const inbox = inboxState();
-      const email = inboxFind(inbox.emails, a.id);
+      const email = inboxFind(a.id);
       if (!email) return { ok: false, error: 'Correo no encontrado en la Bandeja IA' };
       if (!['borrador', 'aprobado', 'error'].includes(String(email.estado))) {
         return { ok: false, error: 'Solo se pueden editar correos que aún no se han enviado' };
       }
-      if (a.para !== undefined) email.email = text(a.para, 160);
-      if (a.contacto !== undefined) email.contacto = text(a.contacto, 120);
-      if (a.asunto !== undefined) email.asunto = text(a.asunto, 200);
-      if (a.cuerpo !== undefined) email.cuerpo = text(a.cuerpo, 6000);
-      inboxSave(inbox, inbox.emails);
-      return { ok: true, correo: inboxSnapshot(email) };
+      const fields = {};
+      if (a.para !== undefined) {
+        const para = emailer.emailsOf(a.para).join(', ');
+        const malo = emailer.emailsOf(para).find((d) => !emailer.isEmail(d));
+        if (malo) return { ok: false, error: 'El destinatario no es un correo válido: ' + malo };
+        fields.para = para;
+      }
+      if (a.contacto !== undefined) fields.contacto = text(a.contacto, 120);
+      if (a.asunto !== undefined) fields.asunto = text(a.asunto, 200);
+      if (a.cuerpo !== undefined) fields.cuerpo = text(a.cuerpo, 6000);
+      fields.estado = 'borrador';
+      fields.error = '';
+      const row = emailUpdate(email.id, fields);
+      return { ok: true, correo: { id: row.id, para: row.para, asunto: row.asunto, estado: row.estado } };
     }
     case 'enviar_borrador': {
-      const inbox = inboxState();
-      const email = inboxFind(inbox.emails, a.id);
-      if (!email) return { ok: false, error: 'Correo no encontrado en la Bandeja IA' };
-      const simulado = publicSettings().dry_run !== false;
-      email.estado = simulado ? 'simulado' : 'enviado';
-      email.enviado = nowIso();
-      email.meta = simulado ? 'Modo simulación: el correo no salió.' : '';
-      inboxSave(inbox, inbox.emails);
-      return {
-        ok: true,
-        correo: inboxSnapshot(email),
-        aviso: simulado ? 'Mode simulación: quedó marcado como simulado, no se envió.' : 'Marcado como enviado.'
-      };
+      try {
+        const res = await sendDraft({ id: a.id });
+        return { ok: true, correo: res.correo, simulado: res.simulated, aviso: res.aviso };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
     }
     case 'descartar_borrador': {
-      const inbox = inboxState();
-      const email = inboxFind(inbox.emails, a.id);
+      const email = inboxFind(a.id);
       if (!email) return { ok: false, error: 'Correo no encontrado en la Bandeja IA' };
-      const rest = inbox.emails.filter((e) => e.id !== email.id);
-      inboxSave(inbox, rest);
+      emailDelete(email.id);
       return { ok: true, descartado: email.id };
     }
 
@@ -4413,6 +5098,18 @@ module.exports = {
   aiSaveConfig,
   aiAgent,
   aiTest,
+  emailData,
+  emailConfig: emailSettingsView,
+  emailSaveConfig,
+  emailTest,
+  emailSend: enviarCorreo,
+  emailDraft,
+  inboxData,
+  saveDraft,
+  sendDraft,
+  discardDraft,
+  approveAllDrafts,
+  processEmailQueue,
   createAttachment,
   deleteAttachment,
   attachmentsFor,
