@@ -330,6 +330,13 @@ button { font-family: inherit; }
 }
 .attach-btn:hover { color: var(--primary); border-color: var(--primary); }
 .attach-btn.recording { color: var(--error); border-color: var(--error); animation: pulse-rec 1.2s infinite; }
+.attach-btn.dictating { color: var(--primary); border-color: var(--primary); background: var(--low); animation: pulse-rec 1.2s infinite; }
+@media (max-width: 480px) {
+  .chat-compose, .ai-foot { gap: 6px; padding: 8px; }
+  .attach-btn { width: 34px; min-width: 34px; height: 40px; }
+  .chat-compose textarea, .ai-foot textarea { min-height: 40px; }
+  .chat-compose .send-label { display: none; }
+}
 @keyframes pulse-rec { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
 .attach-bar .rec-timer { font-size: 11px; color: var(--error); display: inline-flex; align-items: center; gap: 4px; }
 .chat-media { display: block; margin-top: 6px; }
@@ -1713,6 +1720,10 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
     right: 8px; left: 8px; bottom: 8px; width: auto; max-width: none;
     height: min(78dvh, calc(100dvh - 76px)); border-radius: 18px;
   }
+}
+@media (max-width: 480px) {
+  .ai-fab { bottom: 100px; padding: 10px; }
+  .ai-fab span:not(.ms) { display: none; }
 }
 </style>
 </head><body>
@@ -3103,6 +3114,79 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
         });
       });
       return result;
+    },
+
+    /** Dictado por voz → texto con el motor del navegador (no usa claves ni API de IA). */
+    dictate: function (opts) {
+      var o = opts || {};
+      var Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
+      var target = o.target;
+      if (!Ctor || !target) return null;
+      var rec = new Ctor();
+      rec.lang = /^es/i.test(navigator.language || '') ? navigator.language : 'es-US';
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.maxAlternatives = 1;
+
+      var activo = true;
+      var base = String(target.value || '').replace(/\s+$/, '');
+      var finalText = '';
+
+      function pintar(interim) {
+        if (!activo || !target.isConnected) return;
+        var texto = [base, finalText, String(interim || '').trim()]
+          .filter(function (p) { return p; })
+          .join(' ');
+        target.value = texto;
+        target.dispatchEvent(new Event('input', { bubbles: true }));
+        try { target.setSelectionRange(texto.length, texto.length); } catch (e) {}
+      }
+
+      rec.onresult = function (ev) {
+        var interim = '';
+        for (var i = ev.resultIndex; i < ev.results.length; i++) {
+          var r = ev.results[i];
+          if (!r) continue;
+          var txt = String((r[0] && r[0].transcript) || '');
+          if (r.isFinal) finalText = (finalText ? finalText + ' ' : '') + txt.trim();
+          else interim += txt;
+        }
+        pintar(interim);
+      };
+      rec.onerror = function (ev) {
+        var err = (ev && ev.error) || '';
+        if (err === 'no-speech' || err === 'aborted') return;
+        activo = false;
+        if (o.onState) o.onState(false);
+        if (o.onError) {
+          o.onError(err === 'not-allowed' || err === 'service-not-allowed'
+            ? 'Permite el micrófono en el navegador para dictar'
+            : 'No se pudo dictar (' + (err || 'error') + ')');
+        }
+      };
+      rec.onend = function () {
+        if (activo) {
+          // Chrome corta el dictado al detectar silencio: se reanuda solo.
+          try { rec.start(); return; } catch (e) { activo = false; }
+        }
+        if (o.onState) o.onState(false);
+      };
+
+      var handle = {
+        stop: function () {
+          if (!activo) return;
+          activo = false;
+          try { rec.stop(); } catch (e) {}
+          if (o.onState) o.onState(false);
+        }
+      };
+      try {
+        rec.start();
+      } catch (e) {
+        return null;
+      }
+      if (o.onState) o.onState(true);
+      return handle;
     },
 
     /** Chip pequeño con el adjunto y botón para quitarlo. */
@@ -10203,6 +10287,7 @@ var qrcode = function() {
   }
 
   function panelHtml(thread, messages, extra) {
+    if (chatDictado) { chatDictado.stop(); chatDictado = null; }
     if (!thread) {
       return '<div class="card chat-panel empty-panel">' + App.icon('forum') +
         '<div>Elige una conversación de la izquierda</div>' +
@@ -10261,8 +10346,9 @@ var qrcode = function() {
       '<div class="chat-compose">' +
         '<button class="attach-btn" data-act="chat-attach-pick" type="button" title="Adjuntar imagen, audio o documento">' + App.icon('attach_file') + '</button>' +
         '<button class="attach-btn" id="chat-mic" data-act="chat-record" type="button" title="Grabar audio">' + App.icon('mic') + '</button>' +
-        '<textarea id="chat-text" placeholder="Escribe la respuesta… (Enter envía)"></textarea>' +
-        '<button class="btn btn-primary" data-act="chat-send">' + App.icon('send') + 'Enviar</button>' +
+        '<button class="attach-btn" id="chat-dictate" data-act="chat-dictate" type="button" title="Dictar: tu voz se escribe en el mensaje">' + App.icon('keyboard_voice') + '</button>' +
+        '<textarea id="chat-text" placeholder="Escribe la respuesta…" title="Enter envía · Shift+Enter salto de línea"></textarea>' +
+        '<button class="btn btn-primary" data-act="chat-send" aria-label="Enviar" title="Enviar">' + App.icon('send') + '<span class="send-label">Enviar</span></button>' +
       '</div>';
 
     return '<div class="chat-panel">' + head + aviso +
@@ -10420,6 +10506,7 @@ var qrcode = function() {
     var texto = box.value.trim();
     var adjunto = (view.attach || [])[0] || null;
     if (!texto && !adjunto) { App.toast('Escribe un mensaje o adjunta un archivo', 'warn'); return; }
+    if (chatDictado) { chatDictado.stop(); chatDictado = null; }
     el.disabled = true;
     return App.api('sendChatMessage', { conversationId: view.selected, texto: texto, adjunto: adjunto }).then(function (res) {
       box.value = '';
@@ -10478,6 +10565,29 @@ var qrcode = function() {
       chatRecorder = null;
       if (btn) btn.classList.remove('recording');
     });
+  });
+
+  var chatDictado = null;
+  App.on('chat-dictate', function () {
+    if (!view.selected) { App.toast('Elige una conversación primero', 'warn'); return; }
+    var btn = document.getElementById('chat-dictate');
+    var box = document.getElementById('chat-text');
+    if (chatDictado) { chatDictado.stop(); chatDictado = null; if (btn) btn.classList.remove('dictating'); return; }
+    var h = App.attachments.dictate({
+      target: box,
+      onState: function (activo) {
+        if (btn) btn.classList.toggle('dictating', !!activo);
+        if (!activo) chatDictado = null;
+      },
+      onError: function (msg) { App.toast(msg, 'warn'); }
+    });
+    if (!h) {
+      App.toast('Este navegador no permite dictar. Usa Chrome o Edge, o graba un audio con el micrófono de al lado.', 'warn');
+      return;
+    }
+    chatDictado = h;
+    if (btn) btn.classList.add('dictating');
+    App.toast('Dictando… pulsa el botón otra vez para detener', 'info');
   });
 
   App.on('chat-estado', function (el) {
@@ -14274,7 +14384,8 @@ var qrcode = function() {
         '<form class="ai-foot" id="ai-form">' +
           '<button class="attach-btn" data-act="ai-attach-pick" type="button" title="Adjuntar imagen, audio o documento">' + icon('attach_file') + '</button>' +
           '<button class="attach-btn" id="ai-mic" data-act="ai-record" type="button" title="Grabar audio">' + icon('mic') + '</button>' +
-          '<textarea id="ai-input" rows="1" placeholder="Pídeme algo o adjunta un archivo (audio, imagen, PDF, texto)…"></textarea>' +
+          '<button class="attach-btn" id="ai-dictate" data-act="ai-dictate" type="button" title="Dictar: tu voz se escribe en el mensaje">' + icon('keyboard_voice') + '</button>' +
+          '<textarea id="ai-input" rows="1" placeholder="Pídeme algo o adjunta un archivo…"></textarea>' +
           '<button class="ai-send" id="ai-send" type="submit" title="Enviar">' + icon('send') + '</button>' +
         '</form>' +
       '</section>';
@@ -14282,7 +14393,13 @@ var qrcode = function() {
 
     var form = document.getElementById('ai-form');
     var input = document.getElementById('ai-input');
-    form.addEventListener('submit', function (ev) { ev.preventDefault(); send(input.value); input.value = ''; input.style.height = 'auto'; });
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      if (dictado) { dictado.stop(); dictado = null; }
+      send(input.value);
+      input.value = '';
+      input.style.height = 'auto';
+    });
     input.addEventListener('keydown', function (ev) {
       if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); form.requestSubmit ? form.requestSubmit() : form.dispatchEvent(new Event('submit', { cancelable: true })); }
     });
@@ -14498,6 +14615,34 @@ var qrcode = function() {
       recorder = null;
       if (btn) btn.classList.remove('recording');
     });
+  });
+
+  var dictado = null;
+  App.on('ai-dictate', function () {
+    var btn = document.getElementById('ai-dictate');
+    var input = document.getElementById('ai-input');
+    if (dictado) {
+      dictado.stop();
+      dictado = null;
+      if (btn) btn.classList.remove('dictating');
+      setSub('Listo para ayudarte');
+      return;
+    }
+    var h = App.attachments.dictate({
+      target: input,
+      onState: function (activo) {
+        if (btn) btn.classList.toggle('dictating', !!activo);
+        if (!activo) { dictado = null; setSub('Listo para ayudarte'); }
+      },
+      onError: function (msg) { toast(msg, 'warn'); }
+    });
+    if (!h) {
+      toast('Este navegador no permite dictar. Usa Chrome o Edge, o graba un audio con el micrófono de al lado.', 'warn');
+      return;
+    }
+    dictado = h;
+    if (btn) btn.classList.add('dictating');
+    setSub('Dictando…');
   });
 
   App.on('ai-save', function (el) {

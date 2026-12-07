@@ -149,6 +149,17 @@ Los archivos se guardan en el servidor (`attachments` + `/var/lib/luxe-grip/file
 El audio también se puede **grabar** desde el micrófono (botón de micrófono) en el chat de IA
 y en Conversaciones.
 
+#### Dictado por voz (sin claves)
+
+Junto al micrófono hay un botón de **dictado** (`keyboard_voice`) en el chat de IA y en Conversaciones:
+convierte la voz en texto dentro del cuadro de mensaje usando el motor del propio navegador
+(Web Speech API). No necesita clave de IA, saldo ni servidor: el audio no se guarda y solo el texto
+se envía. Funciona en Chrome y Edge; Firefox y navegadores sin soporte muestran un aviso y queda
+disponible el micrófono para adjuntar la nota de voz.
+
+> El modelo de DeepSeek **no escucha audio**: solo texto. La transcripción de audios ya subidos
+> (por ejemplo, notas de voz del cliente) sigue dependiendo de Whisper con clave de OpenAI.
+
 Autenticación (públicas):
 
 | Ruta | Qué hace |
