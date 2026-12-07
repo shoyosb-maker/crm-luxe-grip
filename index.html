@@ -1216,6 +1216,7 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
 .guide-root { display: none; position: fixed; inset: 0; z-index: 300; }
 .guide-root .modal-wrap { position: fixed; inset: 0; }
 .guia-stage { display: flex; justify-content: center; padding: 2px 0 8px; }
+.guia-stage .guia-sheet { flex: 0 0 auto; }
 
 /* Guía de envío imprimible (4 x 6 in) */.guia-stage { display: flex; justify-content: center; padding: 2px 0 8px; }
 .guia-sheet {
@@ -1309,8 +1310,8 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
   .modal { max-width: none; max-height: none; border: 0; box-shadow: none; background: none; }
   .modal-head, .modal-foot { display: none; }
   .modal-body { padding: 0; overflow: visible; }
-  /* La guía sale sola, a tamaño real y sin sombras */
-  .guia-stage { padding: 0; display: block; }
+  /* La guía sale sola, a tamaño real y sin sombras (se ignora el ajuste de pantalla) */
+  .guia-stage { padding: 0; display: block; transform: none !important; height: auto !important; }
   .guia-sheet { width: 102mm; height: 152mm; border-radius: 0; box-shadow: none; margin: 0; }
   body, .guia-sheet { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body.printing-guia .app-shell,
@@ -2898,6 +2899,30 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
         '</div>' +
       '</div>';
     root.style.display = 'block';
+    App.fitGuia(root);
+    if (!root.dataset.fitBound) {
+      root.dataset.fitBound = '1';
+      window.addEventListener('resize', function () {
+        if (root.style.display !== 'none') App.fitGuia(root);
+      });
+    }
+  };
+
+  /* La etiqueta mide 102 x 152 mm: en pantallas angostas se escala para que se vea completa. */
+  App.fitGuia = function (scope) {
+    var stage = scope && scope.querySelector ? scope.querySelector('.guia-stage') : null;
+    var sheet = stage && stage.querySelector('.guia-sheet');
+    if (!sheet) return;
+    stage.style.transform = '';
+    stage.style.transformOrigin = '';
+    stage.style.height = '';
+    var avail = stage.clientWidth - 4;
+    var need = sheet.offsetWidth;
+    if (!avail || !need || need <= avail) return;
+    var k = avail / need;
+    stage.style.transformOrigin = 'top center';
+    stage.style.transform = 'scale(' + k.toFixed(4) + ')';
+    stage.style.height = Math.ceil(sheet.offsetHeight * k) + 'px';
   };
 
   App.closeGuideModal = function () {
@@ -12177,6 +12202,7 @@ var qrcode = function() {
         footer: '<button class="btn btn-ghost" data-act="close-modal">Cerrar</button>' +
           '<button class="btn btn-primary" data-act="do-print-guide">' + App.icon('print') + 'Descargar PDF</button>'
       });
+      App.fitGuia(document.getElementById('modal-root'));
     }).catch(function (err) { App.toast(err.message || err, 'err'); });
   });
 
