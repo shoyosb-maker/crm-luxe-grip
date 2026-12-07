@@ -158,12 +158,22 @@ function filesForOrder(orderId) {
 }
 
 function fileMeta(id) {
-  const row = db.prepare('SELECT * FROM order_files WHERE id = ?').get(String(id || ''));
-  if (!row) return null;
+  const key = String(id || '');
+  const row = db.prepare('SELECT * FROM order_files WHERE id = ?').get(key);
+  if (row) {
+    return {
+      row,
+      view: fileView(row),
+      filePath: path.join(FILES_DIR, row.id + '.' + row.ext)
+    };
+  }
+  // Los adjuntos del chat se sirven por la misma ruta /api/files/<id>.
+  const att = attachmentRow(key);
+  if (!att) return null;
   return {
-    row,
-    view: fileView(row),
-    filePath: path.join(FILES_DIR, row.id + '.' + row.ext)
+    row: att,
+    view: attachmentView(att),
+    filePath: path.join(FILES_DIR, att.id + '.' + att.ext)
   };
 }
 
@@ -235,6 +245,166 @@ function deleteOrderFile(payload) {
   unlinkQuiet(meta.filePath);
   db.prepare('DELETE FROM order_files WHERE id = ?').run(meta.row.id);
   return { ok: true };
+}
+
+/* ------------------------------------------------------------------ */
+/* Adjuntos del chat (IA y conversaciones): audio, imagen y documentos  */
+/* ------------------------------------------------------------------ */
+
+const ATTACH_MIME = {
+  // documentos con texto que el agente puede leer
+  txt: 'text/plain', md: 'text/markdown', csv: 'text/csv', tsv: 'text/tab-separated-values',
+  json: 'application/json', log: 'text/plain', xml: 'application/xml', html: 'text/html',
+  // documentos que se envían completos al modelo
+  pdf: 'application/pdf',
+  // imágenes
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif',
+  // audio
+  mp3: 'audio/mpeg', m4a: 'audio/mp4', mp4: 'audio/mp4', ogg: 'audio/ogg', oga: 'audio/ogg',
+  opus: 'audio/opus', wav: 'audio/wav', webm: 'audio/webm', aac: 'audio/aac', amr: 'audio/amr'
+};
+const ATTACH_EXT_BY_MIME = {
+  'text/plain': 'txt', 'text/markdown': 'md', 'text/csv': 'csv', 'text/tab-separated-values': 'tsv',
+  'application/json': 'json', 'application/xml': 'xml', 'text/xml': 'xml', 'text/html': 'html',
+  'application/pdf': 'pdf',
+  'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif',
+  'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/ogg': 'ogg', 'audio/opus': 'opus',
+  'audio/wav': 'wav', 'audio/webm': 'webm', 'audio/aac': 'aac', 'audio/amr': 'amr'
+};
+const ATTACH_TEXT_MAX = 400000;
+const ATTACH_PROMPT_MAX = 14000;
+
+function attachmentKind(mime) {
+  const m = String(mime || '').toLowerCase();
+  if (m.indexOf('image/') === 0) return 'imagen';
+  if (m.indexOf('audio/') === 0) return 'audio';
+  return 'documento';
+}
+
+function attachmentView(row) {
+  const url = '/api/files/' + encodeURIComponent(row.id);
+  return {
+    id: row.id,
+    scope: row.scope,
+    refId: row.ref_id || '',
+    nombre: row.nombre,
+    mime: row.mime,
+    ext: row.ext,
+    bytes: Number(row.bytes) || 0,
+    kind: row.kind || attachmentKind(row.mime),
+    url,
+    inlineUrl: url + '?inline=1',
+    downloadUrl: url + '?download=1',
+    created_at: row.created_at
+  };
+}
+
+function attachmentRow(id) {
+  return db.prepare('SELECT * FROM attachments WHERE id = ?').get(String(id || '')) || null;
+}
+
+function attachmentText(row) {
+  if (!row) return '';
+  if (row.extracted) return String(row.extracted);
+  if (row.ext === 'pdf') return '';
+  try {
+    return fs.readFileSync(path.join(FILES_DIR, row.id + '.' + row.ext), 'utf8').slice(0, ATTACH_TEXT_MAX);
+  } catch (err) {
+    return '';
+  }
+}
+
+function createAttachment(payload) {
+  const p = payload || {};
+  const nombre = cleanFileName(p.nombre || p.name || 'adjunto');
+  let ext = extensionOf(nombre);
+  if (!ATTACH_MIME[ext]) {
+    const guessed = ATTACH_EXT_BY_MIME[String(p.mime || '').toLowerCase().split(';')[0]];
+    if (!guessed) {
+      throw new Error('Formato no permitido. Usa imágenes, audio, PDF o texto (txt, csv, json, md).');
+    }
+    ext = guessed;
+  }
+  const mime = ATTACH_MIME[ext];
+  const { buffer } = parseFileData(p.data || p.dataUrl || p.archivo);
+  if (buffer.length > MAX_FILE_BYTES) throw new Error('El archivo supera el límite de 12 MB');
+
+  const id = 'ATT-' + crypto.randomBytes(8).toString('hex');
+  fs.writeFileSync(path.join(FILES_DIR, id + '.' + ext), buffer, { mode: 0o640, flag: 'wx' });
+
+  const kind = attachmentKind(mime);
+  // Los documentos de texto se guardan ya extraídos: el agente los lee al vuelo.
+  const extracted = (kind === 'documento' && ext !== 'pdf')
+    ? buffer.toString('utf8').slice(0, ATTACH_TEXT_MAX)
+    : '';
+
+  const row = {
+    id,
+    scope: String(p.scope || 'ai') === 'chat' ? 'chat' : 'ai',
+    ref_id: text(p.refId || p.ref_id, 80),
+    nombre,
+    mime,
+    ext,
+    bytes: buffer.length,
+    kind,
+    extracted,
+    created_at: nowIso()
+  };
+  db.prepare(`INSERT INTO attachments (id, scope, ref_id, nombre, mime, ext, bytes, kind, extracted, created_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(row.id, row.scope, row.ref_id, row.nombre, row.mime, row.ext, row.bytes, row.kind, row.extracted, row.created_at);
+
+  return { ok: true, attachment: attachmentView(row) };
+}
+
+function deleteAttachment(payload) {
+  const row = attachmentRow(payload && (payload.id || payload.attachmentId));
+  if (!row) throw new Error('Adjunto no encontrado');
+  unlinkQuiet(path.join(FILES_DIR, row.id + '.' + row.ext));
+  db.prepare('DELETE FROM attachments WHERE id = ?').run(row.id);
+  return { ok: true, eliminado: row.id };
+}
+
+function attachmentsFor(refId) {
+  return db.prepare('SELECT * FROM attachments WHERE ref_id = ? ORDER BY created_at').all(String(refId || ''))
+    .map(attachmentView);
+}
+
+/** Transcripción de audio con Whisper (solo si hay clave de OpenAI). */
+async function transcribeAudio(row) {
+  const key = String(rawSettings().ai_key_openai || '');
+  if (!key) {
+    return { ok: false, error: 'Para entender audios se necesita una clave de OpenAI en Ajustes → Inteligencia artificial (se usa Whisper para transcribir).' };
+  }
+  let buffer;
+  try {
+    buffer = fs.readFileSync(path.join(FILES_DIR, row.id + '.' + row.ext));
+  } catch (err) {
+    return { ok: false, error: 'No se pudo leer el audio adjunto.' };
+  }
+  const form = new FormData();
+  form.append('file', new Blob([buffer], { type: row.mime }), row.nombre || ('audio.' + row.ext));
+  form.append('model', 'whisper-1');
+  form.append('language', 'es');
+  let res;
+  try {
+    res = await fetch('https://api.openai.com/v1/audio/transcriptions', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + key },
+      body: form,
+      signal: AbortSignal.timeout(60000)
+    });
+  } catch (err) {
+    return { ok: false, error: 'No se pudo transcribir el audio: ' + String((err && err.message) || err) };
+  }
+  const raw = await res.text();
+  let data = null;
+  try { data = raw ? JSON.parse(raw) : null; } catch (err) { data = null; }
+  if (!res.ok) {
+    const detalle = (data && data.error && data.error.message) || raw.slice(0, 160);
+    return { ok: false, error: 'Whisper rechazó el audio: ' + detalle };
+  }
+  return { ok: true, texto: String((data && data.text) || '').trim() };
 }
 
 /* ------------------------------------------------------------------ */
@@ -3427,7 +3597,57 @@ async function aiAgent(payload) {
     throw new Error('Falta la API key de IA. Cárgala en Ajustes → Inteligencia artificial (' + cfg.info.label + ').');
   }
 
-  const ultimo = limpio[limpio.length - 1].content;
+  // Adjuntos del chat: documentos, imágenes y audio.
+  const ids = Array.isArray(p.attachments) ? p.attachments.slice(0, 6) : [];
+  const adjuntos = ids.map(attachmentRow).filter(Boolean);
+  const notas = [];
+  const partes = [];
+  const puedeVer = cfg.provider === 'openai' || cfg.provider === 'anthropic';
+  const puedePdf = cfg.provider === 'anthropic';
+
+  for (const row of adjuntos) {
+    if (row.kind === 'documento') {
+      if (row.ext === 'pdf') {
+        if (puedePdf) {
+          partes.push({ type: 'document', mime: row.mime, base64: fs.readFileSync(path.join(FILES_DIR, row.id + '.' + row.ext)).toString('base64') });
+          notas.push('PDF adjunto: "' + row.nombre + '".');
+        } else {
+          notas.push('PDF adjunto: "' + row.nombre + '" (el proveedor actual no lee PDF; pide el texto o cambia a Anthropic).');
+        }
+      } else {
+        const texto = attachmentText(row).slice(0, ATTACH_PROMPT_MAX);
+        notas.push('Documento adjunto "' + row.nombre + '":\n' + (texto || '(vacío)'));
+      }
+    } else if (row.kind === 'imagen') {
+      if (puedeVer) {
+        partes.push({ type: 'image', mime: row.mime, base64: fs.readFileSync(path.join(FILES_DIR, row.id + '.' + row.ext)).toString('base64') });
+        notas.push('Imagen adjunta: "' + row.nombre + '".');
+      } else {
+        notas.push('Imagen adjunta: "' + row.nombre + '" (el proveedor actual no ve imágenes; usa OpenAI o Anthropic).');
+      }
+    } else if (row.kind === 'audio') {
+      const tr = await transcribeAudio(row);
+      if (tr.ok && tr.texto) {
+        notas.push('Audio adjunto "' + row.nombre + '" (transcripción):\n' + tr.texto.slice(0, ATTACH_PROMPT_MAX));
+      } else {
+        notas.push('Audio adjunto "' + row.nombre + '": ' + (tr.error || 'no se pudo transcribir.'));
+      }
+    }
+  }
+
+  if (notas.length) {
+    const bloque = '\n\n[Adjuntos]\n' + notas.join('\n\n');
+    const last = limpio[limpio.length - 1];
+    last.content = last.content + bloque;
+    if (partes.length) {
+      limpio[limpio.length - 1] = {
+        role: 'user',
+        content: [{ type: 'text', text: last.content }].concat(partes)
+      };
+    }
+  }
+
+  const ultimo = ai.messageText(limpio[limpio.length - 1].content);
   const tier = ai.pickTier(ultimo);
   const model = ai.modelFor(cfg.provider, tier, cfg.models);
 
@@ -3541,6 +3761,9 @@ module.exports = {
   aiConfig,
   aiAgent,
   aiTest,
+  createAttachment,
+  deleteAttachment,
+  attachmentsFor,
   webhookVerify,
   webhookReceive,
   webhookInfo,

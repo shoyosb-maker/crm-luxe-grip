@@ -174,6 +174,38 @@ async function callModel({ provider, apiKey, model, system, messages, tools }) {
   };
 }
 
+function toProviderMessages(provider, messages) {
+  const info = providerInfo(provider);
+  return (messages || []).map((m) => {
+    if (!Array.isArray(m.content)) return { role: m.role, content: m.content };
+    if (info.kind === 'anthropic') {
+      const blocks = m.content.map((part) => {
+        if (!part) return null;
+        if (part.type === 'text') return { type: 'text', text: String(part.text || '') };
+        if (part.type === 'image') return { type: 'image', source: { type: 'base64', media_type: part.mime, data: part.base64 } };
+        if (part.type === 'document') return { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: part.base64 } };
+        return null;
+      }).filter(Boolean);
+      return { role: m.role, content: blocks };
+    }
+    const parts = m.content.map((part) => {
+      if (!part) return null;
+      if (part.type === 'text') return { type: 'text', text: String(part.text || '') };
+      if (part.type === 'image') return { type: 'image_url', image_url: { url: 'data:' + part.mime + ';base64,' + part.base64 } };
+      return null;
+    }).filter(Boolean);
+    return { role: m.role, content: parts };
+  });
+}
+
+/** Texto plano de un mensaje (para elegir el nivel de modelo). */
+function messageText(content) {
+  if (Array.isArray(content)) {
+    return content.filter((p) => p && p.type === 'text').map((p) => p.text).join(' ');
+  }
+  return String(content || '');
+}
+
 /**
  * Bucle de agente: habla con el modelo y ejecuta las herramientas que pida.
  * `executeTool(name, args)` devuelve un objeto serializable.
@@ -181,7 +213,7 @@ async function callModel({ provider, apiKey, model, system, messages, tools }) {
 async function runAgent({ provider, apiKey, model, system, history, tools, executeTool }) {
   const info = providerInfo(provider);
   const steps = [];
-  let messages = history.map((m) => ({ role: m.role, content: m.content }));
+  let messages = toProviderMessages(provider, history);
   let text = '';
   let usage = { prompt: 0, completion: 0 };
 
@@ -231,4 +263,4 @@ async function runAgent({ provider, apiKey, model, system, history, tools, execu
   return { text: text || 'Sin respuesta del modelo.', steps, usage };
 }
 
-module.exports = { PROVIDERS, providerInfo, pickTier, modelFor, endpoint, runAgent, callModel };
+module.exports = { PROVIDERS, providerInfo, pickTier, modelFor, endpoint, runAgent, callModel, messageText };

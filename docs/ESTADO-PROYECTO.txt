@@ -168,6 +168,9 @@ cambios ya persisten en el servidor.
     deleteOrderFile       Borra un archivo de diseño
     statesData            Estado compartido de las pantallas
     saveState             Guarda una sección de estado
+    createAttachment      Sube un adjunto del chat (audio, imagen o documento)
+    deleteAttachment      Borra un adjunto
+    attachmentsFor        Lista los adjuntos de una conversación
 
   GET  /api/health        Estado y conteos (público)
   GET  /api/session       ¿Hay sesión activa?
@@ -364,6 +367,15 @@ cambios ya persisten en el servidor.
       mapa por estado y ciudad y la ficha de ciudad usan la misma fuente,
       así que coinciden con Inventario; sin envíos la pantalla queda en
       cero y lo explica.
+  [x] Adjuntos en el chat de IA y en Conversaciones: clip, arrastrar y soltar
+      y grabación de audio con el micrófono. Los archivos se guardan en el
+      servidor (tabla attachments + carpeta files) y se sirven por
+      /api/files/<id>. En el chat de IA el agente lee documentos de texto
+      (txt, csv, json, md), recibe imágenes y PDF a los proveedores con
+      visión (OpenAI, Anthropic) y transcribe audios con Whisper cuando hay
+      clave de OpenAI; si el proveedor no puede, lo explica. En
+      Conversaciones el adjunto queda en el mensaje (imagen, reproductor o
+      archivo) y se envía en modo simulación.
   [x] Agente de IA con OpenAI, DeepSeek y Anthropic (server/ai.js):
       selección automática de modelo (rápido/avanzado), bucle de
       herramientas y botón flotante "IA" con chat en todas las pantallas.

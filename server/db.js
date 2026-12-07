@@ -148,6 +148,22 @@ CREATE TABLE IF NOT EXISTS app_state (
   updated_at TEXT NOT NULL
 );
 
+-- Archivos adjuntos del chat de IA y de las conversaciones (audio, imagen,
+-- documento). El binario vive en disco; aquí solo se guardan los metadatos.
+CREATE TABLE IF NOT EXISTS attachments (
+  id         TEXT PRIMARY KEY,
+  scope      TEXT NOT NULL DEFAULT 'ai',
+  ref_id     TEXT DEFAULT '',
+  nombre     TEXT NOT NULL,
+  mime       TEXT NOT NULL,
+  ext        TEXT NOT NULL,
+  bytes      INTEGER NOT NULL,
+  kind       TEXT NOT NULL DEFAULT 'documento',
+  extracted  TEXT DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_attach_ref ON attachments(ref_id);
+
 -- Eventos recibidos por los webhooks públicos (Meta). Se guardan para poder
 -- revisarlos desde Ajustes y para saber si la firma HMAC era válida.
 CREATE TABLE IF NOT EXISTS webhook_events (

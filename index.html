@@ -304,6 +304,42 @@ button { font-family: inherit; }
   padding: 10px 12px; border-top: 1px solid var(--outline-variant); background: var(--low);
 }
 .chat-compose textarea { flex: 1; min-height: 44px; max-height: 130px; resize: vertical; }
+
+/* Adjuntos: chips del compositor y multimedia dentro del mensaje */
+.attach-bar { display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 12px 0; }
+.attach-chip {
+  display: inline-flex; align-items: center; gap: 5px; max-width: 210px;
+  padding: 3px 7px; border-radius: 9px; font-size: 11px;
+  background: var(--low); border: 1px solid var(--outline-variant); color: var(--on-surface);
+}
+.attach-chip .ms { font-size: 15px; color: var(--primary); }
+.attach-chip .ac-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attach-chip .ac-x {
+  border: 0; background: none; color: var(--on-variant); cursor: pointer;
+  display: inline-flex; padding: 0; margin-left: 2px;
+}
+.attach-chip .ac-x:hover { color: var(--error); }
+.attach-chip .ms.ac-x, .attach-chip .ac-x .ms { font-size: 14px; color: inherit; }
+.attach-bar:empty { display: none; }
+.ai-bubble .attach-bar { padding: 6px 0 0; }
+.ai-chat.drop { outline: 2px dashed var(--primary); outline-offset: -6px; }
+.attach-btn {
+  width: 40px; min-width: 40px; height: 44px; border-radius: 10px;
+  border: 1px solid var(--outline-variant); background: var(--surface, transparent);
+  color: var(--on-variant); display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.attach-btn:hover { color: var(--primary); border-color: var(--primary); }
+.attach-btn.recording { color: var(--error); border-color: var(--error); animation: pulse-rec 1.2s infinite; }
+@keyframes pulse-rec { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+.attach-bar .rec-timer { font-size: 11px; color: var(--error); display: inline-flex; align-items: center; gap: 4px; }
+.chat-media { display: block; margin-top: 6px; }
+.chat-media img { max-width: 260px; max-height: 220px; border-radius: 10px; border: 1px solid var(--outline-variant); display: block; }
+.chat-media.audio audio { width: 100%; max-width: 260px; height: 36px; }
+.chat-media.file {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 9px; border-radius: 9px;
+  background: var(--low); border: 1px solid var(--outline-variant); color: var(--secondary);
+  font-size: 11.5px; text-decoration: none;
+}
 @media (max-width: 980px) {
   .chat-panel { height: auto; min-height: 380px; }
   .chat-controls { grid-template-columns: 1fr 1fr; }
@@ -1988,20 +2024,22 @@ function mockSendChat(p) {
   const slot = PAYLOAD.chatThreads[p.conversationId];
   if (!slot) throw new Error('Conversación no encontrada');
   const texto = String(p.texto || '').trim();
-  if (!texto) throw new Error('Escribe un mensaje antes de enviar');
+  const adjunto = p.adjunto && typeof p.adjunto === 'object' ? p.adjunto : null;
+  if (!texto && !adjunto) throw new Error('Escribe un mensaje antes de enviar');
+  const resumen = texto || (adjunto ? '[' + (adjunto.kind || 'adjunto') + '] ' + (adjunto.nombre || '') : '');
   const msg = {
     id: 'MSG-' + Math.floor(9000 + Math.random() * 900),
     conversationId: p.conversationId, canal: slot.thread.canal, direccion: 'saliente',
-    autor: 'Luxe Grip', texto, adjunto: '', externo_msg_id: '',
+    autor: 'Luxe Grip', texto, adjunto: adjunto || '', externo_msg_id: '',
     estado: 'simulado', fecha: new Date().toISOString(),
     meta: 'Modo simulación activo: no salió de Meta.'
   };
   slot.messages.push(msg);
-  slot.thread.ultimo = texto.slice(0, 120);
+  slot.thread.ultimo = resumen.slice(0, 120);
   slot.thread.ultima_fecha = msg.fecha;
   slot.thread.estado = 'abierto';
   const row = chatRow(p.conversationId);
-  if (row) { row.ultimo = msg.texto; row.ultima_fecha = msg.fecha; row.estado = 'abierto'; }
+  if (row) { row.ultimo = resumen.slice(0, 120); row.ultima_fecha = msg.fecha; row.estado = 'abierto'; }
   return { message: msg, nota: msg.meta, ok: true };
 }
 function mockUpdateChat(p) {
@@ -2653,6 +2691,7 @@ var SERVER_METHODS = {
   analyticsData: 1, citySales: 1, saveUserQuotas: 1,
   createShipment: 1, shipmentData: 1, clearData: 1,
   statesData: 1, saveState: 1, uploadOrderFile: 1, deleteOrderFile: 1,
+  createAttachment: 1, deleteAttachment: 1, attachmentsFor: 1,
   webhookInfo: 1, webhookSelfTest: 1, clearWebhookEvents: 1,
   setOperationMode: 1, createAccount: 1, accountDetail: 1,
   aiConfig: 1, aiAgent: 1, aiTest: 1
@@ -2986,6 +3025,117 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
     if (fn) return fn();
   });
 
+  /* ---------------------------------------------------------------- */
+  /* Adjuntos (chat de IA y conversaciones)                            */
+  /* ---------------------------------------------------------------- */
+
+  var ATTACH_ACCEPT = 'image/*,audio/*,.pdf,.txt,.csv,.tsv,.json,.md,.log,.xml,.html';
+
+  App.attachments = {
+    accept: ATTACH_ACCEPT,
+
+    /** Abre el selector de archivos y devuelve la lista elegida. */
+    pick: function (multiple) {
+      return new Promise(function (resolve) {
+        var input = document.createElement('input');
+        input.type = 'file';
+        input.accept = ATTACH_ACCEPT;
+        if (multiple) input.multiple = true;
+        input.style.position = 'fixed';
+        input.style.left = '-9999px';
+        document.body.appendChild(input);
+        input.addEventListener('change', function () {
+          var files = Array.prototype.slice.call(input.files || []);
+          input.remove();
+          resolve(files);
+        });
+        input.click();
+      });
+    },
+
+    /** Sube un File al servidor y devuelve el adjunto guardado. */
+    upload: function (file, opts) {
+      var o = opts || {};
+      return new Promise(function (resolve, reject) {
+        var reader = new FileReader();
+        reader.onload = function () {
+          App.api('createAttachment', {
+            scope: o.scope || 'ai',
+            refId: o.refId || '',
+            nombre: file.name || 'adjunto',
+            mime: file.type || '',
+            data: reader.result
+          }).then(function (res) { resolve(res.attachment); }, reject);
+        };
+        reader.onerror = function () { reject(new Error('No se pudo leer ' + (file.name || 'el archivo'))); };
+        reader.readAsDataURL(file);
+      });
+    },
+
+    /** Graba audio del micrófono; devuelve {stop} y resuelve con el Blob. */
+    record: function () {
+      var result = { stop: null, promise: null, cancel: null };
+      result.promise = new Promise(function (resolve, reject) {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+          reject(new Error('Este navegador no permite grabar audio.'));
+          return;
+        }
+        navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+          var tipo = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm'
+            : (MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '');
+          var rec = new MediaRecorder(stream, tipo ? { mimeType: tipo } : undefined);
+          var trozos = [];
+          var cancelado = false;
+          rec.ondataavailable = function (ev) { if (ev.data && ev.data.size) trozos.push(ev.data); };
+          rec.onstop = function () {
+            stream.getTracks().forEach(function (t) { t.stop(); });
+            if (cancelado) { reject(new Error('cancelado')); return; }
+            var blob = new Blob(trozos, { type: rec.mimeType || 'audio/webm' });
+            if (!blob.size) { reject(new Error('La grabación quedó vacía.')); return; }
+            var ext = /mp4/.test(blob.type) ? 'm4a' : 'webm';
+            resolve(new File([blob], 'audio-' + Date.now() + '.' + ext, { type: blob.type }));
+          };
+          rec.start();
+          result.stop = function () { try { rec.stop(); } catch (e) {} };
+          result.cancel = function () { cancelado = true; try { rec.stop(); } catch (e) {} };
+        }).catch(function () {
+          reject(new Error('No se pudo usar el micrófono. Revisa los permisos del navegador.'));
+        });
+      });
+      return result;
+    },
+
+    /** Chip pequeño con el adjunto y botón para quitarlo. */
+    chip: function (att, removable, idx, act) {
+      if (!att) return '';
+      var icon = att.kind === 'imagen' ? 'image' : att.kind === 'audio' ? 'graphic_eq' : 'description';
+      return '<span class="attach-chip">' + App.icon(icon) +
+        '<span class="ac-name">' + esc(att.nombre || 'adjunto') + '</span>' +
+        (removable ? '<button type="button" class="ac-x" data-act="' + esc(act || 'attach-remove') + '" data-idx="' + idx + '" aria-label="Quitar adjunto">' + App.icon('close') + '</button>' : '') +
+        '</span>';
+    },
+
+    /** Vista del adjunto dentro de un mensaje: imagen, audio o archivo. */
+    media: function (att) {
+      if (!att || typeof att !== 'object' || !att.id) return '';
+      var url = App.attachments.urlOf(att);
+      if (att.kind === 'imagen') {
+        return '<a class="chat-media" href="' + esc(url) + '" target="_blank" rel="noopener">' +
+          '<img src="' + esc(url) + '" alt="' + esc(att.nombre || '') + '" loading="lazy"></a>';
+      }
+      if (att.kind === 'audio') {
+        return '<div class="chat-media audio"><audio controls preload="none" src="' + esc(url) + '"></audio>' +
+          '<span class="xs muted">' + esc(att.nombre || 'audio') + '</span></div>';
+      }
+      return '<a class="chat-media file" href="' + esc(url) + '" target="_blank" rel="noopener">' +
+        App.icon('description') + '<span>' + esc(att.nombre || 'documento') + '</span></a>';
+    },
+
+    urlOf: function (att) {
+      return '/api/files/' + encodeURIComponent(att.id);
+    }
+  };
+
   App.formValues = function (form) {    var out = {};
     if (!form) return out;
     var nodes = form.querySelectorAll('input, select, textarea');
@@ -2995,8 +3145,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
       if (el.type === 'checkbox') out[el.name] = el.checked;
       else out[el.name] = el.value;
     }
-    return out;
-  };
+    return out;  };
 
   /* ---------------------------------------------------------------- */
   /* Acciones delegadas                                                */
@@ -9920,8 +10069,20 @@ var qrcode = function() {
     thread: null,
     sellers: [],
     timer: null,
-    lastSignature: ''
+    lastSignature: '',
+    attach: []
   };
+
+  function chatAttachBar() {
+    return (view.attach || []).map(function (a, i) {
+      return App.attachments.chip(a, true, i, 'chat-attach-remove');
+    }).join('');
+  }
+
+  function renderChatAttach() {
+    var host = document.getElementById('chat-attach');
+    if (host) host.innerHTML = chatAttachBar();
+  }
 
   function canalMeta(key) {
     return CANAL[key] || { label: key || 'Canal', icon: 'chat', color: '#8A8F9C' };
@@ -10019,13 +10180,19 @@ var qrcode = function() {
       var variant = m.estado === 'error' ? 'danger' : m.estado === 'simulado' ? 'warn' : m.estado === 'leido' ? 'success' : 'neutral';
       estado = App.badge(m.estado, variant);
     }
+    var adjunto = '';
+    if (m.adjunto && typeof m.adjunto === 'object') {
+      adjunto = App.attachments.media(m.adjunto);
+    } else if (m.adjunto) {
+      adjunto = '<div class="chat-adj">' + App.icon('attach_file') +
+        (String(m.adjunto).indexOf('http') === 0
+          ? '<a href="' + App.esc(m.adjunto) + '" target="_blank" rel="noopener">ver adjunto</a>'
+          : App.esc(m.adjunto)) + '</div>';
+    }
     return '<div class="chat-row ' + (out ? 'out' : 'in') + '">' +
         '<div class="chat-bubble ' + (out ? 'out' : 'in') + '">' +
-          App.esc(m.texto) +
-          (m.adjunto ? '<div class="chat-adj">' + App.icon('attach_file') +
-            (String(m.adjunto).indexOf('http') === 0
-              ? '<a href="' + App.esc(m.adjunto) + '" target="_blank" rel="noopener">ver adjunto</a>'
-              : App.esc(m.adjunto)) + '</div>' : '') +
+          (m.texto ? App.esc(m.texto) : '') +
+          adjunto +
           '<div class="chat-meta">' +
             '<span>' + App.timeShort(m.fecha) + ' · ' + App.dateShort(m.fecha) + '</span>' +
             (out ? '' : '<span>·</span><span>' + App.esc(m.autor) + '</span>') +
@@ -10090,7 +10257,10 @@ var qrcode = function() {
     var msgs = messages.length ? messages.map(bubble).join('')
       : '<div class="xs muted" style="text-align:center;padding:20px">Sin mensajes todavía</div>';
 
-    var compose = '<div class="chat-compose">' +
+    var compose = '<div class="attach-bar" id="chat-attach">' + chatAttachBar() + '</div>' +
+      '<div class="chat-compose">' +
+        '<button class="attach-btn" data-act="chat-attach-pick" type="button" title="Adjuntar imagen, audio o documento">' + App.icon('attach_file') + '</button>' +
+        '<button class="attach-btn" id="chat-mic" data-act="chat-record" type="button" title="Grabar audio">' + App.icon('mic') + '</button>' +
         '<textarea id="chat-text" placeholder="Escribe la respuesta… (Enter envía)"></textarea>' +
         '<button class="btn btn-primary" data-act="chat-send">' + App.icon('send') + 'Enviar</button>' +
       '</div>';
@@ -10187,6 +10357,7 @@ var qrcode = function() {
   }
 
   function loadThread(id) {
+    if (view.selected !== id) view.attach = [];
     view.selected = id;
     return App.api('chatThread', { id: id }).then(function (thread) {
       view.thread = thread;
@@ -10247,10 +10418,13 @@ var qrcode = function() {
     var box = document.getElementById('chat-text');
     if (!box || !view.selected) return;
     var texto = box.value.trim();
-    if (!texto) { App.toast('Escribe un mensaje', 'warn'); return; }
+    var adjunto = (view.attach || [])[0] || null;
+    if (!texto && !adjunto) { App.toast('Escribe un mensaje o adjunta un archivo', 'warn'); return; }
     el.disabled = true;
-    return App.api('sendChatMessage', { conversationId: view.selected, texto: texto }).then(function (res) {
+    return App.api('sendChatMessage', { conversationId: view.selected, texto: texto, adjunto: adjunto }).then(function (res) {
       box.value = '';
+      view.attach = [];
+      renderChatAttach();
       var msg = res.message;
       if (!res.ok) App.toast('No salió: ' + (res.nota || 'revisa las credenciales'), 'err');
       else if (msg.estado === 'simulado') App.toast('Registrado en modo simulación', 'warn');
@@ -10259,6 +10433,51 @@ var qrcode = function() {
     }).catch(function (err) {
       App.toast(err.message || err, 'err');
     }).finally(function () { el.disabled = false; });
+  });
+
+  /* Adjuntos de la conversación: archivo del dispositivo o audio grabado. */
+  App.on('chat-attach-pick', function () {
+    if (!view.selected) { App.toast('Elige una conversación primero', 'warn'); return; }
+    return App.attachments.pick(true).then(function (files) {
+      if (!files.length) return null;
+      if (files.length > 1) App.toast('En la conversación va un adjunto por mensaje: se usará ' + files[0].name, 'warn');
+      return App.attachments.upload(files[0], { scope: 'chat', refId: view.selected }).then(function (att) {
+        view.attach = [att];
+        renderChatAttach();
+      });
+    }).catch(function (err) { App.toast(err.message || err, 'err'); });
+  });
+
+  App.on('chat-attach-remove', function (el) {
+    var idx = Number(el.getAttribute('data-idx'));
+    var quitado = (view.attach || [])[idx];
+    view.attach = (view.attach || []).filter(function (_, i) { return i !== idx; });
+    renderChatAttach();
+    if (quitado && quitado.id) App.api('deleteAttachment', { id: quitado.id }).catch(function () {});
+  });
+
+  var chatRecorder = null;
+  App.on('chat-record', function () {
+    if (!view.selected) { App.toast('Elige una conversación primero', 'warn'); return; }
+    var btn = document.getElementById('chat-mic');
+    if (chatRecorder) { chatRecorder.stop(); return; }
+    var rec = App.attachments.record();
+    chatRecorder = rec;
+    if (btn) btn.classList.add('recording');
+    App.toast('Grabando audio… pulsa el micrófono otra vez para detener', 'info');
+    rec.promise.then(function (file) {
+      return App.attachments.upload(file, { scope: 'chat', refId: view.selected });
+    }).then(function (att) {
+      view.attach = [att];
+      renderChatAttach();
+      App.toast('Audio listo para enviar', 'ok');
+    }).catch(function (err) {
+      if (err && err.message === 'cancelado') return;
+      App.toast(err.message || err, 'err');
+    }).finally(function () {
+      chatRecorder = null;
+      if (btn) btn.classList.remove('recording');
+    });
   });
 
   App.on('chat-estado', function (el) {
@@ -14034,8 +14253,11 @@ var qrcode = function() {
           '<button class="ai-icon-btn" data-act="ai-chat-close" title="Cerrar">' + icon('close') + '</button>' +
         '</header>' +
         '<div class="ai-body" id="ai-body"></div>' +
+        '<div class="attach-bar" id="ai-attach"></div>' +
         '<form class="ai-foot" id="ai-form">' +
-          '<textarea id="ai-input" rows="1" placeholder="Pídeme algo: pipeline, cuentas, cotizaciones, inventario, bandeja, conversaciones, automatizaciones o metas…"></textarea>' +
+          '<button class="attach-btn" data-act="ai-attach-pick" type="button" title="Adjuntar imagen, audio o documento">' + icon('attach_file') + '</button>' +
+          '<button class="attach-btn" id="ai-mic" data-act="ai-record" type="button" title="Grabar audio">' + icon('mic') + '</button>' +
+          '<textarea id="ai-input" rows="1" placeholder="Pídeme algo o adjunta un archivo (audio, imagen, PDF, texto)…"></textarea>' +
           '<button class="ai-send" id="ai-send" type="submit" title="Enviar">' + icon('send') + '</button>' +
         '</form>' +
       '</section>';
@@ -14051,6 +14273,16 @@ var qrcode = function() {
       input.style.height = 'auto';
       input.style.height = Math.min(110, input.scrollHeight) + 'px';
     });
+    // Arrastrar y soltar archivos sobre el chat.
+    var panel = document.getElementById('ai-chat');
+    panel.addEventListener('dragover', function (ev) { ev.preventDefault(); panel.classList.add('drop'); });
+    panel.addEventListener('dragleave', function () { panel.classList.remove('drop'); });
+    panel.addEventListener('drop', function (ev) {
+      ev.preventDefault();
+      panel.classList.remove('drop');
+      var files = Array.prototype.slice.call((ev.dataTransfer && ev.dataTransfer.files) || []);
+      if (files.length) attachFiles(files);
+    });
     render();
   }
 
@@ -14061,11 +14293,17 @@ var qrcode = function() {
           return '<span class="ai-step' + (s.ok ? '' : ' bad') + '">' + esc(s.name.replace(/_/g, ' ')) + (s.ok ? ' ✓' : ' !') + '</span>';
         }).join('') + '</div>'
       : '';
+    var adjuntos = (m.meta && m.meta.attach) || [];
+    var files = adjuntos.length
+      ? '<div class="attach-bar">' + adjuntos.map(function (a) {
+          return App.attachments.chip(a, false);
+        }).join('') + '</div>'
+      : '';
     var meta = m.meta && (m.meta.model || m.meta.provider)
       ? '<div class="ai-meta">' + esc((m.meta.provider || '') + (m.meta.model ? ' · ' + m.meta.model : '') + (m.meta.tier ? ' · ' + m.meta.tier : '')) + '</div>'
       : '';
     return '<div class="ai-msg' + (m.role === 'user' ? ' me' : '') + '">' +
-      '<div class="ai-bubble">' + fmt(m.content) + '</div>' + chips + meta + '</div>';
+      '<div class="ai-bubble">' + fmt(m.content) + files + '</div>' + chips + meta + '</div>';
   }
 
   /** Markdown mínimo: negritas y viñetas (sin inyectar HTML del modelo). */
@@ -14116,16 +14354,53 @@ var qrcode = function() {
     if (el) el.classList.remove('open');
   }
 
+  var pending = [];
+
+  function attachBar() {
+    var host = document.getElementById('ai-attach');
+    if (!host) return;
+    host.innerHTML = pending.map(function (a, i) {
+      return App.attachments.chip(a, true, i, 'ai-attach-remove');
+    }).join('');
+  }
+
+  function attachFiles(files) {
+    var lista = (files || []).slice(0, 4);
+    if (!lista.length) return;
+    setSub('Subiendo adjunto…');
+    return lista.reduce(function (chain, file) {
+      return chain.then(function () {
+        return App.attachments.upload(file, { scope: 'ai' }).then(function (att) {
+          pending.push(att);
+          attachBar();
+        });
+      });
+    }, Promise.resolve()).then(function () {
+      setSub('Adjunto listo');
+    }).catch(function (err) {
+      setSub('Listo para ayudarte');
+      toast(err.message || 'No se pudo adjuntar el archivo', 'err');
+    });
+  }
+
+  function toast(texto, kind) {
+    if (App.toast) App.toast(texto, kind || 'info');
+  }
+
   function send(text) {
     if (busy) return;
     var msg = String(text || '').trim();
-    if (!msg) return;
-    history.push({ role: 'user', content: msg });
+    if (!msg && !pending.length) return;
+    var adjuntos = pending.slice();
+    history.push({ role: 'user', content: msg || '(adjunto)', meta: { attach: adjuntos } });
+    pending = [];
+    attachBar();
     busy = true;
     save();
     render();
     var payload = {
-      history: history.slice(-16).map(function (m) { return { role: m.role, content: m.content }; })
+      history: history.slice(-16).map(function (m) { return { role: m.role, content: m.content }; }),
+      attachments: adjuntos.map(function (a) { return a.id; })
     };
     App.api('aiAgent', payload).then(function (res) {
       busy = false;
@@ -14160,11 +14435,53 @@ var qrcode = function() {
   App.on('ai-chat-open', open);
   App.on('ai-chat-clear', function () {
     history = [];
+    pending = [];
+    attachBar();
     save();
     setSub('Listo para ayudarte');
     render();
   });
   App.on('ai-suggest', function (el) { send(el.getAttribute('data-text')); });
+
+  /* Adjuntos del chat de IA */
+  App.on('ai-attach-pick', function () {
+    return App.attachments.pick(true).then(function (files) {
+      if (files.length) return attachFiles(files);
+      return null;
+    }).catch(function (err) { toast(err.message || err, 'err'); });
+  });
+
+  App.on('ai-attach-remove', function (el) {
+    var idx = Number(el.getAttribute('data-idx'));
+    var quitado = pending[idx];
+    pending = pending.filter(function (_, i) { return i !== idx; });
+    attachBar();
+    if (quitado && quitado.id) App.api('deleteAttachment', { id: quitado.id }).catch(function () {});
+  });
+
+  var recorder = null;
+  App.on('ai-record', function () {
+    var btn = document.getElementById('ai-mic');
+    if (recorder) { recorder.stop(); return; }
+    var rec = App.attachments.record();
+    recorder = rec;
+    if (btn) btn.classList.add('recording');
+    setSub('Grabando audio…');
+    rec.promise.then(function (file) {
+      return App.attachments.upload(file, { scope: 'ai' });
+    }).then(function (att) {
+      pending.push(att);
+      attachBar();
+      setSub('Audio listo para enviar');
+    }).catch(function (err) {
+      if (err && err.message === 'cancelado') { setSub('Listo para ayudarte'); return; }
+      setSub('Listo para ayudarte');
+      toast(err.message || err, 'err');
+    }).finally(function () {
+      recorder = null;
+      if (btn) btn.classList.remove('recording');
+    });
+  });
 
   App.on('ai-test', function (el) {
     el.disabled = true;

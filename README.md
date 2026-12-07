@@ -54,6 +54,7 @@ Todas las llamadas son `POST /api/rpc/<método>` con JSON en el cuerpo y respond
 | `clearData` | Borra pedidos, cotizaciones, envíos y sus archivos (conserva cuentas y ajustes). |
 | `uploadOrderFile`, `deleteOrderFile` | Alta y borrado de archivos de diseño de un pedido. |
 | `statesData`, `saveState` | Estado compartido de pipeline, chats, catálogo, equipo, etc. |
+| `createAttachment`, `deleteAttachment`, `attachmentsFor` | Adjuntos del chat de IA y de las conversaciones (audio, imagen, documento); el binario vive en `/var/lib/luxe-grip/files` y se sirve por `/api/files/<id>`. |
 | `analyticsData`, `citySales` | Equipo y metas y mapa de ventas calculados con los envíos y pedidos del inventario. |
 | `saveUserQuotas` | Guarda las metas por vendedor (equipo). |
 | `webhookInfo`, `webhookSelfTest`, `clearWebhookEvents` | Estado del webhook de Meta, prueba de token y firma, y limpieza del historial. |
@@ -128,6 +129,21 @@ calcula en el servidor con el inventario.
   simulados; en modo real salen por la Cloud API de Meta.
 - RPC: `aiConfig`, `aiTest`, `aiAgent`. Las llamadas salen del servidor (la clave no llega
   al navegador) con timeout de 45 s y hasta 5 pasos de herramientas.
+
+#### Adjuntos en el chat de IA
+
+El botón de clip (o arrastrar un archivo sobre el chat) adjunta audio, imagen, PDF o texto.
+Los archivos se guardan en el servidor (`attachments` + `/var/lib/luxe-grip/files`).
+
+| Tipo | Qué hace el agente |
+| --- | --- |
+| Texto (txt, csv, json, md, log, xml) | Lee el contenido y lo usa como contexto. |
+| PDF | Se envía al modelo con Anthropic; con otros proveedores avisa de que no puede leerlo. |
+| Imagen | Se envía como imagen a OpenAI o Anthropic (visión); con DeepSeek avisa y ofrece alternativas. |
+| Audio | Se transcribe con Whisper (necesita una clave de **OpenAI** en Ajustes); sin esa clave el audio se guarda y el agente lo explica. |
+
+El audio también se puede **grabar** desde el micrófono (botón de micrófono) en el chat de IA
+y en Conversaciones.
 
 Autenticación (públicas):
 
