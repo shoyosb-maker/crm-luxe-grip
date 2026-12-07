@@ -1021,9 +1021,16 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
   transition: opacity .2s ease, transform .34s cubic-bezier(.32, .72, 0, 1);
 }
 .state-sheet.on { opacity: 1; transform: none; }
+/* La ficha del estado se puede plegar para ver el mapa completo */
+.state-sheet.collapsed .ss-stats,
+.state-sheet.collapsed .ss-tabs,
+.state-sheet.collapsed .ss-body,
+.state-sheet.collapsed .ss-foot { display: none; }
+.state-sheet.collapsed .ss-head { border-bottom: 0; }
+@media (min-width: 861px) { .state-sheet.collapsed { bottom: auto; } }
 .ss-head {
   display: flex; align-items: center; gap: 10px; padding: 14px 12px 12px 16px;
-  border-bottom: 1px solid rgba(255, 255, 255, .07);
+  border-bottom: 1px solid rgba(255, 255, 255, .07); cursor: pointer;
 }
 .ss-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .ss-code {
@@ -1037,6 +1044,15 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
   border-radius: 50%; background: rgba(120, 130, 150, .18); border: 0; color: rgba(233, 238, 245, .82); font-size: 16px;
 }
 .ss-close:hover { background: rgba(150, 160, 180, .3); color: #FFF; }
+.ss-toggle {
+  width: 28px; height: 28px; padding: 0; display: grid; place-items: center; flex: none;
+  border-radius: 50%; background: rgba(120, 130, 150, .18); border: 0;
+  color: rgba(233, 238, 245, .82); font-size: 16px; cursor: pointer;
+  transition: transform .2s ease;
+}
+.ss-toggle:hover { background: rgba(150, 160, 180, .3); color: #FFF; }
+.ss-toggle .ms { font-size: 18px; }
+.state-sheet.collapsed .ss-toggle { transform: rotate(180deg); }
 .ss-map {
   position: relative; flex: 1; min-height: 0; padding: 12px;
   display: flex; align-items: center; justify-content: center;
@@ -1499,6 +1515,11 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
     transform: translateY(110%); opacity: 0;
   }
   .state-sheet.on { transform: none; opacity: 1; }
+  .state-sheet .ss-head { position: relative; padding: 16px 12px 12px 16px; }
+  .state-sheet.on .ss-head::before {
+    content: ""; position: absolute; top: 6px; left: 50%; transform: translateX(-50%);
+    width: 40px; height: 3px; border-radius: 99px; background: rgba(255, 255, 255, .2);
+  }
   .state-sheet .ss-map { min-height: 150px; }
 
   .vp-row { padding: 10px; }
@@ -4927,6 +4948,8 @@ ZZG7622JJA4ArNlFrnEbWwxKNwDgaJLbG22xtuLCfYlbpQLA6tJwQS4SbhndAdc55IJIAW6DiwAOkQLA
             '<div class="ss-sub">' + cities.length + (cities.length === 1 ? ' ciudad' : ' ciudades') +
               ' - ' + pedidos + (pedidos === 1 ? ' pedido' : ' pedidos') + '</div></div>' +
           '</div>' +
+          '<button class="ss-toggle" data-ss="toggle" aria-label="Mostrar u ocultar el detalle" aria-expanded="true">' +
+            (window.App && App.icon ? App.icon('expand_more') : 'v') + '</button>' +
           '<button class="ss-close btn btn-ghost btn-icon" aria-label="Salir del estado">' + closeIcon + '</button>' +
         '</header>' +
         '<div class="ss-stats">' +
@@ -5155,9 +5178,18 @@ ZZG7622JJA4ArNlFrnEbWwxKNwDgaJLbG22xtuLCfYlbpQLA6tJwQS4SbhndAdc55IJIAW6DiwAOkQLA
       if (backBtn) backBtn.addEventListener('click', exitState);
 
       sheetEl.addEventListener('click', function (ev) {
-        var el = ev.target && ev.target.closest ? ev.target.closest('[data-ss]') : null;
+        if (!ev.target || !ev.target.closest) return;
+        // Cualquier zona de la cabecera (menos la X) pliega o despliega la ficha.
+        if (ev.target.closest('.ss-head') && !ev.target.closest('.ss-close')) {
+          var folded = sheetEl.classList.toggle('collapsed');
+          var tog = sheetEl.querySelector('.ss-toggle');
+          if (tog) tog.setAttribute('aria-expanded', folded ? 'false' : 'true');
+          return;
+        }
+        var el = ev.target.closest('[data-ss]');
         if (!el) return;
         var act = el.getAttribute('data-ss');
+        if (act === 'toggle') return;
         if (act === 'tab') {
           ssTab = el.getAttribute('data-tab');
           renderSsBody(code);
