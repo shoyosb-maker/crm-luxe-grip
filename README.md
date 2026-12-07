@@ -56,6 +56,7 @@ Todas las llamadas son `POST /api/rpc/<método>` con JSON en el cuerpo y respond
 | `statesData`, `saveState` | Estado compartido de pipeline, chats, catálogo, equipo, etc. |
 | `createAttachment`, `deleteAttachment`, `attachmentsFor` | Adjuntos del chat de IA y de las conversaciones (audio, imagen, documento); el binario vive en `/var/lib/luxe-grip/files` y se sirve por `/api/files/<id>`. |
 | `analyticsData`, `citySales` | Equipo y metas y mapa de ventas calculados con los envíos y pedidos del inventario. |
+| `timelineData` | Cronograma: envíos por fecha de entrega (ETA) y pedidos por fecha comprometida, con guía, estado y días restantes. |
 | `saveUserQuotas` | Guarda las metas por vendedor (equipo). |
 | `webhookInfo`, `webhookSelfTest`, `clearWebhookEvents` | Estado del webhook de Meta, prueba de token y firma, y limpieza del historial. |
 
@@ -97,6 +98,19 @@ calcula en el servidor con el inventario.
   conversaciones.
 - Sin envíos registrados la pantalla queda en cero y avisa que hay que crear pedidos en
   Inventario: así los números siempre coinciden con el inventario.
+
+### Entregas y cronograma
+
+- **Centro de mando** abre con la tarjeta **Próximas entregas**: una ficha por envío de los
+  próximos 21 días con fecha, cuenta, guía, transportista, estado y "en X días" (o
+  *Atrasada*). Un clic en la ficha abre la guía PDF del envío. Arriba se resumen las
+  entregas de los próximos 7 días, las atrasadas y las que van en tránsito.
+- **Cronograma** (menú lateral, entre Pipeline y Cuentas 360) muestra un calendario mensual
+  con tres vistas: **Entregas** (fecha ETA del envío), **Pedidos** (fecha comprometida) y
+  **Creación** (cuándo se registró el envío o el pedido). Al tocar un día se listan sus
+  registros con su estado y el botón **Guía** (PDF) o **Pedido**.
+- Todo sale de `timelineData`, es decir, del inventario real: no hay fechas duplicadas ni
+  datos de ejemplo en modo real.
 
 ### Agente de IA
 

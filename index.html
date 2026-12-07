@@ -1410,6 +1410,81 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
 
 <style>
 /* ------------------------------------------------------------------ */
+/* Entregas próximas (Centro de mando) y Cronograma                     */
+/* ------------------------------------------------------------------ */
+.delivery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(255px, 1fr)); gap: 10px; }
+.delivery-card {
+  display: flex; gap: 10px; padding: 10px;
+  background: var(--container); border: 1px solid var(--outline-variant);
+  border-radius: var(--radius-md); cursor: pointer; transition: border-color .2s, transform .2s;
+}
+.delivery-card:hover { border-color: rgba(93, 230, 255, .35); transform: translateY(-1px); }
+.delivery-card.late { border-color: rgba(255, 180, 171, .4); }
+.delivery-date {
+  flex: 0 0 auto; width: 46px; padding: 6px 0; text-align: center; align-self: flex-start;
+  background: var(--high); border-radius: var(--radius);
+}
+.delivery-date .dd { display: block; font-family: var(--font-mono); font-size: 19px; line-height: 1.05; color: var(--primary); }
+.delivery-date .dm { display: block; font-size: 9.5px; letter-spacing: .1em; color: var(--on-variant); }
+.delivery-body { min-width: 0; flex: 1 1 auto; }
+.delivery-guia {
+  display: flex; align-items: center; gap: 5px; margin-top: 6px;
+  padding: 4px 7px; border-radius: var(--radius-sm);
+  background: var(--highest); border: 1px solid var(--outline-variant);
+  font-size: 10.5px; letter-spacing: .01em; color: var(--on-surface);
+}
+.delivery-guia .ms { font-size: 13px; color: var(--secondary); }
+.delivery-link { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--secondary); }
+.delivery-link .ms { font-size: 14px; }
+
+.cal-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.cal-month { font-family: var(--font-display); font-size: 16px; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.cal-dow {
+  padding: 4px 0; text-align: center; font-size: 9.5px; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--on-variant);
+}
+.cal-cell {
+  min-height: 82px; padding: 5px 6px; border-radius: var(--radius);
+  background: var(--container); border: 1px solid var(--outline-variant);
+  cursor: pointer; display: flex; flex-direction: column; gap: 3px; overflow: hidden;
+  transition: border-color .15s, background .15s;
+}
+.cal-cell:hover { border-color: rgba(93, 230, 255, .35); }
+.cal-cell.out { opacity: .38; }
+.cal-cell.today { border-color: rgba(255, 193, 116, .55); background: rgba(245, 158, 11, .07); }
+.cal-cell.sel { border-color: var(--secondary); box-shadow: inset 0 0 0 1px rgba(93, 230, 255, .35); }
+.cal-day { font-family: var(--font-mono); font-size: 11.5px; color: var(--on-variant); }
+.cal-cell.today .cal-day { color: var(--primary); font-weight: 600; }
+.cal-ev {
+  font-size: 9.5px; line-height: 1.25; padding: 2px 5px; border-radius: 4px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.cal-ev.envio { background: rgba(245, 158, 11, .16); color: var(--primary); }
+.cal-ev.pedido { background: rgba(93, 230, 255, .14); color: var(--secondary); }
+.cal-ev.creado { background: var(--high); color: var(--on-variant); }
+.cal-more { font-size: 9px; color: var(--on-variant); padding-left: 2px; }
+.cal-legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.cal-legend span { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; color: var(--on-variant); }
+.cal-legend i { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
+.cal-row { display: flex; align-items: flex-start; gap: 9px; padding: 9px 0; border-bottom: 1px solid var(--outline-variant); }
+.cal-row:last-child { border-bottom: 0; }
+.cal-row .cal-row-main { min-width: 0; flex: 1 1 auto; }
+@media (max-width: 720px) {
+  .delivery-grid { grid-template-columns: 1fr; }
+  .cron-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px; }
+  .cron-kpis .card.kpi { padding: 10px 12px; }
+  .cron-kpis .kpi-value { font-size: 24px; }
+  .cron-kpis .kpi-foot { font-size: 10px; }
+  .cal-grid { gap: 3px; }
+  .cal-cell { min-height: 58px; padding: 3px; }
+  .cal-ev { font-size: 0; height: 5px; padding: 0; border-radius: 3px; }
+  .cal-more { display: none; }
+}
+</style>
+
+<style>
+/* ------------------------------------------------------------------ */
 /* Móvil: cabecera compacta y Equipo y metas en una pila vertical      */
 /* ------------------------------------------------------------------ */
 
@@ -2170,6 +2245,50 @@ function mockCreateShipment(p) {
   };
   return { ok: true, shipment, unidades: items.reduce((s, i) => s + i.cantidad, 0) };
 }
+/** Cronograma en modo local (sin servidor): usa el inventario del navegador. */
+function localTimeline() {
+  function dayNum(value) {
+    var d = new Date(value);
+    if (isNaN(d.getTime())) return null;
+    return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
+  }
+  var inv = (PAYLOAD.data && PAYLOAD.data.inventoryData) || {};
+  var hoy = dayNum(new Date().toISOString());
+  var abierto = function (e) { return !/entregado|cancelado/i.test(String(e.estado || '')); };
+  var envios = (inv.shipments || []).map(function (s) {
+    return {
+      tipo: 'envio', id: s.id, numero: s.numero, cuenta: s.cuenta, contacto: s.contacto || '',
+      guia: s.guia, transportista: s.transportista, servicio: s.servicio, estado: s.estado,
+      destino: s.destino, valor: s.valor, fecha: s.eta, creado: s.created_at,
+      dias: dayNum(s.eta) === null ? null : dayNum(s.eta) - hoy
+    };
+  }).filter(function (e) { return e.fecha; });
+  var pedidos = (inv.customOrders || []).map(function (o) {
+    var fecha = o.fecha_compromiso || o.created_at;
+    return {
+      tipo: 'pedido', id: o.id, numero: o.numero, cuenta: o.cuenta, contacto: o.contacto || '',
+      producto: o.producto, cantidad: o.cantidad, total: o.total, estado: o.estado,
+      prioridad: o.prioridad, fecha: fecha, creado: o.created_at,
+      dias: dayNum(fecha) === null ? null : dayNum(fecha) - hoy
+    };
+  }).filter(function (p) { return p.fecha; });
+
+  return {
+    hoy: new Date().toISOString(),
+    proximas: envios.filter(function (e) { return e.dias !== null && e.dias >= 0 && e.dias <= 21 && abierto(e); })
+      .sort(function (a, b) { return a.dias - b.dias; }).slice(0, 10),
+    envios: envios.sort(function (a, b) { return String(a.fecha).localeCompare(String(b.fecha)); }),
+    pedidos: pedidos.sort(function (a, b) { return String(a.fecha).localeCompare(String(b.fecha)); }),
+    resumen: {
+      proximas7: envios.filter(function (e) { return e.dias !== null && e.dias >= 0 && e.dias <= 7 && abierto(e); }).length,
+      atrasadas: envios.filter(function (e) { return e.dias !== null && e.dias < 0 && abierto(e); }).length,
+      enTransito: envios.filter(function (e) { return /transito|tránsito|preparando|listo/i.test(String(e.estado || '')); }).length,
+      pedidosActivos: pedidos.filter(function (p) { return !/enviado|cancelado/i.test(String(p.estado || '')); }).length,
+      entregadas: envios.filter(function (e) { return /entregado/i.test(String(e.estado || '')); }).length
+    }
+  };
+}
+
 const ROUTES = {
   bootstrap: () => PAYLOAD.data.bootstrap,
   dashboardData: () => PAYLOAD.data.dashboardData,
@@ -2187,6 +2306,7 @@ const ROUTES = {
   automationsData: () => PAYLOAD.data.automationsData,
   analyticsData: () => PAYLOAD.data.analyticsData,
   citySales: () => PAYLOAD.data.citySales,
+  timelineData: () => localTimeline(),
   teamData: () => PAYLOAD.data.teamData,
   memberProfile: p => PAYLOAD.data.memberProfiles[p.id] || PAYLOAD.data.memberProfiles[Object.keys(PAYLOAD.data.memberProfiles)[0]],
   quotesData: () => PAYLOAD.data.quotesData,
@@ -2719,7 +2839,7 @@ var SERVER_METHODS = {
   inventoryData: 1, customOrderDetail: 1, customOrderOptions: 1,
   createCustomOrder: 1, updateCustomOrder: 1, deleteCustomOrder: 1,
   quotesData: 1, quoteDetail: 1, createQuote: 1, addQuoteItem: 1, saveQuote: 1, sendQuote: 1, deleteQuote: 1,
-  analyticsData: 1, citySales: 1, saveUserQuotas: 1,
+  analyticsData: 1, citySales: 1, timelineData: 1, saveUserQuotas: 1,
   createShipment: 1, shipmentData: 1, clearData: 1,
   statesData: 1, saveState: 1, uploadOrderFile: 1, deleteOrderFile: 1,
   createAttachment: 1, deleteAttachment: 1, attachmentsFor: 1,
@@ -3344,6 +3464,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
   /* ---------------------------------------------------------------- */
   var ROUTES = {
     dashboard:   { title: 'Centro de mando', sub: 'Centro de mando con IA' },
+    timeline:    { title: 'Cronograma', sub: 'Entregas y pedidos por fecha' },
     pipeline:    { title: 'Pipeline', sub: 'Pipeline de oportunidades' },
     account:     { title: 'Cuentas 360°', sub: 'Vista 360° del cliente' },
     inbox:       { title: 'Bandeja IA', sub: 'Bandeja de seguimiento automatizado' },
@@ -3359,6 +3480,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
   var NAV = [
     { id: 'dashboard', label: 'Centro de mando', icon: 'space_dashboard' },
     { id: 'pipeline', label: 'Pipeline', icon: 'view_kanban' },
+    { id: 'timeline', label: 'Cronograma', icon: 'calendar_month' },
     { id: 'account', label: 'Cuentas 360°', icon: 'domain' },
     { id: 'quotes', label: 'Cotizaciones', icon: 'receipt_long' },
     { id: 'inventory', label: 'Inventario', icon: 'inventory_2' },
@@ -9295,13 +9417,32 @@ var qrcode = function() {
 
   var dashFiles = {};
 
+  function estadoVariant(estado) {
+    var e = String(estado || '');
+    if (/entregado/i.test(e)) return 'success';
+    if (/retraso|demorad|cancel/i.test(e)) return 'danger';
+    if (/tr[aá]nsito|reparto|camino/i.test(e)) return 'secondary';
+    if (/preparad|listo|etiqueta|cread/i.test(e)) return 'warn';
+    return 'neutral';
+  }
+
+  function cuandoBadge(dias) {
+    if (dias === null || dias === undefined) return App.badge('Sin fecha', 'neutral', 'schedule');
+    if (dias < 0) return App.badge('Atrasada ' + Math.abs(dias) + ' d', 'danger', 'warning');
+    if (dias === 0) return App.badge('Hoy', 'warn', 'schedule');
+    if (dias === 1) return App.badge('Mañana', 'warn', 'schedule');
+    return App.badge('En ' + dias + ' d', 'secondary', 'schedule');
+  }
+
   Views.dashboard = function () {
     return Promise.all([
       App.api('dashboardData'),
-      App.api('inventoryData').catch(function () { return {}; })
+      App.api('inventoryData').catch(function () { return {}; }),
+      App.api('timelineData').catch(function () { return { proximas: [], resumen: {} }; })
     ]).then(function (res) {
       var d = res[0];
       var inv = res[1] || {};
+      var tl = res[2] || { proximas: [], resumen: {} };
       var k = d.kpis;
       var health = d.health;
       var healthLabel = health.score >= 70 ? 'Saludable' : health.score >= 50 ? 'En observación' : 'Requiere atención';
@@ -9415,6 +9556,48 @@ var qrcode = function() {
             : '<div class="empty">' + App.icon('draw') + 'Aún no hay diseños cargados.</div>') +
         '</div>';
 
+      var proximas = (tl.proximas || []);
+      var resumen = tl.resumen || {};
+
+      function deliveryCard(e) {
+        var f = new Date(e.fecha);
+        var valida = !isNaN(f.getTime());
+        var mes = valida ? f.toLocaleDateString('es-MX', { month: 'short' }).replace('.', '').toUpperCase() : '—';
+        var atrasada = e.dias !== null && e.dias !== undefined && e.dias < 0;
+        return '<article class="delivery-card' + (atrasada ? ' late' : '') + '" data-act="print-guide" data-id="' + App.esc(e.id) + '" title="Ver guía PDF">' +
+          '<div class="delivery-date"><span class="dd">' + (valida ? f.getDate() : '—') + '</span>' +
+            '<span class="dm">' + App.esc(mes) + '</span></div>' +
+          '<div class="delivery-body">' +
+            '<div class="flex between" style="gap:6px">' +
+              '<span class="small strong truncate">' + App.esc(e.cuenta) + '</span>' +
+              App.badge(e.estado, estadoVariant(e.estado)) +
+            '</div>' +
+            '<div class="xs muted truncate">' + App.esc(e.numero) + ' · ' + App.esc(e.destino || '') + '</div>' +
+            '<div class="delivery-guia">' + App.icon('qr_code_2') +
+              '<span class="mono truncate">' + App.esc(e.guia) + '</span></div>' +
+            '<div class="xs muted truncate">' + App.esc([e.transportista, e.servicio].filter(Boolean).join(' ')) + '</div>' +
+            '<div class="flex between wrap" style="gap:6px;margin-top:8px">' + cuandoBadge(e.dias) +
+              '<span class="delivery-link">' + App.icon('picture_as_pdf') + 'Ver guía</span></div>' +
+          '</div></article>';
+      }
+
+      var deliveriesCard =
+        '<div class="card" style="margin-top:16px">' +
+          '<div class="card-head" style="margin-bottom:12px">' +
+            '<div><h3 class="card-title">Próximas entregas</h3>' +
+              '<p class="card-sub">Fecha de entrega, guía y estado actual del pedido</p></div>' +
+            '<div class="flex wrap" style="gap:6px">' +
+              App.badge((resumen.proximas7 || 0) + ' en 7 días', 'secondary', 'local_shipping') +
+              (resumen.atrasadas ? App.badge(resumen.atrasadas + ' atrasada' + (resumen.atrasadas === 1 ? '' : 's'), 'danger', 'warning') : '') +
+              (resumen.enTransito ? App.badge(resumen.enTransito + ' en tránsito', 'warn', 'route') : '') +
+              '<button class="btn btn-ghost btn-sm" data-act="go-timeline">' + App.icon('calendar_month') + 'Cronograma</button>' +
+            '</div>' +
+          '</div>' +
+          (proximas.length
+            ? '<div class="delivery-grid">' + proximas.map(deliveryCard).join('') + '</div>'
+            : '<div class="empty">' + App.icon('event_available') + 'Sin entregas programadas en los próximos 21 días.</div>') +
+        '</div>';
+
       return '' +
         '<div class="page-head">' +
           '<div><h2>Centro de mando con IA</h2>' +
@@ -9428,7 +9611,8 @@ var qrcode = function() {
           '</div>' +
         '</div>' +
         '<div class="grid grid-4" style="margin-bottom:16px">' + kpis + '</div>' +
-        '<div class="grid grid-2-1" style="margin-bottom:16px">' +
+        deliveriesCard +
+        '<div class="grid grid-2-1" style="margin-top:16px;margin-bottom:16px">' +
           '<div class="card">' +
             '<div class="card-head chart-head">' +
               '<div><h3 class="card-title">Pronóstico predictivo de ingresos</h3>' +
@@ -9482,6 +9666,7 @@ var qrcode = function() {
   App.on('go-inbox', function () { App.go('inbox'); });
   App.on('go-pipeline', function () { App.go('pipeline'); });
   App.on('go-inventory', function () { App.go('inventory'); });
+  App.on('go-timeline', function () { App.go('timeline'); });
   App.on('dash-file-preview', function (el) {
     var file = dashFiles[el.getAttribute('data-id')];
     if (file) App.openFilePreview(file);
@@ -9533,6 +9718,293 @@ var qrcode = function() {
       App.go('pipeline');
     }).finally(function () { el.disabled = false; });
   });
+})();
+</script>
+
+<script>
+(function () {
+  'use strict';
+
+  /* Cronograma: calendario de entregas y pedidos por fecha. */
+  var DOWS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+  var todayIso = isoDay(new Date());
+
+  var cal = { data: null, mode: 'entregas', cursor: new Date(), sel: todayIso };
+
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+
+  function isoDay(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+
+  function dayOf(iso) {
+    var d = new Date(iso);
+    return isNaN(d.getTime()) ? null : isoDay(d);
+  }
+
+  function estadoVariant(estado) {
+    var e = String(estado || '');
+    if (/entregado/i.test(e)) return 'success';
+    if (/retraso|demorad|cancel/i.test(e)) return 'danger';
+    if (/tr[aá]nsito|reparto|camino/i.test(e)) return 'secondary';
+    if (/preparad|listo|etiqueta|cread/i.test(e)) return 'warn';
+    return 'neutral';
+  }
+
+  /* Eventos visibles según el modo elegido. */
+  function eventsFor() {
+    var data = cal.data || {};
+    var envios = data.envios || [];
+    var pedidos = data.pedidos || [];
+    var out = [];
+    if (cal.mode === 'entregas') {
+      envios.forEach(function (e) { out.push(envioEvent(e, e.fecha)); });
+    } else if (cal.mode === 'pedidos') {
+      pedidos.forEach(function (p) { out.push(pedidoEvent(p, p.fecha)); });
+    } else {
+      envios.forEach(function (e) { out.push(envioEvent(e, e.creado)); });
+      pedidos.forEach(function (p) { out.push(pedidoEvent(p, p.creado)); });
+    }
+    return out.filter(function (e) { return !!e.key; }).sort(function (a, b) {
+      return String(a.key).localeCompare(String(b.key));
+    });
+  }
+
+  function envioEvent(e, fecha) {
+    return {
+      kind: cal.mode === 'creados' ? 'creado' : 'envio', key: dayOf(fecha),
+      id: e.id, numero: e.numero, cuenta: e.cuenta, contacto: e.contacto,
+      detalle: e.guia, transportista: e.transportista, estado: e.estado,
+      destino: e.destino, fecha: fecha, dias: e.dias, fuente: e
+    };
+  }
+
+  function pedidoEvent(p, fecha) {
+    return {
+      kind: cal.mode === 'creados' ? 'creado' : 'pedido', key: dayOf(fecha),
+      id: p.id, numero: p.numero, cuenta: p.cuenta, contacto: p.contacto,
+      detalle: p.producto, transportista: p.cantidad + ' u', estado: p.estado,
+      destino: p.total ? App.money(p.total) : '', fecha: fecha, dias: p.dias, fuente: p
+    };
+  }
+
+  function chipLabel(ev) {
+    if (ev.kind === 'creado') return (ev.fuente.tipo === 'pedido' ? 'Pedido ' : 'Guía ') + ev.numero;
+    return ev.cuenta;
+  }
+
+  function monthCells() {
+    var first = new Date(cal.cursor.getFullYear(), cal.cursor.getMonth(), 1);
+    var offset = (first.getDay() + 6) % 7;
+    var daysInMonth = new Date(cal.cursor.getFullYear(), cal.cursor.getMonth() + 1, 0).getDate();
+    var total = Math.ceil((offset + daysInMonth) / 7) * 7;
+    var start = new Date(first.getTime());
+    start.setDate(1 - offset);
+    var cells = [];
+    for (var i = 0; i < total; i++) {
+      var d = new Date(start.getTime());
+      d.setDate(start.getDate() + i);
+      cells.push(d);
+    }
+    return cells;
+  }
+
+  function capFirst(text) {
+    return text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+  }
+
+  function calendarHtml(events) {
+    var byDay = {};
+    events.forEach(function (ev) {
+      if (!byDay[ev.key]) byDay[ev.key] = [];
+      byDay[ev.key].push(ev);
+    });
+
+    var mes = capFirst(cal.cursor.toLocaleDateString('es-MX', { month: 'long', year: 'numeric' }));
+    var cells = monthCells();
+    var monthIdx = cal.cursor.getMonth();
+
+    var dows = DOWS.map(function (d) { return '<div class="cal-dow">' + d + '</div>'; }).join('');
+    var body = cells.map(function (d) {
+      var key = isoDay(d);
+      var list = byDay[key] || [];
+      var cls = 'cal-cell' +
+        (d.getMonth() !== monthIdx ? ' out' : '') +
+        (key === todayIso ? ' today' : '') +
+        (key === cal.sel ? ' sel' : '');
+      var chips = list.slice(0, 2).map(function (ev) {
+        return '<span class="cal-ev ' + ev.kind + '" title="' + App.esc(chipLabel(ev) + ' · ' + (ev.detalle || '')) + '">' +
+          App.esc(chipLabel(ev)) + '</span>';
+      }).join('');
+      if (list.length > 2) chips += '<span class="cal-more">+' + (list.length - 2) + '</span>';
+      return '<div class="' + cls + '" data-act="cal-day" data-id="' + key + '">' +
+        '<span class="cal-day">' + d.getDate() + '</span>' + chips + '</div>';
+    }).join('');
+
+    return '<div class="card">' +
+      '<div class="cal-head">' +
+        '<button class="btn btn-ghost btn-icon" data-act="cal-prev" aria-label="Mes anterior">' + App.icon('chevron_left') + '</button>' +
+        '<button class="btn btn-ghost btn-icon" data-act="cal-next" aria-label="Mes siguiente">' + App.icon('chevron_right') + '</button>' +
+        '<div class="cal-month">' + App.esc(mes) + '</div>' +
+        '<div class="spacer"></div>' +
+        App.badge(events.length + ' ' + (events.length === 1 ? 'evento' : 'eventos'), 'secondary', 'event') +
+      '</div>' +
+      '<div class="cal-grid">' + dows + body + '</div>' +
+      '<div class="cal-legend">' +
+        '<span><i style="background:rgba(245,158,11,.55)"></i>Entregas (guía)</span>' +
+        '<span><i style="background:rgba(93,230,255,.55)"></i>Pedidos</span>' +
+        '<span><i style="background:#32353C"></i>Creación del registro</span>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function dayDetailHtml(events) {
+    var dayEvents = events.filter(function (ev) { return ev.key === cal.sel; });
+    var titulo = capFirst(new Date(cal.sel + 'T12:00:00').toLocaleDateString('es-MX', {
+      weekday: 'long', day: '2-digit', month: 'long', year: 'numeric'
+    }));
+
+    var rows = dayEvents.map(function (ev) {
+      var esEnvio = ev.fuente.tipo === 'envio';
+      var accion = esEnvio
+        ? '<button class="btn btn-ghost btn-sm" data-act="print-guide" data-id="' + App.esc(ev.id) + '">' +
+            App.icon('picture_as_pdf') + 'Guía</button>'
+        : '<button class="btn btn-ghost btn-sm" data-act="custom-order-open" data-id="' + App.esc(ev.id) + '">' +
+            App.icon('receipt_long') + 'Pedido</button>';
+      return '<div class="cal-row">' +
+        App.avatar(ev.cuenta, 'sm') +
+        '<div class="cal-row-main">' +
+          '<div class="flex between wrap" style="gap:6px">' +
+            '<span class="small strong truncate">' + App.esc(ev.cuenta) + ' · ' + App.esc(ev.numero) + '</span>' +
+            App.badge(ev.estado || '—', estadoVariant(ev.estado)) +
+          '</div>' +
+          '<div class="xs muted truncate">' +
+            App.esc((esEnvio ? 'Guía ' : 'Producto ') + (ev.detalle || '')) +
+            (ev.transportista ? ' · ' + App.esc(ev.transportista) : '') +
+            (ev.destino ? ' · ' + App.esc(ev.destino) : '') + '</div>' +
+        '</div>' + accion + '</div>';
+    }).join('');
+
+    return '<div class="card">' +
+      '<div class="card-head" style="margin-bottom:8px">' +
+        '<div><h3 class="card-title">' + App.esc(titulo) + '</h3>' +
+        '<p class="card-sub">' + (dayEvents.length
+          ? dayEvents.length + ' registro' + (dayEvents.length === 1 ? '' : 's') + ' en esta fecha'
+          : 'Sin registros en esta fecha') + '</p></div>' +
+      '</div>' +
+      (dayEvents.length ? rows : '<div class="empty">' + App.icon('event_busy') + 'Nada agendado este día.</div>') +
+    '</div>';
+  }
+
+  function proximasHtml() {
+    var list = (cal.data && cal.data.proximas) || [];
+    var rows = list.map(function (e) {
+      return '<div class="cal-row">' +
+        '<div class="delivery-date" style="width:42px"><span class="dd">' + App.esc(String(new Date(e.fecha).getDate())) + '</span>' +
+          '<span class="dm">' + App.esc(new Date(e.fecha).toLocaleDateString('es-MX', { month: 'short' }).replace('.', '').toUpperCase()) + '</span></div>' +
+        '<div class="cal-row-main">' +
+          '<div class="flex between wrap" style="gap:6px">' +
+            '<span class="small strong truncate">' + App.esc(e.cuenta) + '</span>' +
+            App.badge(e.estado, estadoVariant(e.estado)) + '</div>' +
+          '<div class="xs muted truncate">' + App.esc(e.numero) + ' · <span class="mono">' + App.esc(e.guia) + '</span></div>' +
+        '</div>' +
+        '<button class="btn btn-ghost btn-sm" data-act="print-guide" data-id="' + App.esc(e.id) + '">' +
+          App.icon('picture_as_pdf') + 'Guía</button></div>';
+    }).join('');
+
+    return '<div class="card">' +
+      '<div class="card-head" style="margin-bottom:8px">' +
+        '<div><h3 class="card-title">Próximas entregas</h3>' +
+        '<p class="card-sub">Con guía y estado actual del pedido</p></div>' +
+        '<button class="btn btn-ghost btn-sm" data-act="go-dashboard">' + App.icon('space_dashboard') + 'Centro de mando</button>' +
+      '</div>' +
+      (list.length ? rows : '<div class="empty">' + App.icon('event_available') + 'Sin entregas en los próximos 21 días.</div>') +
+    '</div>';
+  }
+
+  function innerHtml() {
+    var events = eventsFor();
+    return calendarHtml(events) +
+      '<div class="grid grid-2" style="margin-top:16px">' + dayDetailHtml(events) + proximasHtml() + '</div>';
+  }
+
+  function paint() {
+    var wrap = document.getElementById('cron-wrap');
+    if (wrap) wrap.innerHTML = innerHtml();
+  }
+
+  Views.timeline = function () {
+    return App.api('timelineData').then(function (data) {
+      cal.data = data || {};
+      cal.cursor = new Date();
+      cal.cursor.setDate(1);
+      cal.sel = todayIso;
+      var r = cal.data.resumen || {};
+      var resumen =
+        '<div class="grid grid-4 cron-kpis" style="margin-bottom:16px">' +
+          '<div class="card kpi"><div class="kicker">' + App.icon('local_shipping') + 'Próximos 7 días</div>' +
+            '<div class="kpi-value">' + (r.proximas7 || 0) + '</div>' +
+            '<div class="kpi-foot"><span>entregas programadas</span></div></div>' +
+          '<div class="card kpi"><div class="kicker">' + App.icon('warning') + 'Atrasadas</div>' +
+            '<div class="kpi-value" style="color:' + (r.atrasadas ? 'var(--error)' : 'inherit') + '">' + (r.atrasadas || 0) + '</div>' +
+            '<div class="kpi-foot"><span>requieren seguimiento</span></div></div>' +
+          '<div class="card kpi"><div class="kicker">' + App.icon('route') + 'En tránsito</div>' +
+            '<div class="kpi-value">' + (r.enTransito || 0) + '</div>' +
+            '<div class="kpi-foot"><span>paquetes en camino</span></div></div>' +
+          '<div class="card kpi"><div class="kicker">' + App.icon('inventory_2') + 'Pedidos activos</div>' +
+            '<div class="kpi-value">' + (r.pedidosActivos || 0) + '</div>' +
+            '<div class="kpi-foot"><span>en producción o por enviar</span></div></div>' +
+        '</div>';
+
+      return '<div class="page-head">' +
+          '<div><h2>Cronograma</h2><p>Entregas y pedidos ubicados por fecha</p></div>' +
+          '<div class="spacer"></div>' +
+          '<div class="page-actions">' +
+            '<div class="chip-toggle" role="group" aria-label="Qué fechas mostrar">' +
+              '<button class="on" data-act="cal-mode" data-id="entregas">Entregas</button>' +
+              '<button data-act="cal-mode" data-id="pedidos">Pedidos</button>' +
+              '<button data-act="cal-mode" data-id="creados">Creación</button>' +
+            '</div>' +
+            '<button class="btn btn-ghost btn-sm" data-act="cal-hoy">' + App.icon('today') + 'Hoy</button>' +
+          '</div>' +
+        '</div>' + resumen + '<div id="cron-wrap">' + innerHtml() + '</div>';
+    });
+  };
+
+  App.on('cal-mode', function (el) {
+    cal.mode = el.getAttribute('data-id') || 'entregas';
+    var buttons = document.querySelectorAll('[data-act="cal-mode"]');
+    Array.prototype.forEach.call(buttons, function (b) {
+      b.classList.toggle('on', b.getAttribute('data-id') === cal.mode);
+    });
+    paint();
+  });
+
+  App.on('cal-prev', function () {
+    cal.cursor = new Date(cal.cursor.getFullYear(), cal.cursor.getMonth() - 1, 1);
+    paint();
+  });
+
+  App.on('cal-next', function () {
+    cal.cursor = new Date(cal.cursor.getFullYear(), cal.cursor.getMonth() + 1, 1);
+    paint();
+  });
+
+  App.on('cal-hoy', function () {
+    cal.cursor = new Date();
+    cal.cursor.setDate(1);
+    cal.sel = todayIso;
+    paint();
+  });
+
+  App.on('cal-day', function (el) {
+    var key = el.getAttribute('data-id');
+    if (!key) return;
+    cal.sel = key;
+    var d = new Date(key + 'T12:00:00');
+    if (!isNaN(d.getTime())) cal.cursor = new Date(d.getFullYear(), d.getMonth(), 1);
+    paint();
+  });
+
+  App.on('go-dashboard', function () { App.go('dashboard'); });
 })();
 </script>
 

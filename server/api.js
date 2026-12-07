@@ -1570,6 +1570,78 @@ function citySalesData() {
   return buildAnalytics().citySales;
 }
 
+/* ------------------------------------------------------------------ */
+/* Cronograma: entregas y pedidos por fecha                            */
+/* ------------------------------------------------------------------ */
+
+function dayNumber(value) {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return null;
+  return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+}
+
+function timelineData() {
+  const hoy = dayNumber(new Date().toISOString());
+  const shipments = db.prepare('SELECT * FROM shipments').all().map(shipmentView);
+  const orders = db.prepare('SELECT * FROM custom_orders').all().map(orderSnapshot);
+
+  const envios = shipments.map((s) => ({
+    tipo: 'envio',
+    id: s.id,
+    numero: s.numero,
+    cuenta: s.cuenta,
+    contacto: s.contacto || '',
+    guia: s.guia,
+    transportista: s.transportista,
+    servicio: s.servicio,
+    estado: s.estado,
+    destino: s.destino,
+    valor: s.valor,
+    fecha: s.eta,
+    creado: s.created_at,
+    dias: dayNumber(s.eta) === null ? null : dayNumber(s.eta) - hoy
+  })).filter((e) => e.fecha);
+
+  const pedidos = orders.map((o) => {
+    const fecha = o.fecha_compromiso || o.created_at;
+    return {
+      tipo: 'pedido',
+      id: o.id,
+      numero: o.numero,
+      cuenta: o.cuenta,
+      contacto: o.contacto || '',
+      producto: o.producto,
+      cantidad: o.cantidad,
+      total: o.total,
+      estado: o.estado,
+      prioridad: o.prioridad,
+      fecha,
+      creado: o.created_at,
+      dias: dayNumber(fecha) === null ? null : dayNumber(fecha) - hoy
+    };
+  }).filter((p) => p.fecha);
+
+  const abiertos = (e) => !/entregado|cancelado/i.test(String(e.estado || ''));
+  const proximas = envios
+    .filter((e) => e.dias !== null && e.dias >= 0 && e.dias <= 21 && abiertos(e))
+    .sort((a, b) => a.dias - b.dias)
+    .slice(0, 10);
+
+  return {
+    hoy: nowIso(),
+    proximas,
+    envios: envios.sort((a, b) => String(a.fecha).localeCompare(String(b.fecha))),
+    pedidos: pedidos.sort((a, b) => String(a.fecha).localeCompare(String(b.fecha))),
+    resumen: {
+      proximas7: envios.filter((e) => e.dias !== null && e.dias >= 0 && e.dias <= 7 && abiertos(e)).length,
+      atrasadas: envios.filter((e) => e.dias !== null && e.dias < 0 && abiertos(e)).length,
+      enTransito: envios.filter((e) => /transito|tránsito|preparando|listo/i.test(String(e.estado || ''))).length,
+      pedidosActivos: pedidos.filter((p) => !/enviado|cancelado/i.test(String(p.estado || ''))).length,
+      entregadas: envios.filter((e) => /entregado/i.test(String(e.estado || ''))).length
+    }
+  };
+}
+
 /* Las cuotas del equipo viven en teamData (app_state) porque alimentan la
    meta grupal de Equipo y metas y la herramienta ajustar_meta del agente. */
 function saveUserQuotas(payload) {
@@ -4324,6 +4396,7 @@ module.exports = {
   sendGuideToChat,
   analyticsData,
   citySales: citySalesData,
+  timelineData,
   saveUserQuotas,
   settingsData,
   saveSettings,

@@ -160,6 +160,8 @@ cambios ya persisten en el servidor.
     analyticsData         Equipo y metas: KPIs, vendedores, zonas y canales
                           calculados con envíos y pedidos del inventario
     citySales             Ventas por estado y ciudad para el mapa (misma fuente)
+    timelineData          Cronograma: envíos por ETA y pedidos por fecha
+                          comprometida, con guía, estado y días restantes
     saveUserQuotas        Metas por vendedor (tabla app_state teamData)
     settingsData          Ajustes del CRM
     saveSettings          Guardar ajustes
@@ -192,6 +194,14 @@ cambios ya persisten en el servidor.
   [x] Pipeline ya crea y mueve oportunidades reales (persistidas).
   [x] Centro de mando: tarjeta "Diseños de pedidos" con los últimos
       archivos, vista previa y descarga.
+  [x] Centro de mando: tarjeta "Próximas entregas" con una ficha por
+      envío de los próximos 21 días (fecha, cuenta, guía, transportista,
+      estado y "en X días"/Atrasada); la ficha abre la guía PDF. Resume
+      entregas de 7 días, atrasadas y en tránsito.
+  [x] Pantalla "Cronograma" en el menú (entre Pipeline y Cuentas 360):
+      calendario mensual con vistas Entregas / Pedidos / Creación, detalle
+      del día seleccionado con botón Guía o Pedido, y lista de próximas
+      entregas. En móvil los eventos se dibujan como barras de color.
   [x] Móvil (320–860 px): cabecera compacta, sin scroll horizontal en
       ninguna pantalla; "Equipo y metas" pasa a una pila vertical con las
       metas en rejilla 2x2, el equipo legible y el mapa con controles en
