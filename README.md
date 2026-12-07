@@ -53,8 +53,19 @@ Todas las llamadas son `POST /api/rpc/<método>` con JSON en el cuerpo y respond
 | `clearData` | Borra pedidos, cotizaciones, envíos y sus archivos (conserva cuentas y ajustes). |
 | `uploadOrderFile`, `deleteOrderFile` | Alta y borrado de archivos de diseño de un pedido. |
 | `statesData`, `saveState` | Estado compartido de pipeline, chats, catálogo, equipo, etc. |
+| `webhookInfo`, `webhookSelfTest`, `clearWebhookEvents` | Estado del webhook de Meta, prueba de token y firma, y limpieza del historial. |
 
 `GET /api/health` devuelve estado y conteos, útil para monitoreo (público).
+
+Webhook de Meta (público, sin sesión):
+
+| Ruta | Qué hace |
+| --- | --- |
+| `GET /api/webhooks/meta` | Verificación de Meta: compara `hub.verify_token` con el Verify Token de Ajustes y devuelve `hub.challenge`. |
+| `POST /api/webhooks/meta` | Recibe los eventos; valida `X-Hub-Signature-256` con el App Secret y los guarda en `webhook_events`. |
+
+En **modo simulación** (Ajustes → Modo de operación) los eventos se guardan marcados como
+prueba; en **modo real** se procesan en vivo. Los últimos eventos se ven en Integraciones.
 
 Autenticación (públicas):
 

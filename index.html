@@ -1360,6 +1360,20 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
   .tabbar button { flex: 0 0 auto; white-space: nowrap; }
 }
 
+/* Selector de modo de operación (simulación / real) */
+.mode-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mode-opt {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  padding: 12px; border-radius: 14px; cursor: pointer; text-align: left;
+  border: 1px solid var(--outline-variant); background: var(--container); color: var(--on-surface);
+  transition: border-color .16s ease, background .16s ease;
+}
+.mode-opt .ms { font-size: 20px; color: var(--on-variant); }
+.mode-opt b { font-size: 13px; }
+.mode-opt span { font-size: 10.5px; color: var(--on-variant); }
+.mode-opt.on { border-color: var(--primary); background: rgba(245, 158, 11, .12); }
+.mode-opt.on .ms { color: var(--primary); }
+
 /* Componentes móviles del visor (ocultos en escritorio) */
 .visor-mobile-actions { display: none; }
 .visor-menu, .visor-menu-scrim { display: none; }
@@ -2440,7 +2454,8 @@ var SERVER_METHODS = {
   createCustomOrder: 1, updateCustomOrder: 1, deleteCustomOrder: 1,
   quotesData: 1, quoteDetail: 1, createQuote: 1, addQuoteItem: 1, saveQuote: 1, sendQuote: 1,
   createShipment: 1, shipmentData: 1, clearData: 1,
-  statesData: 1, saveState: 1, uploadOrderFile: 1, deleteOrderFile: 1
+  statesData: 1, saveState: 1, uploadOrderFile: 1, deleteOrderFile: 1,
+  webhookInfo: 1, webhookSelfTest: 1, clearWebhookEvents: 1
 };
 var SERVER_STATE = { online: null };
 
@@ -2937,8 +2952,8 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
             '<button class="btn btn-ghost btn-sm guide-btn" id="guide-btn" data-act="open-guide" title="Guía de esta pantalla">' +
               icon('menu_book') + '<span class="guide-btn-txt">Guía</span></button>' +
             (boot.settings && boot.settings.dry_run
-              ? '<span class="badge warn sim-badge" title="Los envíos se registran pero no salen">' + icon('science') + 'Modo simulación</span>'
-              : '') +
+              ? '<span class="badge warn sim-badge" title="Los webhooks se guardan como prueba y ningún correo sale">' + icon('science') + 'Modo simulación</span>'
+              : '<span class="badge success sim-badge" title="Webhooks de Meta activos en vivo">' + icon('bolt') + 'Modo real</span>') +
             quotaHtml(boot) +
           '</header>' +
           '<main class="content" id="view"></main>' +
@@ -3573,7 +3588,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
           'Si lo quieres revisar en Excel, pulsa <b>Descargar Excel</b>: baja un .xlsx del formato seleccionado con cada dato en su celda (no depende de la coma o el punto y coma de tu Excel).'
         ] },
         { type: 'note', text: 'El archivo ya va normalizado (email en minúsculas, teléfono con código de país, ZIP de 5 dígitos). La casilla SHA-256 solo se usa si vas a subirlo por API.' },
-        { type: 'note', text: 'Los webhooks trabajan en modo simulación hasta que se cargan las claves reales.' }
+        { type: 'note', text: 'Activa el modo real en Ajustes → Modo de operación para que Meta entregue eventos de verdad; en simulación se guardan como prueba.' }
       ],
       quick: [{ route: 'settings', label: 'Ir a Ajustes' }, { route: 'inventory', label: 'Ver guías de envío' }]
     },
@@ -3586,7 +3601,8 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
         { type: 'terms', title: 'Qué controla cada bloque', items: [
           ['Marca', 'Nombre, monograma, etiqueta y nombre del remitente de los correos.'],
           ['Acceso', 'Correos autorizados (separados por coma). Vacío = solo el propietario.'],
-          ['Modo seguro', 'Si “Simular envíos” está marcado, ningún correo sale de verdad.'],
+          ['Modo de operación', 'Simulación guarda los eventos del webhook como prueba; Real los procesa en vivo.'],
+          ['Webhooks de Meta', 'Callback URL, Verify token y App Secret: lo que Meta necesita para entregar mensajes.'],
           ['Envío y cuotas', 'Tope diario (80), lote por ejecución (20), etiqueta de Gmail y meta trimestral.'],
           ['Integraciones', 'USPS API Key, Meta App ID, Meta Verify Token y ZIP por defecto.'],
           ['Remitente de las guías', 'Datos que se imprimen en la etiqueta 4×6: nombre, dirección, ciudad-ZIP, teléfono y correo.'],
@@ -3599,7 +3615,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
           'Recarga la vista donde se usa ese dato para verlo aplicado.'
         ] },
         { type: 'warn', text: '<b>Recargar demo</b> borra y recrea los datos de prueba. <b>Vaciar</b> deja todas las hojas sin registros. Ninguna de las dos se puede deshacer.' },
-        { type: 'tip', text: 'Antes de quitar el modo simulación, confirma el tope diario y la lista de correos autorizados.' }
+        { type: 'tip', text: 'Antes de pasar a modo real, pulsa <b>Probar</b> en el bloque Webhooks: valida el Verify Token y la firma sin esperar a Meta.' }
       ],
       quick: [{ route: 'dashboard', label: 'Volver al inicio' }]
     }
@@ -9964,8 +9980,10 @@ var qrcode = function() {
 
   /* Datos del webhook */
   App.on('chat-webhook', function () {
-    App.api('chatsWebhookInfo').then(function (info) {
-      var canales = (info.canales || []).map(function (c) {
+    var st = (App.state.boot && App.state.boot.settings) || {};
+    var url = location.origin + '/api/webhooks/meta';
+    App.api('chatsWebhookInfo').catch(function () { return { canales: [] }; }).then(function (info) {
+      var canales = ((info && info.canales) || []).map(function (c) {
         return '<div class="list-row"><span class="grow small">' + App.esc(c.label) + '</span>' +
           (c.token ? App.badge('Token cargado', 'success', 'check_circle') : App.badge('Sin token', 'neutral', 'key_off')) +
           '</div>';
@@ -9974,19 +9992,23 @@ var qrcode = function() {
         title: 'Webhook de Meta',
         size: 'lg',
         body:
+          '<div class="banner ' + (st.dry_run ? 'warn' : 'good') + '">' + App.icon(st.dry_run ? 'science' : 'bolt') +
+            '<div>' + (st.dry_run
+              ? 'Estás en <b>modo simulación</b>: los eventos que lleguen se guardan como prueba. Actívalo en Ajustes → Modo de operación.'
+              : 'Estás en <b>modo real</b>: Meta ya puede entregar eventos en esta URL.') + '</div></div>' +
           '<div class="banner info">' + App.icon('webhook') +
-            '<div>Pega esta URL en Meta for Developers → Webhooks, con la suscripción <b>messages</b> y la verificación <b>messages</b> de cada producto.</div></div>' +
+            '<div>Pega esta URL en Meta for Developers → Webhooks, con la suscripción <b>messages</b>. El verificador usa el token de abajo.</div></div>' +
           '<label class="field"><span>Callback URL</span>' +
-            '<input type="text" readonly value="' + App.esc(info.url || 'Publica el web app primero') + '"></label>' +
+            '<input type="text" readonly value="' + App.esc(url) + '"></label>' +
           '<label class="field"><span>Verify token</span>' +
-            '<input type="text" readonly value="' + App.esc(info.verifyToken || 'Configúralo en Ajustes') + '"></label>' +
+            '<input type="text" readonly value="' + App.esc(st.meta_verify_token || 'Configúralo en Ajustes → Webhooks de Meta') + '"></label>' +
           '<div class="list-row"><span class="grow small">Firma HMAC (X-Hub-Signature-256)</span>' +
-            App.badge(info.firmaActiva ? 'Activa' : 'Sin app secret', info.firmaActiva ? 'success' : 'warn') + '</div>' +
+            App.badge(st.meta_app_secret ? 'Activa' : 'Sin app secret', st.meta_app_secret ? 'success' : 'warn') + '</div>' +
           '<div>' + canales + '</div>',
         footer: '<button class="btn btn-ghost" data-act="close-modal">Cerrar</button>' +
           '<button class="btn btn-primary" data-act="chat-webhook-test">' + App.icon('bolt') + 'Simular mensaje</button>'
       });
-    }).catch(function (err) { App.toast(err.message || err, 'err'); });
+    });
   });
 
   App.on('chat-webhook-test', function (el) {
@@ -12561,7 +12583,13 @@ var qrcode = function() {
   };
 
   Views.integrations = function () {
-    return App.api('integrationsData').then(function (data) {
+    return Promise.all([
+      App.api('integrationsData'),
+      App.api('webhookInfo').catch(function () { return null; })
+    ]).then(function (results) {
+      var data = results[0];
+      var hook = results[1];
+      var hookUrl = location.origin + '/api/webhooks/meta';
       var cards = data.integrations.map(function (i) {
         var ok = i.salud.indexOf('OK') !== -1;
         return '<div class="card">' +
@@ -12597,6 +12625,39 @@ var qrcode = function() {
         '</tr>';
       }).join('');
 
+      var hookEvents = hook && hook.events && hook.events.length
+        ? hook.events.slice(0, 5).map(function (e) {
+            return '<div class="list-row"><span class="grow"><div class="small">' + App.esc(e.summary) + '</div>' +
+              '<div class="xs muted">' + App.esc(e.kind || 'evento') + ' · ' + App.timeShort(e.at) + ' ' + App.dateShort(e.at) + '</div></span>' +
+              (e.simulado ? App.badge('Simulado', 'warn', 'science')
+                : App.badge(e.signatureOk ? 'Firmado' : 'Sin firma', e.signatureOk ? 'success' : 'warn', e.signatureOk ? 'verified_user' : 'gpp_maybe')) +
+              '</div>';
+          }).join('')
+        : '<div class="empty" style="padding:14px 0">Aún no hay eventos. Cuando Meta entregue el primero aparecerá aquí.</div>';
+
+      var hookCard = hook ? (
+        '<div class="card" style="margin-bottom:16px">' +
+          '<div class="card-head" style="margin-bottom:10px">' +
+            '<div class="flex" style="gap:10px">' +
+              '<span class="avatar">' + App.icon('webhook') + '</span>' +
+              '<div><div class="small strong">Webhook de Meta</div>' +
+                '<div class="xs muted mono">' + App.esc(hookUrl) + '</div></div>' +
+            '</div>' +
+            (hook.mode === 'real' ? App.badge('En vivo', 'success', 'sensors') : App.badge('Simulación', 'warn', 'science')) +
+          '</div>' +
+          '<div class="flex wrap" style="gap:6px;margin-bottom:12px">' +
+            App.badge(hook.verifyToken ? 'Verify token cargado' : 'Sin verify token', hook.verifyToken ? 'success' : 'warn', 'key') +
+            App.badge(hook.firmaActiva ? 'Firma HMAC activa' : 'Sin App Secret', hook.firmaActiva ? 'success' : 'warn', 'verified_user') +
+            App.badge(hook.total + ' evento(s) recibidos', 'neutral', 'inbox') +
+          '</div>' +
+          hookEvents +
+          '<div class="flex" style="gap:8px;justify-content:flex-end;margin-top:12px">' +
+            '<button class="btn btn-ghost btn-sm" data-act="go-settings">' + App.icon('settings') + 'Configurar</button>' +
+            '<button class="btn btn-primary btn-sm" data-act="test-webhooks">' + App.icon('bolt') + 'Probar webhook</button>' +
+          '</div>' +
+        '</div>'
+      ) : '';
+
       return '' +
         '<div class="page-head">' +
           '<div><h2>Centro de integraciones</h2>' +
@@ -12608,6 +12669,8 @@ var qrcode = function() {
           '</div>' +
         '</div>' +
         '<div class="grid grid-3" style="margin-bottom:16px">' + cards + '</div>' +
+
+        hookCard +
 
         '<div class="card" style="margin-bottom:16px">' +
           '<div class="card-head" style="margin-bottom:10px">' +
@@ -12638,8 +12701,11 @@ var qrcode = function() {
             '<th>Evento origen</th><th>Acción automática</th><th class="right">Ejecuciones (7d)</th><th class="right">Salud</th>' +
           '</tr></thead><tbody>' + (flows || '<tr><td colspan="4" class="muted">Sin flujos</td></tr>') + '</tbody></table></div>' +
         '</div>' +
-        '<div class="banner info" style="margin-top:14px">' + App.icon('shield') +
-          '<span>Los webhooks están en modo simulación. Al cargar las claves reales en Ajustes, el sistema validará firma y ZIP+4 antes de procesar.</span></div>';
+        (hook && hook.mode === 'real'
+          ? '<div class="banner good" style="margin-top:14px">' + App.icon('bolt') +
+            '<span>Modo real: Meta puede verificar y entregar eventos en <b>' + App.esc(hookUrl) + '</b>. Los correos siguen en simulación hasta configurar SMTP.</span></div>'
+          : '<div class="banner warn" style="margin-top:14px">' + App.icon('science') +
+            '<span>Modo simulación: los eventos del webhook se guardan como prueba. Ve a <b>Ajustes → Modo de operación</b> para activar el modo real.</span></div>');
     });
   };
 
@@ -12652,6 +12718,7 @@ var qrcode = function() {
   });
 
   App.on('test-webhooks', function (el) {
+    if (typeof App.actions['check-webhook'] === 'function') return App.actions['check-webhook'](el);
     el.disabled = true;
     return App.api('runWebhookTest').then(function (res) {
       var ok = res.results.filter(function (r) { return r.ok; }).length;
@@ -13109,6 +13176,7 @@ var qrcode = function() {
       var q = data.quota;
       var t = data.triggers;
       var qPct = Math.min(100, Math.round((q.used / (q.cap || 1)) * 100));
+      var hookUrl = location.origin + '/api/webhooks/meta';
 
       function field(label, name, value, type, extra) {
         return '<label class="field"><span>' + App.esc(label) + '</span>' +
@@ -13149,16 +13217,45 @@ var qrcode = function() {
             '</div>' +
 
             '<div class="card">' +
-              '<div class="card-head" style="margin-bottom:12px"><div><h3 class="card-title">Modo seguro</h3>' +
-                '<p class="card-sub">Controla si los envíos salen de verdad</p></div></div>' +
-              '<label class="flex" style="gap:10px;padding:10px;background:var(--container);border:1px solid var(--outline-variant);border-radius:8px">' +
-                '<input type="checkbox" name="dry_run"' + (s.dry_run ? ' checked' : '') + ' style="width:auto">' +
-                '<span class="grow small">Simular envíos (no sale ningún correo)<br>' +
-                  '<span class="xs muted">Recomendado hasta validar plantillas y destinatarios.</span></span>' +
-              '</label>' +
+              '<div class="card-head" style="margin-bottom:12px"><div><h3 class="card-title">Modo de operación</h3>' +
+                '<p class="card-sub">Simulación para probar · real para recibir eventos de Meta</p></div>' +
+                (s.dry_run ? App.badge('Simulación', 'warn', 'science') : App.badge('Real', 'success', 'bolt')) + '</div>' +
+              '<div class="mode-switch">' +
+                '<button type="button" class="mode-opt' + (s.dry_run ? ' on' : '') + '" data-act="set-mode" data-mode="simulacion">' +
+                  App.icon('science') + '<b>Simulación</b><span>Nada sale ni se procesa</span></button>' +
+                '<button type="button" class="mode-opt' + (s.dry_run ? '' : ' on') + '" data-act="set-mode" data-mode="real">' +
+                  App.icon('bolt') + '<b>Real</b><span>Webhooks activos</span></button>' +
+              '</div>' +
+              '<input type="checkbox" name="dry_run"' + (s.dry_run ? ' checked' : '') + ' style="display:none">' +
               '<div class="banner ' + (s.dry_run ? 'warn' : 'good') + '" style="margin-top:12px">' +
-                App.icon(s.dry_run ? 'science' : 'outbox') +
-                '<span>' + (s.dry_run ? 'Los correos se registran como simulados.' : 'Los envíos reales están habilitados.') + '</span></div>' +
+                App.icon(s.dry_run ? 'science' : 'bolt') +
+                '<div>' + (s.dry_run
+                  ? '<b>Modo simulación.</b> Los eventos del webhook se guardan como prueba y ningún correo sale.'
+                  : '<b>Modo real.</b> Meta puede verificar y entregar eventos en la Callback URL.') +
+                  '<div class="xs muted" style="margin-top:3px">Los correos reales requieren configurar SMTP (pendiente); el webhook ya funciona.</div>' +
+                '</div></div>' +
+            '</div>' +
+
+            '<div class="card">' +
+              '<div class="card-head" style="margin-bottom:12px"><div><h3 class="card-title">Webhooks de Meta</h3>' +
+                '<p class="card-sub">Pega esta dirección en Meta for Developers → Webhooks</p></div>' +
+                (s.meta_verify_token && s.meta_app_secret ? App.badge('Listo', 'success', 'check_circle') : App.badge('Faltan datos', 'warn', 'key_off')) + '</div>' +
+              '<label class="field"><span>Callback URL</span>' +
+                '<div class="flex" style="gap:8px"><input type="text" readonly value="' + App.esc(hookUrl) + '" id="hook-url">' +
+                  '<button type="button" class="btn btn-ghost btn-icon" data-act="copy-hook" title="Copiar">' + App.icon('content_copy') + '</button></div></label>' +
+              '<label class="field" style="margin-top:10px"><span>Verify token (hub.verify_token)</span>' +
+                '<div class="flex" style="gap:8px"><input type="text" readonly value="' + App.esc(s.meta_verify_token || 'Sin definir') + '">' +
+                  '<button type="button" class="btn btn-ghost btn-icon" data-act="copy-token" title="Copiar" ' + (s.meta_verify_token ? '' : 'disabled') + '>' + App.icon('content_copy') + '</button></div></label>' +
+              '<div class="list-row" style="margin-top:6px"><span class="grow small">Suscripción</span>' +
+                '<span class="xs muted mono">messages · messaging_postbacks</span></div>' +
+              '<div class="list-row"><span class="grow small">Firma HMAC (X-Hub-Signature-256)</span>' +
+                (s.meta_app_secret ? App.badge('Activa', 'success', 'verified_user') : App.badge('Sin App Secret', 'warn', 'gpp_bad')) + '</div>' +
+              '<div class="banner info" style="margin-top:12px;align-items:flex-start">' + App.icon('info') +
+                '<div>Usa el botón <b>Probar</b> para validar token y firma sin salir del CRM. Los últimos eventos recibidos aparecen en Integraciones.</div></div>' +
+              '<div class="flex" style="gap:8px;margin-top:10px">' +
+                '<button type="button" class="btn btn-primary btn-sm" data-act="check-webhook">' + App.icon('bolt') + 'Probar</button>' +
+                '<button type="button" class="btn btn-ghost btn-sm" data-act="clear-webhook-events">' + App.icon('delete_sweep') + 'Limpiar eventos</button>' +
+              '</div>' +
             '</div>' +
           '</div>' +
 
@@ -13249,6 +13346,89 @@ var qrcode = function() {
         '</form>';
     });
   };
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(function () {
+        App.toast('Copiado al portapapeles', 'ok');
+      }, function () {
+        App.toast('No se pudo copiar. Selecciónalo y cópialo a mano.', 'warn');
+      });
+    }
+    App.toast('Copia manualmente: ' + text, 'warn', 8000);
+    return Promise.resolve();
+  }
+
+  function applyOperationMode(dry) {
+    return App.api('saveSettings', { dry_run: dry }).then(function () {
+      return App.api('bootstrap').then(function (boot) {
+        App.state.boot = boot;
+        App.renderShell();
+        App.render();
+        App.toast(dry ? 'Modo simulación activo' : 'Modo real activo', 'ok');
+      });
+    }).catch(function (err) {
+      App.toast(err.message || 'No se pudo cambiar el modo', 'err');
+    });
+  }
+
+  App.on('set-mode', function (el) {
+    var dry = el.getAttribute('data-mode') === 'simulacion';
+    var st = (App.state.boot && App.state.boot.settings) || {};
+    if (dry || (st.meta_verify_token && st.meta_app_secret)) return applyOperationMode(dry);
+    var missing = [];
+    if (!st.meta_verify_token) missing.push('Verify Token');
+    if (!st.meta_app_secret) missing.push('App Secret');
+    App.confirm('Pasar a modo real',
+      'Falta configurar: ' + missing.join(' y ') + '. Puedes activar el modo real igual, pero Meta no podrá verificar ni firmar el webhook hasta que cargues esos datos.',
+      'Activar igual', function () { return applyOperationMode(false); });
+    return undefined;
+  });
+
+  App.on('copy-hook', function () { return copyText(location.origin + '/api/webhooks/meta'); });
+  App.on('copy-token', function () {
+    var st = (App.state.boot && App.state.boot.settings) || {};
+    return copyText(st.meta_verify_token || '');
+  });
+
+  App.on('check-webhook', function (el) {
+    el.disabled = true;
+    return App.api('webhookSelfTest').then(function (res) {
+      el.disabled = false;
+      var rows = res.checks.map(function (c) {
+        return '<div class="list-row"><span class="grow small">' + App.esc(c.name) + '</span>' +
+          App.badge(c.ok ? 'OK' : 'Pendiente', c.ok ? 'success' : 'warn', c.ok ? 'check_circle' : 'error') +
+          '</div><div class="xs muted" style="margin:-2px 0 8px">' + App.esc(c.detail) + '</div>';
+      }).join('');
+      App.modal({
+        title: res.ok ? 'Webhook listo' : 'Webhook incompleto',
+        size: 'sm',
+        body: '<div class="banner ' + (res.ok ? 'good' : 'warn') + '">' +
+            App.icon(res.ok ? 'check_circle' : 'warning') +
+            '<div>' + (res.ok
+              ? 'Todo configurado. Meta puede verificar y entregar eventos.'
+              : 'Faltan datos para que Meta pueda entregar eventos.') +
+              '<div class="xs muted" style="margin-top:2px">Modo actual: ' +
+              (res.mode === 'real' ? 'real' : 'simulación') + '</div></div></div>' +
+          '<label class="field"><span>Callback URL</span><input type="text" readonly value="' + App.esc(location.origin + res.url) + '"></label>' +
+          rows,
+        footer: '<button class="btn btn-primary" data-act="close-modal">Cerrar</button>'
+      });
+      return res;
+    }).catch(function (err) {
+      el.disabled = false;
+      App.toast(err.message || 'No se pudo probar el webhook', 'err');
+    });
+  });
+
+  App.on('clear-webhook-events', function () {
+    App.confirm('Limpiar eventos', 'Se borra el historial de eventos recibidos por el webhook. No afecta pedidos, cotizaciones ni mensajes.', 'Limpiar', function () {
+      return App.api('clearWebhookEvents').then(function () {
+        App.toast('Historial de webhooks limpio', 'ok');
+        App.render();
+      }).catch(function (err) { App.toast(err.message || 'No se pudo limpiar', 'err'); });
+    }, true);
+  });
 
   App.on('save-settings', function (el) {
     var values = App.formValues(document.getElementById('settings-form'));

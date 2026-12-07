@@ -15,7 +15,7 @@ const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || '127.0.0.1';
 const MAX_BODY = 20 * 1024 * 1024;
 const PUBLIC_API = new Set(['/api/health', '/api/session', '/api/login', '/api/logout']);
-const INTERNAL_METHODS = new Set(['health', 'fileMeta']);
+const INTERNAL_METHODS = new Set(['health', 'fileMeta', 'webhookVerify', 'webhookReceive']);
 
 function json(res, status, payload, extraHeaders) {
   const body = JSON.stringify(payload);
@@ -189,6 +189,26 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/logout' && req.method === 'POST') {
       return json(res, 200, { ok: true }, { 'Set-Cookie': sessionCookie(req, '', 0) });
+    }
+
+    // Webhook público de Meta: Meta no manda sesión, se valida con el verify
+    // token (GET) y con la firma HMAC del App Secret (POST).
+    if (pathname === '/api/webhooks/meta') {
+      if (req.method === 'GET') {
+        const result = api.webhookVerify(url.searchParams);
+        res.writeHead(result.status, {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff'
+        });
+        return res.end(result.text || '');
+      }
+      if (req.method === 'POST') {
+        const raw = await readBody(req);
+        const result = api.webhookReceive(raw, req.headers, clientIp(req));
+        return json(res, result.status, result.body || {});
+      }
+      return json(res, 405, { error: 'Método no permitido' });
     }
 
     if (!pathname.startsWith('/api/')) {

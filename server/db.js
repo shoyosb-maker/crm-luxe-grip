@@ -147,6 +147,22 @@ CREATE TABLE IF NOT EXISTS app_state (
   value      TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+
+-- Eventos recibidos por los webhooks públicos (Meta). Se guardan para poder
+-- revisarlos desde Ajustes y para saber si la firma HMAC era válida.
+CREATE TABLE IF NOT EXISTS webhook_events (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  source       TEXT NOT NULL DEFAULT 'meta',
+  object_type  TEXT NOT NULL DEFAULT '',
+  kind         TEXT NOT NULL DEFAULT '',
+  summary      TEXT NOT NULL DEFAULT '',
+  payload      TEXT NOT NULL DEFAULT '',
+  signature_ok INTEGER NOT NULL DEFAULT 0,
+  simulado     INTEGER NOT NULL DEFAULT 0,
+  remote_ip    TEXT NOT NULL DEFAULT '',
+  received_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_webhook_received ON webhook_events(received_at);
 `);
 
 function readSeed(name, fallback) {

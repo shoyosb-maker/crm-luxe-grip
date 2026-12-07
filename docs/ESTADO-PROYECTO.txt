@@ -337,8 +337,12 @@ cambios ya persisten en el servidor.
       servidor y guardarlas.
   [ ] USPS real: la guía y el número de rastreo son simulados. Falta integrar
       la API de USPS con las credenciales del cliente.
-  [ ] Webhooks de Meta: el dominio ya está listo; falta el endpoint
-      (/api/webhook/meta) con verificación de firma y verify token.
+  [x] Webhooks de Meta: endpoint público /api/webhooks/meta con verify
+      token (GET) y validación de firma HMAC (POST). Los eventos quedan en
+      la tabla webhook_events y se ven en Integraciones. El modo de
+      operación (simulación / real) se cambia en Ajustes y solo activa el
+      procesamiento en vivo; en simulación los eventos se marcan como
+      prueba.
   [ ] Envío de correos: cola, plantillas y límites diarios.
   [ ] Exportar/importar datos (CSV/JSON) desde Ajustes.
   [ ] Bitácora de auditoría (quién cambió qué y cuándo).

@@ -968,6 +968,221 @@ function saveSettings(payload) {
   return { ok: true, saved, settings: publicSettings() };
 }
 
+/* ------------------------------------------------------------------ */
+/* Webhooks públicos de Meta (modo simulación / tiempo real)           */
+/* ------------------------------------------------------------------ */
+
+const MAX_WEBHOOK_BYTES = 256 * 1024;
+const WEBHOOK_PATH = '/api/webhooks/meta';
+
+function webhookMode() {
+  return publicSettings().dry_run ? 'simulacion' : 'real';
+}
+
+function putSetting(key, value) {
+  db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+    .run(key, String(value));
+}
+
+function hmacOf(body, secret) {
+  return 'sha256=' + crypto.createHmac('sha256', String(secret)).update(String(body), 'utf8').digest('hex');
+}
+
+/** null = no hay App Secret configurado; true/false = resultado de la firma. */
+function signatureValid(rawBody, header) {
+  const secret = String(rawSettings().meta_app_secret || '');
+  if (!secret) return null;
+  const given = String(header || '').trim();
+  if (!given) return false;
+  const expected = hmacOf(rawBody, secret);
+  if (given.length !== expected.length) return false;
+  try {
+    return crypto.timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+  } catch (err) {
+    return false;
+  }
+}
+
+function recordWebhookEvent(evt) {
+  try {
+    db.prepare(`INSERT INTO webhook_events
+      (source, object_type, kind, summary, payload, signature_ok, simulado, remote_ip, received_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run('meta', evt.objectType || '', evt.kind || '', String(evt.summary || '').slice(0, 300),
+        String(evt.payload || '').slice(0, 8000), evt.signatureOk ? 1 : 0,
+        webhookMode() === 'simulacion' ? 1 : 0, evt.ip || '', nowIso());
+  } catch (err) {
+    console.error('No se pudo guardar el evento del webhook: ' + err.message);
+  }
+  // La tabla no debe crecer sin límite: se conservan los 500 más recientes.
+  try {
+    db.exec('DELETE FROM webhook_events WHERE id NOT IN (SELECT id FROM webhook_events ORDER BY id DESC LIMIT 500)');
+  } catch (err) {
+    console.error('No se pudo limpiar el historial de webhooks: ' + err.message);
+  }
+}
+
+function summarizeMetaEvent(data) {
+  const objectType = String((data && data.object) || '');
+  const parts = [];
+  let messages = 0;
+  const entries = Array.isArray(data && data.entry) ? data.entry : [];
+  for (const entry of entries) {
+    const messaging = Array.isArray(entry.messaging) ? entry.messaging : [];
+    for (const m of messaging) {
+      messages += 1;
+      const message = m.message || {};
+      const text = message.text || (message.attachments && message.attachments.length ? '[adjunto]' : '');
+      if (text) parts.push(String(text).slice(0, 70));
+      else if (m.postback) parts.push('postback: ' + String(m.postback.title || m.postback.payload || '').slice(0, 50));
+      else if (m.read) parts.push('leído');
+      else if (m.delivery) parts.push('entregado');
+    }
+    const changes = Array.isArray(entry.changes) ? entry.changes : [];
+    for (const ch of changes) parts.push('campo: ' + String(ch.field || 'cambio'));
+  }
+  let summary;
+  if (messages) summary = messages + (messages === 1 ? ' mensaje' : ' mensajes') + (parts.length ? ': ' + parts.slice(0, 2).join(' · ') : '');
+  else if (parts.length) summary = parts.slice(0, 2).join(' · ');
+  else summary = 'Evento ' + (objectType || 'de Meta');
+  return { objectType, kind: objectType || 'evento', summary };
+}
+
+/** GET de verificación que Meta usa al guardar la Callback URL. */
+function webhookVerify(params) {
+  const token = String(rawSettings().meta_verify_token || '');
+  const mode = String(params.get('hub.mode') || '');
+  const given = String(params.get('hub.verify_token') || '');
+  const challenge = String(params.get('hub.challenge') || '');
+
+  if (!token) {
+    recordWebhookEvent({ kind: 'verify', summary: 'Verificación rechazada: falta el Verify Token en Ajustes', signatureOk: false });
+    return { ok: false, status: 400, text: 'Falta el verify token en Ajustes' };
+  }
+  if (mode !== 'subscribe' || given !== token) {
+    recordWebhookEvent({ kind: 'verify', summary: 'Verificación rechazada: el token no coincide', signatureOk: false });
+    return { ok: false, status: 403, text: 'Verificación rechazada' };
+  }
+
+  putSetting('meta_verified_at', nowIso());
+  recordWebhookEvent({
+    kind: 'verify',
+    summary: 'Meta verificó la Callback URL',
+    payload: JSON.stringify({ mode: mode, challenge: challenge.slice(0, 120) }),
+    signatureOk: true
+  });
+  return { ok: true, status: 200, text: challenge };
+}
+
+/** POST con los eventos reales. Devuelve 200 rápido para que Meta no reintente. */
+function webhookReceive(rawBody, headers, ip) {
+  const body = String(rawBody || '');
+  if (body.length > MAX_WEBHOOK_BYTES) {
+    return { ok: false, status: 413, body: { error: 'Payload demasiado grande' } };
+  }
+  const header = (headers && (headers['x-hub-signature-256'] || headers['X-Hub-Signature-256'])) || '';
+  const sig = signatureValid(body, header);
+  if (sig === false) {
+    recordWebhookEvent({ kind: 'firma', summary: 'Evento rechazado: firma HMAC inválida', payload: body, signatureOk: false, ip: ip });
+    return { ok: false, status: 403, body: { error: 'Firma inválida' } };
+  }
+
+  let data = {};
+  try {
+    data = body ? JSON.parse(body) : {};
+  } catch (err) {
+    recordWebhookEvent({ kind: 'json', summary: 'Evento rechazado: JSON inválido', payload: body, signatureOk: sig === true, ip: ip });
+    return { ok: false, status: 400, body: { error: 'JSON inválido' } };
+  }
+
+  const info = summarizeMetaEvent(data);
+  recordWebhookEvent({
+    objectType: info.objectType,
+    kind: info.kind,
+    summary: info.summary,
+    payload: body,
+    signatureOk: sig === true,
+    ip: ip
+  });
+  return {
+    ok: true,
+    status: 200,
+    body: { received: true, mode: webhookMode(), signed: sig === true, object: info.objectType }
+  };
+}
+
+/** Resumen para la pantalla de Ajustes. */
+function webhookInfo() {
+  const s = publicSettings();
+  const rows = db.prepare('SELECT * FROM webhook_events ORDER BY id DESC LIMIT 10').all();
+  const total = Number(db.prepare('SELECT COUNT(*) AS n FROM webhook_events').get().n);
+  const lastVerify = db.prepare("SELECT received_at FROM webhook_events WHERE kind = 'verify' AND signature_ok = 1 ORDER BY id DESC LIMIT 1").get();
+  return {
+    mode: s.dry_run ? 'simulacion' : 'real',
+    url: WEBHOOK_PATH,
+    verifyToken: s.meta_verify_token || '',
+    appId: s.meta_app_id || '',
+    firmaActiva: Boolean(s.meta_app_secret),
+    verificadoAt: (lastVerify && lastVerify.received_at) || '',
+    total,
+    events: rows.map((r) => ({
+      id: r.id,
+      kind: r.kind,
+      object: r.object_type,
+      summary: r.summary,
+      signatureOk: Boolean(r.signature_ok),
+      simulado: Boolean(r.simulado),
+      at: r.received_at,
+      ip: r.remote_ip
+    }))
+  };
+}
+
+/** Prueba local: valida token, secreto y firma sin depender de Meta. */
+function webhookSelfTest() {
+  const s = publicSettings();
+  const checks = [];
+  checks.push({
+    name: 'Verify token',
+    ok: Boolean(s.meta_verify_token),
+    detail: s.meta_verify_token ? 'Configurado' : 'Pégalo en el bloque Webhooks'
+  });
+  checks.push({
+    name: 'App secret (firma HMAC)',
+    ok: Boolean(s.meta_app_secret),
+    detail: s.meta_app_secret ? 'Configurado' : 'Sin el App Secret no se puede validar la firma'
+  });
+
+  let firmaOk = false;
+  if (s.meta_app_secret) {
+    const body = JSON.stringify({ object: 'page', entry: [{ messaging: [{ sender: { id: 'test' }, message: { text: 'ping' } }] }] });
+    firmaOk = signatureValid(body, hmacOf(body, s.meta_app_secret)) === true;
+  }
+  checks.push({
+    name: 'Firma de prueba',
+    ok: firmaOk,
+    detail: firmaOk ? 'El servidor valida la firma correctamente' : 'Configura el App Secret para validarla'
+  });
+  checks.push({
+    name: 'Modo de operación',
+    ok: true,
+    detail: s.dry_run ? 'Simulación: los eventos se guardan marcados como simulados' : 'Real: los eventos se procesan en vivo'
+  });
+
+  return {
+    mode: s.dry_run ? 'simulacion' : 'real',
+    ok: checks.every((c) => c.ok),
+    checks,
+    url: WEBHOOK_PATH,
+    verifyToken: s.meta_verify_token || ''
+  };
+}
+
+function clearWebhookEvents() {
+  db.exec('DELETE FROM webhook_events');
+  return { ok: true };
+}
+
 function clearData() {
   for (const row of db.prepare('SELECT * FROM order_files').all()) {
     unlinkQuiet(path.join(FILES_DIR, row.id + '.' + row.ext));
@@ -1020,5 +1235,10 @@ module.exports = {
   deleteOrderFile,
   fileMeta,
   statesData,
-  saveState
+  saveState,
+  webhookVerify,
+  webhookReceive,
+  webhookInfo,
+  webhookSelfTest,
+  clearWebhookEvents
 };
