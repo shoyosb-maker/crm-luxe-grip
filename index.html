@@ -1485,6 +1485,66 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
 
 <style>
 /* ------------------------------------------------------------------ */
+/* Inventario: modos de vista (completa, tarjetas, compacta, lista)    */
+/* ------------------------------------------------------------------ */
+.order-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.order-mini-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.card.order-mini { padding: 10px 12px; cursor: pointer; display: flex; flex-direction: column; gap: 5px; transition: border-color .2s; }
+.card.order-mini:hover { border-color: rgba(93, 230, 255, .35); }
+.order-mini-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.order-mini-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.order-mini-foot .mono { font-size: 11.5px; }
+.order-list tbody tr { cursor: pointer; }
+.order-list tbody tr:hover { background: var(--container); }
+.order-list td { vertical-align: middle; }
+.order-list .col-prod { max-width: 260px; }
+.order-list .col-cli { max-width: 180px; }
+.order-full > .card { margin-bottom: 10px; }
+.order-rows { display: flex; flex-direction: column; gap: 6px; }
+.order-row-item {
+  display: flex; gap: 10px; align-items: center; padding: 9px 11px;
+  background: var(--container); border: 1px solid var(--outline-variant);
+  border-radius: var(--radius); cursor: pointer;
+}
+.order-row-item:hover { border-color: rgba(93, 230, 255, .35); }
+.order-row-main { min-width: 0; flex: 1 1 auto; }
+.order-row-side { flex: 0 0 auto; display: flex; flex-direction: column; gap: 2px; align-items: flex-end; text-align: right; }
+.order-card-top { display: flex; gap: 10px; align-items: flex-start; }
+.order-thumb {
+  flex: 0 0 auto; width: 54px; height: 54px; border-radius: var(--radius);
+  object-fit: cover; background: var(--high);
+  border: 1px solid var(--outline-variant);
+  display: grid; place-items: center;
+  color: var(--on-variant); font-size: 22px;
+}
+.card.order-card { transition: border-color .2s; }
+.card.order-card:hover { border-color: rgba(93, 230, 255, .35); }
+.view-switch { display: inline-flex; align-items: center; gap: 2px; background: var(--container); border: 1px solid var(--outline-variant); border-radius: 999px; padding: 3px; }
+.view-switch button {
+  display: inline-flex; align-items: center; gap: 4px;
+  border: 0; background: transparent; color: var(--on-variant);
+  padding: 5px 10px; border-radius: 999px; font-size: 11.5px; cursor: pointer; white-space: nowrap;
+}
+.view-switch button .ms { font-size: 16px; }
+.view-switch button.on { background: var(--high); color: var(--on-surface); }
+@media (max-width: 720px) {
+  .order-grid { grid-template-columns: 1fr; }
+  .order-mini-grid { grid-template-columns: 1fr; }
+  .view-switch button .label { display: none; }
+  .view-switch button { padding: 6px 9px; }
+  /* En el teléfono la lista deja solo las columnas que se pueden leer */
+  .order-list table[data-cols="orders"] th:nth-child(4), .order-list table[data-cols="orders"] td:nth-child(4),
+  .order-list table[data-cols="orders"] th:nth-child(5), .order-list table[data-cols="orders"] td:nth-child(5),
+  .order-list table[data-cols="orders"] th:nth-child(9), .order-list table[data-cols="orders"] td:nth-child(9),
+  .order-list table[data-cols="orders"] th:nth-child(10), .order-list table[data-cols="orders"] td:nth-child(10) { display: none; }
+  .order-list table[data-cols="ships"] th:nth-child(4), .order-list table[data-cols="ships"] td:nth-child(4),
+  .order-list table[data-cols="ships"] th:nth-child(5), .order-list table[data-cols="ships"] td:nth-child(5),
+  .order-list table[data-cols="ships"] th:nth-child(8), .order-list table[data-cols="ships"] td:nth-child(8) { display: none; }
+}
+</style>
+
+<style>
+/* ------------------------------------------------------------------ */
 /* Móvil: cabecera compacta y Equipo y metas en una pila vertical      */
 /* ------------------------------------------------------------------ */
 
@@ -12735,11 +12795,41 @@ var qrcode = function() {
   'use strict';
 
   /* Pedidos personalizados: estado de filtros y caché para la vista */
-  var orderState = { q: '', estado: 'activos' };
-  var orderCache = { orders: [], states: [], priorities: [], materials: [], accounts: [] };
+  var orderState = { q: '', estado: 'activos', view: 'full' };
+  var orderCache = { orders: [], states: [], priorities: [], materials: [], accounts: [], shipments: [] };
   var orderDraft = { imagen: '', files: [] };
   var currentOrderFiles = [];
   var DEFAULT_ORDER_STATES = ['Recibido', 'Diseño', 'Aprobado', 'En producción', 'Listo', 'Enviado', 'Cancelado'];
+
+  var VIEW_MODES = [
+    { id: 'full', label: 'Completa', icon: 'view_agenda', title: 'Fichas grandes, una debajo de otra' },
+    { id: 'cards', label: 'Tarjetas', icon: 'grid_view', title: 'Tarjetas en rejilla' },
+    { id: 'mini', label: 'Compacta', icon: 'view_comfy', title: 'Tarjetas pequeñas para ver muchas a la vez' },
+    { id: 'list', label: 'Lista', icon: 'view_list', title: 'Lista con columnas y detalles' }
+  ];
+
+  var VIEW_KEY = 'lgcrm-inv-view';
+
+  function loadViewMode() {
+    try {
+      var saved = localStorage.getItem(VIEW_KEY);
+      if (saved && VIEW_MODES.some(function (m) { return m.id === saved; })) return saved;
+    } catch (err) { /* sin almacenamiento local */ }
+    return 'full';
+  }
+
+  function saveViewMode(mode) {
+    try { localStorage.setItem(VIEW_KEY, mode); } catch (err) { /* nada */ }
+  }
+
+  function viewSwitchHtml(id) {
+    return '<div class="view-switch" data-view-switch="' + App.esc(id || '') + '" role="group" aria-label="Forma de ver la lista">' +
+      VIEW_MODES.map(function (m) {
+        return '<button type="button" class="' + (orderState.view === m.id ? 'on' : '') +
+          '" data-act="order-view" data-view="' + m.id + '" title="' + App.esc(m.title) + '">' +
+          App.icon(m.icon) + '<span class="label">' + App.esc(m.label) + '</span></button>';
+      }).join('') + '</div>';
+  }
 
   Views.inventory = function () {
     return Promise.all([
@@ -12752,37 +12842,15 @@ var qrcode = function() {
         activos: 0, enProduccion: 0, listos: 0, entregas7: 0, atrasados: 0, valor: 0, total: 0,
         conBoceto: 0, materiales: 0
       };
-      orderState = { q: '', estado: 'activos' };
+      orderState = { q: '', estado: 'activos', view: loadViewMode() };
       orderCache.orders = d.customOrders || [];
       orderCache.states = d.customStates || DEFAULT_ORDER_STATES;
       orderCache.priorities = d.customPriorities || ['Normal', 'Alta', 'Urgente'];
       orderCache.materials = d.suggestedMaterials || [];
       orderCache.accounts = accounts;
+      orderCache.shipments = d.shipments || [];
 
-      var shipments = d.shipments.map(function (sh) {
-        var variant = sh.estado === 'Retraso 24h' ? 'danger' : sh.estado === 'Entregado' ? 'success' : 'secondary';
-        var destino = [sh.direccion, sh.destino].filter(Boolean).join(' · ');
-        return '<div class="card" style="margin-bottom:10px">' +
-          '<div class="flex between wrap" style="gap:10px">' +
-            '<div class="flex" style="gap:10px;min-width:0">' +
-              '<span class="avatar sm">' + App.icon(sh.transportista === 'USPS' ? 'local_post_office' : 'local_shipping') + '</span>' +
-              '<div style="min-width:0"><div class="small strong truncate">' + App.esc(sh.cuenta) + ' · ' + App.esc(sh.numero) + '</div>' +
-                '<div class="xs muted truncate">' + App.esc(sh.transportista) + ' ' + App.esc(sh.servicio) + ' · ' +
-                  App.esc(sh.guia) + ' · ' + App.esc(sh.items) + '</div></div>' +
-            '</div>' +
-            '<div class="flex" style="gap:8px">' + App.badge(sh.estado, variant) +
-              '<button class="btn btn-ghost btn-sm" data-act="shipment-open" data-id="' + App.esc(sh.id) + '">' +
-                App.icon('route') + 'Ver guía y tracking</button></div>' +
-          '</div>' +
-          '<div class="flex wrap" style="gap:14px;margin-top:10px">' +
-            '<span class="xs muted">' + App.icon('place') + ' ' + App.esc(destino || sh.destino) + '</span>' +
-            (sh.contacto ? '<span class="xs muted">' + App.icon('person') + ' ' + App.esc(sh.contacto) + '</span>' : '') +
-            (sh.peso ? '<span class="xs muted">' + App.icon('scale') + ' ' + App.esc(sh.peso) + '</span>' : '') +
-            '<span class="xs muted">' + App.icon('schedule') + ' ETA ' + App.dateShort(sh.eta) + ' ' + App.timeShort(sh.eta) + '</span>' +
-            '<span class="xs muted">' + App.icon('payments') + ' ' + App.money(sh.valor) + '</span>' +
-          '</div>' +
-        '</div>';
-      }).join('');
+      var shipments = renderShipResults();
 
       var bocetos = orderCache.orders.filter(function (o) {
         return !!o.imagen || (o.files && o.files.length > 0);
@@ -12847,6 +12915,7 @@ var qrcode = function() {
             '<div class="chip-toggle" id="order-filters" style="flex-wrap:wrap;max-width:100%">' + orderChips + '</div>' +
             '<div class="flex" style="gap:8px;flex-wrap:wrap;align-items:center">' +
               '<input type="text" id="order-search" placeholder="Buscar pedido, cliente, producto o material…" style="min-width:220px;max-width:320px">' +
+              viewSwitchHtml('orders') +
               App.badge(custom.activos + ' activos', 'secondary', 'pending_actions') +
               App.badge(custom.conBoceto + ' con boceto', 'neutral', 'photo_library') +
             '</div>' +
@@ -12897,8 +12966,9 @@ var qrcode = function() {
           '<div id="tab-ship" style="display:none">' +
             '<div class="card-head" style="margin-bottom:10px"><div><h3 class="card-title">Torre de envíos</h3>' +
               '<p class="card-sub">Seguimiento unificado de paqueterías</p></div>' +
-              App.badge('USPS REST API v3', 'secondary', 'hub') + '</div>' +
-            (shipments || '<div class="empty">Sin envíos</div>') +
+              '<div class="flex wrap" style="gap:8px">' + viewSwitchHtml('ships') +
+                App.badge('USPS REST API v3', 'secondary', 'hub') + '</div></div>' +
+            '<div id="ship-results">' + shipments + '</div>' +
           '</div>' +
         '</div>';
     });
@@ -12984,7 +13054,7 @@ var qrcode = function() {
     }
     var thumb = o.imagen
       ? '<img class="order-thumb" src="' + App.esc(o.imagen) + '" alt="Boceto de ' + App.esc(o.producto) + '" loading="lazy">'
-      : '<div class="order-thumb empty">' + App.icon('draw') + '</div>';
+      : '<div class="order-thumb no-img">' + App.icon('draw') + '</div>';
     var next = nextOrderState(o.estado);
     return '<div class="card order-card" data-act="custom-order-open" data-id="' + App.esc(o.id) + '" title="Abrir ficha del pedido">' +
         '<div class="order-card-top">' + thumb +
@@ -13021,6 +13091,176 @@ var qrcode = function() {
       '</div>';
   }
 
+  /* --- Modos de vista: tarjetas, compacta y lista ------------------ */
+
+  function orderMiniCard(o) {
+    var entrega = o.atrasado
+      ? App.badge('Atrasado', 'danger', 'warning')
+      : (o.fecha_compromiso ? '<span class="xs muted flex" style="gap:3px">' + App.icon('event') + App.dateShort(o.fecha_compromiso) + '</span>' : '');
+    return '<div class="card order-mini" data-act="custom-order-open" data-id="' + App.esc(o.id) + '" title="Abrir ficha del pedido">' +
+        '<div class="order-mini-head">' +
+          '<span class="mono xs muted">' + App.esc(o.numero) + '</span>' +
+          App.badge(o.estado, orderStateVariant(o.estado)) +
+        '</div>' +
+        '<div class="small strong truncate">' + App.esc(o.producto) + '</div>' +
+        '<div class="xs muted truncate">' + App.esc(o.cuenta || 'Cliente sin cuenta') + '</div>' +
+        '<div class="order-mini-foot">' +
+          '<span class="mono">' + App.money(o.total) + '</span>' +
+          '<span class="flex" style="gap:5px;align-items:center">' +
+            (o.prioridad && o.prioridad !== 'Normal' ? App.badge(o.prioridad, o.prioridad === 'Urgente' ? 'danger' : 'warn') : '') +
+            entrega +
+          '</span>' +
+        '</div>' +
+      '</div>';
+  }
+
+  function orderListHtml(list) {
+    var rows = list.map(function (o) {
+      return '<tr data-act="custom-order-open" data-id="' + App.esc(o.id) + '" title="Abrir ficha del pedido">' +
+        '<td class="mono xs">' + App.esc(o.numero) + '</td>' +
+        '<td class="col-prod"><div class="small strong truncate">' + App.esc(o.producto) + '</div>' +
+          (o.detalle ? '<div class="xs muted truncate">' + App.esc(o.detalle) + '</div>' : '') + '</td>' +
+        '<td class="col-cli"><div class="small truncate">' + App.esc(o.cuenta || '—') + '</div>' +
+          '<div class="xs muted truncate">' + App.esc(o.contacto || '') + '</div></td>' +
+        '<td class="xs">' + App.esc(o.material || '—') + '</td>' +
+        '<td class="mono right">' + o.cantidad + '</td>' +
+        '<td class="mono right">' + App.money(o.total) + '</td>' +
+        '<td>' + App.badge(o.estado, orderStateVariant(o.estado)) + '</td>' +
+        '<td class="xs nowrap">' + (o.fecha_compromiso ? App.dateShort(o.fecha_compromiso) : '—') +
+          (o.atrasado ? ' ' + App.badge('Atrasado', 'danger') : '') + '</td>' +
+        '<td class="xs">' + App.esc(o.prioridad || '') + '</td>' +
+        '<td class="right xs muted">' + o.progreso + '%</td>' +
+      '</tr>';
+    }).join('');
+    return '<div class="table-wrap order-list"><table class="data" data-cols="orders"><thead><tr>' +
+      '<th>Pedido</th><th>Producto</th><th>Cliente</th><th>Material</th><th class="right">Cant.</th>' +
+      '<th class="right">Total</th><th>Estado</th><th>Entrega</th><th>Prioridad</th><th class="right">Avance</th>' +
+      '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+  }
+
+  function shipVariant(sh) {
+    if (sh.estado === 'Retraso 24h') return 'danger';
+    if (sh.estado === 'Entregado') return 'success';
+    return 'secondary';
+  }
+
+  function shipCard(sh) {
+    var destino = [sh.direccion, sh.destino].filter(Boolean).join(' · ');
+    return '<div class="card">' +
+      '<div class="flex between wrap" style="gap:10px">' +
+        '<div class="flex" style="gap:10px;min-width:0">' +
+          '<span class="avatar sm">' + App.icon(sh.transportista === 'USPS' ? 'local_post_office' : 'local_shipping') + '</span>' +
+          '<div style="min-width:0"><div class="small strong truncate">' + App.esc(sh.cuenta) + ' · ' + App.esc(sh.numero) + '</div>' +
+            '<div class="xs muted truncate">' + App.esc(sh.transportista) + ' ' + App.esc(sh.servicio) + ' · ' +
+              App.esc(sh.guia) + ' · ' + App.esc(sh.items) + '</div></div>' +
+        '</div>' +
+        '<div class="flex" style="gap:8px">' + App.badge(sh.estado, shipVariant(sh)) +
+          '<button class="btn btn-ghost btn-sm" data-act="shipment-open" data-id="' + App.esc(sh.id) + '">' +
+            App.icon('route') + 'Ver guía y tracking</button></div>' +
+      '</div>' +
+      '<div class="flex wrap" style="gap:14px;margin-top:10px">' +
+        '<span class="xs muted">' + App.icon('place') + ' ' + App.esc(destino || sh.destino) + '</span>' +
+        (sh.contacto ? '<span class="xs muted">' + App.icon('person') + ' ' + App.esc(sh.contacto) + '</span>' : '') +
+        (sh.peso ? '<span class="xs muted">' + App.icon('scale') + ' ' + App.esc(sh.peso) + '</span>' : '') +
+        '<span class="xs muted">' + App.icon('schedule') + ' ETA ' + App.dateShort(sh.eta) + ' ' + App.timeShort(sh.eta) + '</span>' +
+        '<span class="xs muted">' + App.icon('payments') + ' ' + App.money(sh.valor) + '</span>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function shipMiniCard(sh) {
+    return '<div class="card order-mini" data-act="shipment-open" data-id="' + App.esc(sh.id) + '" title="Ver guía y tracking">' +
+        '<div class="order-mini-head">' +
+          '<span class="mono xs muted">' + App.esc(sh.numero) + '</span>' +
+          App.badge(sh.estado, shipVariant(sh)) +
+        '</div>' +
+        '<div class="small strong truncate">' + App.esc(sh.cuenta) + '</div>' +
+        '<div class="xs muted truncate mono">' + App.esc(sh.guia) + '</div>' +
+        '<div class="order-mini-foot">' +
+          '<span class="xs muted truncate">' + App.esc(sh.transportista) + ' · ETA ' + App.dateShort(sh.eta) + '</span>' +
+          '<span class="mono">' + App.money(sh.valor) + '</span>' +
+        '</div>' +
+      '</div>';
+  }
+
+  function shipListHtml(list) {
+    var rows = list.map(function (sh) {
+      return '<tr data-act="shipment-open" data-id="' + App.esc(sh.id) + '" title="Ver guía y tracking">' +
+        '<td class="mono xs">' + App.esc(sh.numero) + '</td>' +
+        '<td class="col-cli"><div class="small truncate">' + App.esc(sh.cuenta) + '</div>' +
+          '<div class="xs muted truncate">' + App.esc(sh.contacto || '') + '</div></td>' +
+        '<td class="mono xs">' + App.esc(sh.guia) + '</td>' +
+        '<td class="xs">' + App.esc(sh.transportista) + ' ' + App.esc(sh.servicio || '') + '</td>' +
+        '<td class="col-prod xs">' + App.esc(sh.destino || sh.direccion || '') + '</td>' +
+        '<td class="xs nowrap">' + App.dateShort(sh.eta) + '</td>' +
+        '<td>' + App.badge(sh.estado, shipVariant(sh)) + '</td>' +
+        '<td class="mono right">' + App.money(sh.valor) + '</td>' +
+      '</tr>';
+    }).join('');
+    return '<div class="table-wrap order-list"><table class="data" data-cols="ships"><thead><tr>' +
+      '<th>Envío</th><th>Cuenta</th><th>Guía</th><th>Paquetería</th><th>Destino</th>' +
+      '<th>ETA</th><th>Estado</th><th class="right">Valor</th>' +
+      '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+  }
+
+  function isNarrow() {
+    return typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 720px)').matches;
+  }
+
+  function orderRowsHtml(list) {
+    return '<div class="order-rows">' + list.map(function (o) {
+      return '<div class="order-row-item" data-act="custom-order-open" data-id="' + App.esc(o.id) + '" title="Abrir ficha del pedido">' +
+          '<div class="order-row-main">' +
+            '<div class="flex between" style="gap:8px;margin-bottom:2px">' +
+              '<span class="mono xs muted">' + App.esc(o.numero) + '</span>' +
+              App.badge(o.estado, orderStateVariant(o.estado)) +
+            '</div>' +
+            '<div class="small strong truncate">' + App.esc(o.producto) + '</div>' +
+            '<div class="xs muted truncate">' + App.esc(o.cuenta || 'Cliente sin cuenta') +
+              (o.contacto ? ' · ' + App.esc(o.contacto) : '') + '</div>' +
+          '</div>' +
+          '<div class="order-row-side">' +
+            '<span class="mono small">' + App.money(o.total) + '</span>' +
+            '<span class="xs muted">' + (o.fecha_compromiso ? App.dateShort(o.fecha_compromiso) : 'sin fecha') + '</span>' +
+            (o.atrasado ? App.badge('Atrasado', 'danger') : '') +
+          '</div>' +
+        '</div>';
+    }).join('') + '</div>';
+  }
+
+  function shipRowsHtml(list) {
+    return '<div class="order-rows">' + list.map(function (sh) {
+      return '<div class="order-row-item" data-act="shipment-open" data-id="' + App.esc(sh.id) + '" title="Ver guía y tracking">' +
+          '<div class="order-row-main">' +
+            '<div class="flex between" style="gap:8px;margin-bottom:2px">' +
+              '<span class="mono xs muted">' + App.esc(sh.numero) + '</span>' +
+              App.badge(sh.estado, shipVariant(sh)) +
+            '</div>' +
+            '<div class="small strong truncate">' + App.esc(sh.cuenta) + '</div>' +
+            '<div class="xs muted truncate mono">' + App.esc(sh.guia) + '</div>' +
+          '</div>' +
+          '<div class="order-row-side">' +
+            '<span class="mono small">' + App.money(sh.valor) + '</span>' +
+            '<span class="xs muted">' + App.dateShort(sh.eta) + '</span>' +
+          '</div>' +
+        '</div>';
+    }).join('') + '</div>';
+  }
+
+  function renderShipResults() {
+    var list = orderCache.shipments || [];
+    if (!list.length) return '<div class="empty">Sin envíos</div>';
+    if (orderState.view === 'cards') return '<div class="order-grid">' + list.map(shipCard).join('') + '</div>';
+    if (orderState.view === 'mini') return '<div class="order-mini-grid">' + list.map(shipMiniCard).join('') + '</div>';
+    if (orderState.view === 'list') return isNarrow() ? shipRowsHtml(list) : shipListHtml(list);
+    return '<div class="order-full">' + list.map(shipCard).join('') + '</div>';
+  }
+
+  function renderShips() {
+    var box = document.getElementById('ship-results');
+    if (box) box.innerHTML = renderShipResults();
+  }
+
   function renderOrderResults() {
     var list = filterOrders();
     if (!list.length) {
@@ -13033,7 +13273,10 @@ var qrcode = function() {
       }
       return '<div class="empty">' + App.icon('search_off') + 'Sin pedidos con ese filtro</div>';
     }
-    return '<div class="order-grid">' + list.map(orderCard).join('') + '</div>';
+    if (orderState.view === 'cards') return '<div class="order-grid">' + list.map(orderCard).join('') + '</div>';
+    if (orderState.view === 'mini') return '<div class="order-mini-grid">' + list.map(orderMiniCard).join('') + '</div>';
+    if (orderState.view === 'list') return isNarrow() ? orderRowsHtml(list) : orderListHtml(list);
+    return '<div class="order-full">' + list.map(orderCard).join('') + '</div>';
   }
 
   function renderOrders() {
@@ -13259,6 +13502,22 @@ var qrcode = function() {
     });
     el.parentNode.querySelectorAll('button').forEach(function (b) { b.classList.remove('on'); });
     el.classList.add('on');
+  });
+
+  App.on('order-view', function (el) {
+    var mode = el.getAttribute('data-view');
+    if (!mode) return;
+    orderState.view = mode;
+    saveViewMode(mode);
+    var bars = document.querySelectorAll('[data-view-switch]');
+    Array.prototype.forEach.call(bars, function (bar) {
+      var buttons = bar.querySelectorAll('button');
+      Array.prototype.forEach.call(buttons, function (b) {
+        b.classList.toggle('on', b.getAttribute('data-view') === mode);
+      });
+    });
+    renderOrders();
+    renderShips();
   });
 
   App.on('order-filter', function (el) {

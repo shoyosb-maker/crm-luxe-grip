@@ -143,6 +143,22 @@ Notas técnicas:
 - **Agente IA**: herramienta `enviar_correo` (con `adjuntar_guia` + `envio_id` si el cliente
   pidió su guía por correo) y `crear_borrador_correo` para dejarlo en la Bandeja.
 
+### Inventario: formas de ver la lista
+
+En **Inventario → Pedidos personalizados** hay un selector de vista (se recuerda en el
+navegador con `localStorage`):
+
+- **Completa**: fichas grandes, una debajo de otra (como antes).
+- **Tarjetas**: rejilla de tarjetas, 3–4 por fila.
+- **Compacta**: tarjetas pequeñas para ver muchos pedidos de un vistazo.
+- **Lista**: tabla con pedido, producto, cliente, material, cantidad, total, estado,
+  entrega, prioridad y avance (en el teléfono se convierte en filas de dos líneas para no
+  tener scroll horizontal).
+
+El mismo selector aplica a la pestaña **Torre de envíos** (envío, cuenta, guía, paquetería,
+destino, ETA, estado y valor). Los filtros por estado, el buscador y las acciones
+(abrir ficha, avanzar, despachar) funcionan igual en las cuatro vistas.
+
 ### Entregas y cronograma
 
 - **Centro de mando** abre con la tarjeta **Próximas entregas**: una ficha por envío de los

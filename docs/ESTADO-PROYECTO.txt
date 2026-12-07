@@ -205,6 +205,11 @@ cambios ya persisten en el servidor.
   [x] Pipeline ya crea y mueve oportunidades reales (persistidas).
   [x] Centro de mando: tarjeta "Diseños de pedidos" con los últimos
       archivos, vista previa y descarga.
+  [x] Inventario con cuatro formas de ver la lista (Completa, Tarjetas,
+      Compacta y Lista) para pedidos y para la torre de envíos; la vista
+      elegida se recuerda en el navegador y el buscador y los filtros
+      funcionan en todas. En el teléfono la vista Lista usa filas de dos
+      líneas para no tener scroll horizontal.
   [x] Centro de mando: tarjeta "Próximas entregas" con una ficha por
       envío de los próximos 21 días (fecha, cuenta, guía, transportista,
       estado y "en X días"/Atrasada); la ficha abre la guía PDF. Resume
