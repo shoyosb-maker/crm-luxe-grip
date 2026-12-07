@@ -1588,6 +1588,9 @@ function sellerRoster() {
       user: true
     };
   });
+  // En modo real el equipo son solo los usuarios del CRM: no se arrastran
+  // comerciales del roster de ejemplo guardado en teamData.
+  if (realMode()) return map;
   members.forEach((m) => {
     if (!m || !m.nombre) return;
     if (m.id && map[m.id]) return;
