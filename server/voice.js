@@ -23,15 +23,21 @@ function apiBase(host) {
 
 function formatOf(mime, ext) {
   const m = String(mime || '').toLowerCase();
+  if (m.indexOf('webm') >= 0) return 'webm';
   if (m.indexOf('ogg') >= 0) return 'ogg';
+  if (m.indexOf('opus') >= 0) return 'opus';
   if (m.indexOf('mpeg') >= 0 || m.indexOf('mp3') >= 0) return 'mp3';
   if (m.indexOf('wav') >= 0) return 'wav';
+  if (m.indexOf('flac') >= 0) return 'flac';
   if (m.indexOf('mp4') >= 0 || m.indexOf('m4a') >= 0 || m.indexOf('aac') >= 0) return 'm4a';
   if (m.indexOf('amr') >= 0) return 'amr';
   const e = String(ext || '').toLowerCase();
-  if (['ogg', 'oga', 'opus'].includes(e)) return 'ogg';
+  if (['webm', 'weba'].includes(e)) return 'webm';
+  if (['ogg', 'oga'].includes(e)) return 'ogg';
+  if (e === 'opus') return 'opus';
   if (['mp3', 'mpeg'].includes(e)) return 'mp3';
   if (e === 'wav') return 'wav';
+  if (e === 'flac') return 'flac';
   if (['m4a', 'mp4', 'aac'].includes(e)) return 'm4a';
   if (e === 'amr') return 'amr';
   return '';
@@ -99,7 +105,9 @@ async function transcribe(opts) {
   if (!o.apiKey) throw new Error('Falta la clave de Qwen para transcribir audios.');
   if (!o.buffer || !o.buffer.length) throw new Error('El audio está vacío.');
 
-  const format = formatOf(o.mime, o.ext);
+  // Qwen exige parameters.format; si no reconocemos el formato se manda mp3,
+  // que el servicio acepta porque detecta el contenido real del archivo.
+  const format = formatOf(o.mime, o.ext) || 'mp3';
   const input = {
     messages: [{
       role: 'user',
@@ -111,12 +119,7 @@ async function transcribe(opts) {
       }]
     }]
   };
-  const body = { model: o.model || DEFAULT_ASR, input };
-  if (format) {
-    // Sin sample_rate fijo: el servicio detecta la frecuencia real del audio
-    // (enviarla mal recorta o deforma la transcripción).
-    body.parameters = { format };
-  }
+  const body = { model: o.model || DEFAULT_ASR, input, parameters: { format } };
 
   const data = await postJson(apiBase(o.host) + '/services/aigc/multimodal-generation/generation', o.apiKey, body, o.timeout);
   const texto = extractText(data);
