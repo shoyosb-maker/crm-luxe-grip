@@ -426,15 +426,16 @@ function qwenVoiceKey() {
 }
 
 /**
- * Proveedores que saben transcribir, en orden: el elegido para la tarea
- * "audio" (Ajustes → IA), luego Qwen y OpenAI. Solo los que tienen clave.
+ * Proveedores que saben transcribir. Qwen escucha siempre primero (es el que
+ * el CRM usa para los audios de cualquier canal); después el elegido para la
+ * tarea "audio" y, como último recurso, Whisper de OpenAI.
  */
 function audioProviders() {
   const cfg = aiConfigRaw();
   const keys = Object.assign({}, cfg.keysSet, { qwen: Boolean(qwenVoiceKey()) });
-  const orden = [];
+  const orden = ['qwen'];
   if (cfg.routes && cfg.routes.audio) orden.push(cfg.routes.audio);
-  orden.push('qwen', 'openai');
+  orden.push('openai');
   const validos = [];
   for (const p of orden) {
     if (validos.includes(p)) continue;
@@ -3255,9 +3256,8 @@ function aiConfig() {
     let modelo;
     let efectivo = prov;
     if (task.id === 'audio') {
-      // Solo Qwen y OpenAI transcriben: si la ruta apunta a otro, se muestra
-      // y se usa el primero de audio que tenga clave.
-      if (capacesAudio.indexOf(prov) < 0) efectivo = audioProviders()[0] || 'qwen';
+      // Qwen escucha siempre primero; si no tiene clave, el de la ruta.
+      efectivo = audioProviders()[0] || (capacesAudio.indexOf(prov) >= 0 ? prov : 'qwen');
       modelo = efectivo === 'qwen' ? voz.asrModel : efectivo === 'openai' ? 'whisper-1' : 'sin transcripción';
     } else {
       modelo = ai.modelFor(prov, task.id === 'fast' ? 'fast' : 'smart', cfg.models[prov]);

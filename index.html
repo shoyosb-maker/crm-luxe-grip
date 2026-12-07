@@ -15265,8 +15265,12 @@ var qrcode = function() {
               '<div class="xs muted" style="margin-bottom:8px">Reparto por tarea</div>' +
               '<div class="ai-routes">' +
                 ((data.ai && data.ai.tasks) || []).map(function (task) {
-                  var prov = (data.ai.routes || {})[task.id] || (s.ai_routes || {})[task.id] || s.ai_provider || 'deepseek';
                   var tareasInfo = (data.ai && data.ai.tareas) || {};
+                  var efectivo = (tareasInfo[task.id] && tareasInfo[task.id].provider) || '';
+                  // En audios se muestra quién escucha de verdad (Qwen primero).
+                  var prov = (task.id === 'audio' && efectivo)
+                    ? efectivo
+                    : ((data.ai.routes || {})[task.id] || (s.ai_routes || {})[task.id] || s.ai_provider || 'deepseek');
                   var modelo = (tareasInfo[task.id] && tareasInfo[task.id].model) || '';
                   return '<div class="route-row">' +
                     '<div class="route-info"><span class="small strong">' + App.esc(task.label) + '</span>' +

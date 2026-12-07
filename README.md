@@ -196,11 +196,13 @@ destino, ETA, estado y valor). Los filtros por estado, el buscador y las accione
   que responde. La voz usa el mismo servidor y los modelos de audio del plan
   (`qwen-audio-3.0-asr-flash` / `qwen-audio-3.0-tts-plus` en suscripción,
   `qwen-audio-3.1-…` en pago por uso).
-- **Voz (Qwen)**: la tarea *Audios y transcripción* decide quién transcribe — Qwen
-  (`qwen-audio-3.1-asr-flash`) o Whisper de OpenAI; si el elegido falla se prueba el otro.
-  Las **notas de voz de WhatsApp** se descargan de Meta, se transcriben en segundo plano y
-  el texto aparece en la conversación (el audio queda adjunto para escucharlo). La ruta
-  `audio` de Ajustes solo admite esos dos proveedores.
+- **Voz (Qwen)**: **Qwen escucha siempre primero** cualquier audio, sin importar el canal
+  (chat de IA, adjuntos, notas de voz de WhatsApp): `audioProviders()` pone Qwen al frente
+  de la cadena y Whisper de OpenAI queda solo como respaldo si Qwen falla o no tiene clave.
+  La tarea *Audios y transcripción* de Ajustes muestra quién escucha de verdad y solo ofrece
+  esos dos proveedores. Las **notas de voz de WhatsApp** se descargan de Meta, se transcriben
+  en segundo plano y el texto aparece en la conversación con la nota "Transcrito con Qwen
+  ASR" (el audio queda adjunto para escucharlo).
 - El agente puede **mandar un audio**: herramienta `enviar_audio` con Qwen TTS
   (`qwen-audio-3.1-tts-flash`, voz `longanhuan_v3.1` por defecto). El audio se guarda como
   adjunto y el chat lo muestra con su reproductor. Host y voz se configuran en
@@ -312,8 +314,8 @@ se abre un menú con dos opciones y, mientras hay una activa, el mismo botón si
 El menú se cierra al elegir una opción, al pulsar fuera y con `Escape`. Sin soporte de dictado el CRM
 avisa y queda la grabación como alternativa.
 
-> El modelo de DeepSeek **no escucha audio**: solo texto. La transcripción de audios ya subidos
-> (por ejemplo, notas de voz del cliente) sigue dependiendo de Whisper con clave de OpenAI.
+> El modelo de chat solo entiende texto: los audios (grabados en el chat o recibidos por
+> WhatsApp) los **escucha Qwen ASR** antes de responder, y Whisper queda como respaldo.
 
 Autenticación (públicas):
 

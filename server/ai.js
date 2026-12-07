@@ -86,7 +86,7 @@ const TASKS = [
   { id: 'fast', label: 'Respuestas rápidas', hint: 'Consultas cortas y acciones simples' },
   { id: 'smart', label: 'Análisis y razonamiento', hint: 'Informes, comparaciones, planeación' },
   { id: 'vision', label: 'Imágenes y bocetos', hint: 'Cuando el mensaje trae una imagen' },
-  { id: 'audio', label: 'Audios y transcripción', hint: 'Notas de voz de WhatsApp y audios del chat' }
+  { id: 'audio', label: 'Audios y transcripción', hint: 'Qwen escucha primero; Whisper solo si Qwen falla' }
 ];
 
 function providerList() {
