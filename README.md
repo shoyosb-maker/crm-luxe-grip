@@ -59,7 +59,9 @@ Todas las llamadas son `POST /api/rpc/<método>` con JSON en el cuerpo y respond
 | `saveUserQuotas` | Guarda las metas por vendedor (equipo). |
 | `webhookInfo`, `webhookSelfTest`, `clearWebhookEvents` | Estado del webhook de Meta, prueba de token y firma, y limpieza del historial. |
 
-`GET /api/health` devuelve estado y conteos, útil para monitoreo (público).
+`GET /api/health` devuelve estado, conteos y `build` (la marca de la versión publicada),
+útil para monitoreo (público). La app compara ese `build` cada 90 s y, si cambió, muestra
+un aviso **"Hay una versión nueva del CRM · Recargar"** para no quedarse con una pestaña vieja.
 
 Webhook de Meta (público, sin sesión):
 

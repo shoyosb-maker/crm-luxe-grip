@@ -382,6 +382,10 @@ cambios ya persisten en el servidor.
       clave de OpenAI; si el proveedor no puede, lo explica. En
       Conversaciones el adjunto queda en el mensaje (imagen, reproductor o
       archivo) y se envía en modo simulación.
+  [x] Aviso de versión nueva: /api/health incluye build (mtime de
+      index.html) y la app lo compara cada 90 s y al volver a la pestaña;
+      si cambió muestra un aviso "Hay una versión nueva del CRM" con botón
+      Recargar, para no quedarse con una pestaña con la interfaz anterior.
   [x] Un solo botón de micrófono en el chat de IA y en Conversaciones que
       abre un menú con dos opciones: Dictar (App.attachments.dictate, voz a
       texto con la Web Speech API del navegador, sin clave ni saldo y sin

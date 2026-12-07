@@ -14,6 +14,16 @@ const ai = require('./ai');
 const VERSION = '1.0.0';
 const WAREHOUSE = 'Hub Central';
 
+/** Marca de la build actual (mtime de index.html) para avisar de versiones nuevas. */
+const BUILD = (function () {
+  try {
+    const st = fs.statSync(path.join(__dirname, '..', 'index.html'));
+    return String(Math.round(st.mtimeMs));
+  } catch (err) {
+    return VERSION;
+  }
+})();
+
 /* ------------------------------------------------------------------ */
 /* Archivos de diseño: metadatos en SQLite, binario en disco           */
 /* ------------------------------------------------------------------ */
@@ -3776,6 +3786,7 @@ function health() {
   return {
     ok: true,
     version: VERSION,
+    build: BUILD,
     time: nowIso(),
     counts: {
       accounts: Number(db.prepare('SELECT COUNT(*) AS n FROM accounts').get().n),

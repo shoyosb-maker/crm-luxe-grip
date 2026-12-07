@@ -14420,6 +14420,36 @@ var qrcode = function() {
 
 <script>App.boot();</script>
 
+<script>
+/* Aviso de versión nueva: si el servidor publica otra build, ofrece recargar. */
+(function () {
+  'use strict';
+  var vista = null;
+  var pill = null;
+  function mostrar() {
+    if (pill) return;
+    pill = document.createElement('div');
+    pill.id = 'lgcrm-update-pill';
+    pill.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9998;display:flex;align-items:center;gap:10px;padding:7px 8px 7px 14px;border-radius:999px;background:rgba(25,28,34,.96);border:1px solid #2E3037;color:#E7E7EA;font:12.5px/1.2 Instrument Sans,system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.45)';
+    pill.innerHTML = '<span>Hay una versión nueva del CRM.</span>' +
+      '<button type="button" style="border:0;border-radius:999px;padding:7px 13px;cursor:pointer;background:linear-gradient(135deg,#F5A524,#E28A0B);color:#14181F;font:700 12px/1 Instrument Sans,system-ui,sans-serif">Recargar</button>';
+    pill.querySelector('button').addEventListener('click', function () { location.reload(); });
+    document.body.appendChild(pill);
+  }
+  function check() {
+    fetch('/api/health', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+      var build = String((j && j.build) || '');
+      if (!build) return;
+      if (!vista) { vista = build; return; }
+      if (build !== vista) mostrar();
+    }).catch(function () {});
+  }
+  setTimeout(check, 5000);
+  setInterval(check, 90000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) check(); });
+})();
+</script>
+
 <div id="lgcrm-local-pill" title="Comprobando la conexión con el servidor del CRM." style="position:fixed;left:50%;bottom:14px;transform:translateX(-50%);pointer-events:none;z-index:9999;display:flex;align-items:center;gap:7px;padding:7px 12px;border-radius:999px;background:rgba(25,28,34,.94);border:1px solid #2E3037;color:#A9ABB3;font:12px/1 Instrument Sans,system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.4);backdrop-filter:blur(8px)"><span style="width:7px;height:7px;border-radius:50%;background:#56E5A9;display:inline-block"></span>Comprobando servidor…</div>
 <script>
 /* ------------------------------------------------------------------ */
