@@ -182,7 +182,16 @@ destino, ETA, estado y valor). Los filtros por estado, el buscador y las accione
   Si el proveedor elegido para una tarea no tiene clave, el agente cae al de conversación
   general y, si tampoco hay, al primer proveedor con clave (`ai.resolveProvider`).
 - Las **imágenes** del chat se mandan al proveedor de visión (`vision`); los **PDF** solo los
-  lee Anthropic; los **audios** se transcriben con Whisper de OpenAI si hay clave de OpenAI.
+  lee Anthropic.
+- **Voz (Qwen)**: la tarea *Audios y transcripción* decide quién transcribe — Qwen
+  (`qwen-audio-3.1-asr-flash`) o Whisper de OpenAI; si el elegido falla se prueba el otro.
+  Las **notas de voz de WhatsApp** se descargan de Meta, se transcriben en segundo plano y
+  el texto aparece en la conversación (el audio queda adjunto para escucharlo). La ruta
+  `audio` de Ajustes solo admite esos dos proveedores.
+- El agente puede **mandar un audio**: herramienta `enviar_audio` con Qwen TTS
+  (`qwen-audio-3.1-tts-flash`, voz `longanhuan_v3.1` por defecto). El audio se guarda como
+  adjunto y el chat lo muestra con su reproductor. Host y voz se configuran en
+  Ajustes → Inteligencia artificial (`qwen_audio_host`, `qwen_voice`).
 - La tarjeta **Inteligencia artificial** tiene su propio botón **Guardar IA**: guarda claves,
   reparto y modelos sin tocar el resto de ajustes. Muestra la clave enmascarada
   (`sk-…f347fd`), la fecha en que se guardó y un botón **Quitar clave**.
@@ -193,7 +202,7 @@ destino, ETA, estado y valor). Los filtros por estado, el buscador y las accione
 - El modelo rápido o avanzado se elige **automáticamente** (`ai.pickTier`): tareas cortas →
   rápido; análisis, planes o varias preguntas → avanzado.
 - Botón flotante **IA** en todas las pantallas: chat con historial local que llama a
-  `aiAgent`. El agente administra **todos los módulos** con 46 herramientas reales:
+  `aiAgent`. El agente administra **todos los módulos** con 47 herramientas reales:
 
 | Módulo | Herramientas |
 | --- | --- |
@@ -207,7 +216,7 @@ destino, ETA, estado y valor). Los filtros por estado, el buscador y las accione
 | Conversaciones | `listar_conversaciones`, `leer_conversacion`, `responder_conversacion`, `actualizar_conversacion` |
 | Automatizaciones | `listar_automatizaciones`, `crear_automatizacion`, `activar_automatizacion`, `eliminar_automatizacion` |
 | Equipo y metas | `listar_equipo`, `ajustar_meta` |
-| Análisis y mensajería | `resumen_negocio`, `analisis_ventas`, `enviar_whatsapp`, `enviar_whatsapp_audio` |
+| Análisis y mensajería | `resumen_negocio`, `analisis_ventas`, `enviar_whatsapp`, `enviar_whatsapp_audio`, `enviar_audio` |
 
 - Las herramientas de módulos que viven en `app_state` (pipeline, bandeja, conversaciones,
   automatizaciones, equipo, catálogo) escriben sobre la copia del servidor. En simulación la

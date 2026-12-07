@@ -205,6 +205,12 @@ cambios ya persisten en el servidor.
   [x] Pipeline ya crea y mueve oportunidades reales (persistidas).
   [x] Centro de mando: tarjeta "Diseños de pedidos" con los últimos
       archivos, vista previa y descarga.
+  [x] Voz con Qwen: las notas de voz de WhatsApp se descargan de Meta y se
+      transcriben en segundo plano (Qwen ASR o Whisper) para que el texto
+      aparezca en la conversación, con el audio adjunto para escucharlo. La
+      ruta "Audios y transcripción" decide el proveedor y cae al otro si
+      falla. El agente puede generar un audio con Qwen TTS (enviar_audio) y
+      el chat lo reproduce con su reproductor. 47 herramientas.
   [x] Varios proveedores de IA con reparto por tarea: DeepSeek, OpenAI,
       Anthropic, Kimi (Moonshot) y Qwen (Alibaba). En Ajustes se elige qué
       proveedor atiende conversación general, respuestas rápidas, análisis e

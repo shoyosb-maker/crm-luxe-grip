@@ -1854,6 +1854,8 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
 }
 .ai-msg.me .ai-bubble { background: rgba(245, 158, 11, .16); border-color: rgba(245, 158, 11, .3); color: #F7F2E9; }
 .ai-meta { font-size: 9.5px; color: var(--on-variant); }
+.ai-audios { display: flex; flex-direction: column; gap: 6px; }
+.ai-audios audio { width: 100%; max-width: 320px; height: 34px; }
 .ai-steps { display: flex; flex-wrap: wrap; gap: 4px; }
 .ai-step {
   font-size: 9.5px; padding: 3px 8px; border-radius: 99px;
@@ -15039,13 +15041,17 @@ var qrcode = function() {
       function aiProviderOptions(selected, st, info) {
         var list = (info && info.providers) || [];
         var modelos = (info && info.providerModels) || {};
+        var voz = (info && info.voz) || {};
         if (!list.length) list = [{ key: 'deepseek', label: 'DeepSeek' }, { key: 'openai', label: 'OpenAI' }];
         return list.map(function (p) {
           var tiene = Boolean((st.ai_keys || {})[p.key]);
           var m = modelos[p.key] || {};
+          var audioModel = p.key === 'qwen' ? (voz.asrModel || 'qwen ASR')
+            : p.key === 'openai' ? 'whisper-1' : 'sin transcripción';
           return '<option value="' + App.esc(p.key) + '"' +
             (selected === p.key ? ' selected' : '') +
-            ' data-fast="' + App.esc(m.fast || '') + '" data-smart="' + App.esc(m.smart || '') + '">' +
+            ' data-fast="' + App.esc(m.fast || '') + '" data-smart="' + App.esc(m.smart || '') + '"' +
+            ' data-audio="' + App.esc(audioModel) + '">' +
             App.esc(p.label) + (tiene ? ' · con clave' : ' · sin clave') + '</option>';
         }).join('');
       }
@@ -15256,8 +15262,8 @@ var qrcode = function() {
               '<div class="ai-routes">' +
                 ((data.ai && data.ai.tasks) || []).map(function (task) {
                   var prov = (data.ai.routes || {})[task.id] || (s.ai_routes || {})[task.id] || s.ai_provider || 'deepseek';
-                  var modelos = (data.ai.providerModels || {})[prov] || {};
-                  var modelo = task.id === 'fast' ? (modelos.fast || '') : (modelos.smart || '');
+                  var tareasInfo = (data.ai && data.ai.tareas) || {};
+                  var modelo = (tareasInfo[task.id] && tareasInfo[task.id].model) || '';
                   return '<div class="route-row">' +
                     '<div class="route-info"><span class="small strong">' + App.esc(task.label) + '</span>' +
                       '<span class="xs muted">' + App.esc(task.hint || '') + '</span></div>' +
@@ -15281,6 +15287,11 @@ var qrcode = function() {
               '<div class="xs muted" style="margin-top:6px" id="ai-key-state">' + App.esc(aiKeyState(s)) + '</div>' +
               '<div style="margin-top:12px">' +
                 field('Modelo avanzado (opcional)', 'ai_model_smart', s.ai_model_smart, 'text', 'placeholder="auto"') + '</div>' +
+              '<div class="xs muted" style="margin:14px 0 8px">Voz (Qwen): notas de voz de WhatsApp y audios del asistente</div>' +
+              '<div class="ship-two">' +
+                field('Servidor de voz', 'qwen_audio_host', s.qwen_audio_host || 'dashscope-intl.aliyuncs.com') +
+                field('Voz del asistente', 'qwen_voice', s.qwen_voice || 'longanhuan_v3.1') +
+              '</div>' +
               '<div class="flex" style="gap:8px;margin-top:12px;flex-wrap:wrap">' +
                 '<button type="button" class="btn btn-primary btn-sm" data-act="ai-save">' + App.icon('save') + 'Guardar IA</button>' +
                 '<button type="button" class="btn btn-ghost btn-sm" data-act="ai-test">' + App.icon('bolt') + 'Probar</button>' +
@@ -15658,8 +15669,14 @@ var qrcode = function() {
       ? '<div class="ai-meta">' + esc((m.meta.provider || '') + (m.meta.model ? ' · ' + m.meta.model : '') +
           (m.meta.tarea === 'vision' ? ' · imagen' : m.meta.tier ? ' · ' + m.meta.tier : '')) + '</div>'
       : '';
+    var audios = (m.meta && m.meta.audios) || [];
+    var reproductores = audios.length
+      ? '<div class="ai-audios">' + audios.map(function (a) {
+          return '<audio controls preload="none" src="' + esc(a.inlineUrl || a.url || '') + '"></audio>';
+        }).join('') + '</div>'
+      : '';
     return '<div class="ai-msg' + (m.role === 'user' ? ' me' : '') + '">' +
-      '<div class="ai-bubble">' + fmt(m.content) + files + '</div>' + chips + meta + '</div>';
+      '<div class="ai-bubble">' + fmt(m.content) + files + '</div>' + reproductores + chips + meta + '</div>';
   }
 
   /** Markdown mínimo: negritas y viñetas (sin inyectar HTML del modelo). */
@@ -15763,7 +15780,9 @@ var qrcode = function() {
       history.push({
         role: 'assistant',
         content: res.reply,
-        meta: { provider: res.providerLabel || res.provider, model: res.model, tier: res.tier, tarea: res.tarea, steps: res.steps || [] }
+        meta: { provider: res.providerLabel || res.provider, model: res.model, tier: res.tier, tarea: res.tarea,
+          steps: res.steps || [],
+          audios: (res.adjuntos || []).map(function (a) { return { url: a.url, inlineUrl: a.inlineUrl, nombre: a.nombre }; }) }
       });
       save();
       render();
@@ -15900,7 +15919,8 @@ var qrcode = function() {
       apiKey: apiKey,
       modelFast: values.ai_model_fast,
       modelSmart: values.ai_model_smart,
-      routes: routes
+      routes: routes,
+      voice: { host: values.qwen_audio_host, voice: values.qwen_voice }
     }).then(function (res) {
       App.toast(res.accion === 'clave guardada'
         ? 'Clave de ' + res.label + ' guardada en el servidor'
@@ -15923,7 +15943,9 @@ var qrcode = function() {
     var opt = t.options[t.selectedIndex];
     var label = document.getElementById('ai-model-' + task);
     if (!opt || !label) return;
-    label.textContent = (task === 'fast' ? opt.getAttribute('data-fast') : opt.getAttribute('data-smart')) || '';
+    label.textContent = task === 'audio'
+      ? (opt.getAttribute('data-audio') || '')
+      : ((task === 'fast' ? opt.getAttribute('data-fast') : opt.getAttribute('data-smart')) || '');
   });
 
   App.on('ai-clear-key', function (el) {

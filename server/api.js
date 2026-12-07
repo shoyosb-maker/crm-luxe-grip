@@ -12,6 +12,7 @@ const { db, DB_PATH } = require('./db');
 const ai = require('./ai');
 const guiaPdf = require('./guia');
 const emailer = require('./email');
+const voice = require('./voice');
 
 const VERSION = '1.0.0';
 const WAREHOUSE = 'Hub Central';
@@ -387,41 +388,113 @@ function attachmentsFor(refId) {
     .map(attachmentView);
 }
 
-/** Transcripción de audio con Whisper (solo si hay clave de OpenAI). */
-async function transcribeAudio(row) {
-  const key = String(rawSettings().ai_key_openai || '');
-  if (!key) {
-    return { ok: false, error: 'Para entender audios se necesita una clave de OpenAI en Ajustes → Inteligencia artificial (se usa Whisper para transcribir).' };
+/** Ajustes de voz (Qwen ASR/TTS). */
+function voiceSettings() {
+  const s = publicSettings();
+  return {
+    host: s.qwen_audio_host,
+    voice: s.qwen_voice,
+    asrModel: s.qwen_asr_model,
+    ttsModel: s.qwen_tts_model
+  };
+}
+
+/**
+ * Proveedores que saben transcribir, en orden: el elegido para la tarea
+ * "audio" (Ajustes → IA), luego Qwen y OpenAI. Solo los que tienen clave.
+ */
+function audioProviders() {
+  const cfg = aiConfigRaw();
+  const orden = [];
+  if (cfg.routes && cfg.routes.audio) orden.push(cfg.routes.audio);
+  orden.push('qwen', 'openai');
+  const validos = [];
+  for (const p of orden) {
+    if (validos.includes(p)) continue;
+    if (!cfg.keysSet[p]) continue;
+    if (p === 'qwen' || p === 'openai') validos.push(p);
   }
+  return validos;
+}
+
+/** Transcribe con un proveedor concreto. */
+async function transcribeWith(provider, buffer, mime, ext, nombre) {
+  const s = rawSettings();
+  if (provider === 'qwen') {
+    const cfg = voiceSettings();
+    const res = await voice.transcribe({
+      host: cfg.host,
+      apiKey: s.ai_key_qwen,
+      model: cfg.asrModel,
+      buffer,
+      mime,
+      ext
+    });
+    return { ok: true, texto: res.texto, provider: 'qwen', providerLabel: 'Qwen ASR', modelo: cfg.asrModel };
+  }
+  if (provider === 'openai') {
+    const form = new FormData();
+    form.append('file', new Blob([buffer], { type: mime || 'audio/ogg' }), nombre || ('audio.' + (ext || 'ogg')));
+    form.append('model', 'whisper-1');
+    form.append('language', 'es');
+    let res;
+    try {
+      res = await fetch('https://api.openai.com/v1/audio/transcriptions', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + s.ai_key_openai },
+        body: form,
+        signal: AbortSignal.timeout(60000)
+      });
+    } catch (err) {
+      throw new Error('No se pudo transcribir con Whisper: ' + String((err && err.message) || err));
+    }
+    const raw = await res.text();
+    let data = null;
+    try { data = raw ? JSON.parse(raw) : null; } catch (err) { data = null; }
+    if (!res.ok) {
+      const detalle = (data && data.error && data.error.message) || raw.slice(0, 160);
+      throw new Error('Whisper rechazó el audio: ' + detalle);
+    }
+    const texto = String((data && data.text) || '').trim();
+    if (!texto) throw new Error('Whisper no devolvió texto.');
+    return { ok: true, texto, provider: 'openai', providerLabel: 'Whisper', modelo: 'whisper-1' };
+  }
+  throw new Error('Ese proveedor no transcribe audio.');
+}
+
+/**
+ * Transcribe un audio probando los proveedores disponibles (Qwen ASR o
+ * Whisper). Si todo falla devuelve { ok:false, error } con el detalle.
+ */
+async function transcribeBuffer(buffer, mime, ext, nombre) {
+  if (!buffer || !buffer.length) return { ok: false, error: 'El audio está vacío.' };
+  const candidatos = audioProviders();
+  if (!candidatos.length) {
+    return {
+      ok: false,
+      error: 'Para entender audios carga una clave de Qwen (ASR) o de OpenAI (Whisper) en Ajustes → Inteligencia artificial.'
+    };
+  }
+  const fallos = [];
+  for (const provider of candidatos) {
+    try {
+      return await transcribeWith(provider, buffer, mime, ext, nombre);
+    } catch (err) {
+      fallos.push((provider === 'qwen' ? 'Qwen' : 'Whisper') + ': ' + ((err && err.message) || err));
+    }
+  }
+  return { ok: false, error: fallos.join(' · ') };
+}
+
+/** Transcripción de un adjunto de audio guardado en el CRM. */
+async function transcribeAudio(row) {
   let buffer;
   try {
     buffer = fs.readFileSync(path.join(FILES_DIR, row.id + '.' + row.ext));
   } catch (err) {
     return { ok: false, error: 'No se pudo leer el audio adjunto.' };
   }
-  const form = new FormData();
-  form.append('file', new Blob([buffer], { type: row.mime }), row.nombre || ('audio.' + row.ext));
-  form.append('model', 'whisper-1');
-  form.append('language', 'es');
-  let res;
-  try {
-    res = await fetch('https://api.openai.com/v1/audio/transcriptions', {
-      method: 'POST',
-      headers: { Authorization: 'Bearer ' + key },
-      body: form,
-      signal: AbortSignal.timeout(60000)
-    });
-  } catch (err) {
-    return { ok: false, error: 'No se pudo transcribir el audio: ' + String((err && err.message) || err) };
-  }
-  const raw = await res.text();
-  let data = null;
-  try { data = raw ? JSON.parse(raw) : null; } catch (err) { data = null; }
-  if (!res.ok) {
-    const detalle = (data && data.error && data.error.message) || raw.slice(0, 160);
-    return { ok: false, error: 'Whisper rechazó el audio: ' + detalle };
-  }
-  return { ok: true, texto: String((data && data.text) || '').trim() };
+  return transcribeBuffer(buffer, row.mime, row.ext, row.nombre);
 }
 
 /* ------------------------------------------------------------------ */
@@ -536,6 +609,10 @@ function publicSettings() {
       return acc;
     }, {}),
     ai_routes: aiRoutes(s),
+    qwen_audio_host: s.qwen_audio_host || voice.hostOf(''),
+    qwen_voice: s.qwen_voice || voice.DEFAULT_VOICE,
+    qwen_asr_model: s.qwen_asr_model || voice.DEFAULT_ASR,
+    qwen_tts_model: s.qwen_tts_model || voice.DEFAULT_TTS,
     ai_model_fast: s.ai_model_fast || '',
     ai_model_smart: s.ai_model_smart || ''
   };
@@ -1708,6 +1785,7 @@ const SETTING_KEYS = new Set([
   'email_from', 'email_from_name', 'email_user', 'email_host', 'email_port', 'email_reply_to',
   'ship_from_name', 'ship_from_line1', 'ship_from_city', 'ship_from_phone', 'ship_from_email',
   'ai_provider', 'ai_api_key', 'ai_key_deepseek', 'ai_key_openai', 'ai_key_anthropic', 'ai_key_kimi', 'ai_key_qwen',
+  'qwen_audio_host', 'qwen_voice', 'qwen_asr_model', 'qwen_tts_model',
   'ai_model_fast', 'ai_model_smart'
 ]);
 
@@ -1849,7 +1927,7 @@ function waMessageText(msg) {
   }
   if (m.document) return '[documento: ' + String(m.document.filename || 'archivo') + ']' + (m.document.caption ? ' · ' + m.document.caption : '');
   if (m.image) return '[imagen]' + (m.image.caption ? ' · ' + m.image.caption : '');
-  if (m.audio || m.voice) return '[audio]';
+  if (m.audio || m.voice) return '[audio de voz]';
   if (m.video) return '[video]' + (m.video.caption ? ' · ' + m.video.caption : '');
   if (m.sticker) return '[sticker]';
   if (m.location) return '[ubicación]';
@@ -1863,6 +1941,103 @@ function waNextThreadId(threads) {
     if (Number.isFinite(n) && n > max) max = n;
   });
   return 'CNV-' + (max + 1);
+}
+
+/** Descarga un audio (o cualquier archivo) recibido por WhatsApp. */
+async function descargarMediaWhatsApp(mediaId) {
+  const s = publicSettings();
+  const token = String(s.wa_token || '');
+  if (!token) throw new Error('Falta el Access Token de WhatsApp en Ajustes.');
+  let info;
+  try {
+    info = await fetch('https://graph.facebook.com/v20.0/' + encodeURIComponent(mediaId), {
+      headers: { Authorization: 'Bearer ' + token },
+      signal: AbortSignal.timeout(30000)
+    });
+  } catch (err) {
+    throw new Error('No se pudo consultar el audio en Meta: ' + String((err && err.message) || err));
+  }
+  const metaRaw = await info.text();
+  let meta = null;
+  try { meta = metaRaw ? JSON.parse(metaRaw) : null; } catch (err) { meta = null; }
+  if (!info.ok || !meta || !meta.url) {
+    const detalle = (meta && meta.error && meta.error.message) || metaRaw.slice(0, 160);
+    throw new Error('Meta no entregó el audio: ' + detalle);
+  }
+  let bin;
+  try {
+    bin = await fetch(meta.url, {
+      headers: { Authorization: 'Bearer ' + token },
+      signal: AbortSignal.timeout(60000)
+    });
+  } catch (err) {
+    throw new Error('No se pudo descargar el audio de Meta: ' + String((err && err.message) || err));
+  }
+  if (!bin.ok) throw new Error('Meta rechazó la descarga del audio (' + bin.status + ').');
+  const buffer = Buffer.from(await bin.arrayBuffer());
+  return { buffer, mime: String(meta.mime_type || 'audio/ogg') };
+}
+
+/**
+ * Transcribe en segundo plano las notas de voz que llegan por WhatsApp:
+ * descarga el audio, lo transcribe (Qwen ASR o Whisper), guarda el archivo
+ * como adjunto y deja el texto en el mensaje.
+ */
+function scheduleAudioTranscriptions(lista) {
+  if (!Array.isArray(lista) || !lista.length) return;
+  setTimeout(async () => {
+    for (const item of lista) {
+      let media = null;
+      let tr = null;
+      let error = '';
+      try {
+        media = await descargarMediaWhatsApp(item.mediaId);
+        const ext = voice.formatOf(media.mime, 'ogg') || 'ogg';
+        tr = await transcribeBuffer(media.buffer, media.mime, ext, 'audio-' + item.msgId);
+        if (!tr || !tr.ok) error = (tr && tr.error) || 'sin texto';
+      } catch (err) {
+        error = String((err && err.message) || err);
+      }
+
+      try {
+        const chats = chatsState();
+        const slot = chats.chatThreads[item.threadId];
+        const msg = slot && Array.isArray(slot.messages)
+          ? slot.messages.find((m) => m && m.id === item.msgId) : null;
+        if (!msg) continue;
+
+        if (tr && tr.ok && media) {
+          const ext = voice.formatOf(media.mime, 'ogg') || 'ogg';
+          try {
+            msg.adjunto = createAttachment({
+              scope: 'chat',
+              refId: item.threadId,
+              nombre: 'audio-' + item.msgId + '.' + ext,
+              mime: media.mime,
+              data: 'data:' + media.mime + ';base64,' + media.buffer.toString('base64')
+            }).attachment;
+          } catch (err) {
+            console.error('Audio no guardado como adjunto: ' + err.message);
+          }
+          msg.texto = tr.texto;
+          msg.meta = 'Transcrito con ' + tr.providerLabel;
+        } else {
+          msg.texto = '[audio de voz]';
+          msg.meta = 'No se pudo transcribir: ' + (error || 'sin detalle');
+        }
+
+        const thread = chats.threads.find((t) => t.id === item.threadId);
+        if (thread) {
+          thread.ultimo = msg.texto.slice(0, 120);
+          if (slot.thread) slot.thread.ultimo = thread.ultimo;
+        }
+        chatsPersist(chats.data, chats.threads, chats.chatThreads);
+        console.log('Audio ' + item.msgId + (tr && tr.ok ? ' transcrito con ' + tr.providerLabel : ' sin transcribir: ' + error));
+      } catch (err) {
+        console.error('No se pudo guardar la transcripción (' + item.msgId + '): ' + ((err && err.message) || err));
+      }
+    }
+  }, 1200);
 }
 
 function waRecomputeCounts(threads) {
@@ -1887,6 +2062,7 @@ function ingestWhatsAppMessages(data) {
   if (String(cuerpo.object || '') !== 'whatsapp_business_account') return [];
   const entradas = Array.isArray(cuerpo.entry) ? cuerpo.entry : [];
   const nuevos = [];
+  const pendientesAudio = [];
   let cambio = false;
   const chats = chatsState();
 
@@ -1929,6 +2105,7 @@ function ingestWhatsAppMessages(data) {
 
         const texto = waMessageText(msg);
         const cuando = msg.timestamp ? new Date(Number(msg.timestamp) * 1000).toISOString() : nowIso();
+        const audioMeta = msg.audio || msg.voice || null;
         const registro = {
           id: 'MSG-' + Date.now().toString(36).toUpperCase() + '-' + String(slot.messages.length + 1),
           conversationId: thread.id,
@@ -1942,6 +2119,15 @@ function ingestWhatsAppMessages(data) {
           fecha: cuando,
           meta: ''
         };
+        if (audioMeta && audioMeta.id) {
+          registro.meta = 'Audio de voz · transcribiendo…';
+          pendientesAudio.push({
+            threadId: thread.id,
+            msgId: registro.id,
+            mediaId: String(audioMeta.id),
+            mime: String(audioMeta.mime_type || '')
+          });
+        }
         slot.messages.push(registro);
         slot.thread = slot.thread || {};
         slot.thread.ultimo = texto;
@@ -1967,6 +2153,7 @@ function ingestWhatsAppMessages(data) {
     }
     chatsPersist(chats.data, chats.threads, chats.chatThreads);
   }
+  scheduleAudioTranscriptions(pendientesAudio);
   return nuevos;
 }
 
@@ -2313,6 +2500,19 @@ const AI_TOOLS = [
     parameters: {
       type: 'object',
       properties: { agrupar_por: { type: 'string', enum: ['estado', 'mes'] } }
+    }
+  },
+  {
+    name: 'enviar_audio',
+    description: 'Genera un audio con la voz del asistente (Qwen TTS) y lo deja en el chat para escucharlo. ' +
+      'Úsalo cuando el usuario pida "mándame un audio", "dime esto en voz" o similar.',
+    parameters: {
+      type: 'object',
+      properties: {
+        texto: { type: 'string', description: 'Lo que debe decir el audio (máx. 1200 caracteres)' },
+        voz: { type: 'string', description: 'Nombre de la voz; si se omite se usa la configurada' }
+      },
+      required: ['texto']
     }
   },
   {
@@ -2917,7 +3117,9 @@ const AI_SYSTEM = [
   '6) Si el cliente pide su guía o su número de seguimiento, usa enviar_guia con el id de la conversación: genera el PDF de la etiqueta y lo adjunta al mensaje. Después confirma el número de guía.',
   '7) Si una herramienta devuelve error (por ejemplo WhatsApp sin configurar), explica qué falta y cómo resolverlo.',
   '8) Al terminar, resume en 1-3 líneas qué hiciste, en qué módulo quedó el cambio y qué datos usaste.',
-  '9) Si la orden llega por WhatsApp, contesta en texto plano y muy breve (máximo 6 líneas), sin tablas ni markdown.'
+  '9) Si la orden llega por WhatsApp, contesta en texto plano y muy breve (máximo 6 líneas), sin tablas ni markdown.',
+  '10) Los audios que llegan se transcriben solos y el texto aparece en la conversación: si la transcripción falla, pide que lo repitan por escrito.',
+  '11) Si el usuario pide un audio ("mándame un audio", "dime esto en voz"), usa enviar_audio con el texto exacto que debe decirse; el audio queda en el chat.'
 ].join(' ');
 
 function readStateSection(key) {
@@ -3002,12 +3204,17 @@ function aiConfig() {
     keysUpdated[key] = String(s['ai_key_updated_' + key] || '');
   }
   const routes = cfg.routes;
+  const voz = voiceSettings();
   const porTarea = {};
   for (const task of ai.TASKS) {
-    porTarea[task.id] = {
-      provider: routes[task.id],
-      model: ai.modelFor(routes[task.id], task.id === 'fast' ? 'fast' : 'smart', cfg.models[routes[task.id]])
-    };
+    const prov = routes[task.id];
+    let modelo;
+    if (task.id === 'audio') {
+      modelo = prov === 'qwen' ? voz.asrModel : prov === 'openai' ? 'whisper-1' : 'sin transcripción';
+    } else {
+      modelo = ai.modelFor(prov, task.id === 'fast' ? 'fast' : 'smart', cfg.models[prov]);
+    }
+    porTarea[task.id] = { provider: prov, model: modelo };
   }
   const providerModels = {};
   for (const key of Object.keys(ai.PROVIDERS)) {
@@ -3027,6 +3234,7 @@ function aiConfig() {
     tareas: porTarea,
     tasks: ai.TASKS,
     providerModels,
+    voz,
     models: {
       fast: ai.modelFor(cfg.provider, 'fast', cfg.models[cfg.provider]),
       smart: ai.modelFor(cfg.provider, 'smart', cfg.models[cfg.provider])
@@ -3098,6 +3306,14 @@ function aiSaveConfig(payload) {
     };
   }
   upsert.run('ai_models', JSON.stringify(overrides));
+
+  // Voz de Qwen (ASR/TTS): host, voz y modelos.
+  if (p.voice && typeof p.voice === 'object') {
+    if (p.voice.host !== undefined) upsert.run('qwen_audio_host', text(p.voice.host, 120));
+    if (p.voice.voice !== undefined) upsert.run('qwen_voice', text(p.voice.voice, 60));
+    if (p.voice.asrModel !== undefined) upsert.run('qwen_asr_model', text(p.voice.asrModel, 80));
+    if (p.voice.ttsModel !== undefined) upsert.run('qwen_tts_model', text(p.voice.ttsModel, 80));
+  }
 
   return Object.assign({ ok: true, accion, provider }, aiConfig());
 }
@@ -4606,6 +4822,39 @@ async function executeAiTool(name, args) {
         aviso: 'Es un borrador de la Bandeja IA: no se ha enviado. Revísalo y envíalo con enviar_borrador.'
       };
     }
+    case 'enviar_audio': {
+      const dicho = text(a.texto, 1200);
+      if (!dicho) return { ok: false, error: 'Falta el texto del audio.' };
+      const keyQwen = String(rawSettings().ai_key_qwen || '');
+      if (!keyQwen) {
+        return { ok: false, error: 'Para generar audio se necesita la clave de Qwen en Ajustes → Inteligencia artificial.' };
+      }
+      const cfgVoz = voiceSettings();
+      try {
+        const audio = await voice.synthesize({
+          host: cfgVoz.host,
+          apiKey: keyQwen,
+          model: cfgVoz.ttsModel,
+          voice: text(a.voz, 60) || cfgVoz.voice,
+          text: dicho,
+          format: 'wav'
+        });
+        const adjunto = createAttachment({
+          scope: 'ai',
+          refId: '',
+          nombre: 'voz-' + Date.now() + '.wav',
+          mime: audio.mime,
+          data: 'data:' + audio.mime + ';base64,' + audio.buffer.toString('base64')
+        }).attachment;
+        return {
+          ok: true,
+          adjunto,
+          aviso: 'Audio generado (' + Math.round(audio.buffer.length / 1024) + ' KB). Ya se puede escuchar en el chat.'
+        };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    }
     case 'enviar_correo': {
       try {
         const res = await enviarCorreo({
@@ -5102,9 +5351,15 @@ async function aiAgent(payload) {
     ok: !(s.result && s.result.ok === false),
     detalle: s.result && s.result.error ? s.result.error : ''
   }));
+  // Audios generados por la herramienta enviar_audio: el chat los reproduce.
+  const audiosGenerados = result.steps
+    .map((s) => (s.result && s.result.adjunto) || null)
+    .filter(Boolean)
+    .slice(0, 3);
   return {
     ok: true,
     reply: result.text,
+    adjuntos: audiosGenerados,
     provider,
     providerLabel: info.label,
     model,
