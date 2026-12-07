@@ -163,6 +163,21 @@ Si Meta rechaza el archivo (tipo no admitido, token inválido, número sin opt-i
 Ejemplo de orden al agente: *"El cliente Héctor pide su guía, envíale la guía por WhatsApp"*.
 La RPC también está expuesta como `sendGuideToChat`.
 
+#### Órdenes a la IA desde WhatsApp
+
+Los mensajes entrantes del webhook se guardan en **Conversaciones** (creando el hilo por teléfono,
+sin duplicar: se descarta el mismo `wamid`). Si el remitente está en la lista
+**Ajustes → Mensajería Meta → "Números autorizados para órdenes de la IA"** (`wa_command_phones`),
+el texto se pasa al agente y su respuesta se devuelve por WhatsApp y queda en el hilo:
+
+| Detalle | Comportamiento |
+| --- | --- |
+| Autorización | Solo los números de esa lista (separados por coma). Cualquier otro número entra como conversación normal y no ejecuta nada |
+| Meta responde rápido | El webhook devuelve `200` al instante; el agente se ejecuta después (`setTimeout`) |
+| Límite | 30 órdenes por hora y número |
+| Registro | La respuesta se guarda como mensaje saliente; si el envío falla queda con estado `error` y el motivo en `meta` |
+| Pruebas | Con el número de prueba de Meta: agrega tu número como destinatario y escríbele |
+
 #### Adjuntos en el chat de IA
 
 El botón de clip (o arrastrar un archivo sobre el chat) adjunta audio, imagen, PDF o texto.

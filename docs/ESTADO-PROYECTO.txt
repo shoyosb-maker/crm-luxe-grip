@@ -382,6 +382,14 @@ cambios ya persisten en el servidor.
       clave de OpenAI; si el proveedor no puede, lo explica. En
       Conversaciones el adjunto queda en el mensaje (imagen, reproductor o
       archivo) y se envía en modo simulación.
+  [x] WhatsApp como canal de trabajo: el webhook ahora guarda los
+      mensajes entrantes en Conversaciones (hilo por teléfono, sin
+      duplicar por wamid, contadores recalculados) y responde 200 a Meta
+      al instante. Si el remitente está en wa_command_phones (Ajustes >
+      Mensajería Meta), el texto se pasa al agente y su respuesta se
+      envía por WhatsApp y queda en el hilo como saliente (estado
+      enviado o error con el motivo). Límite de 30 órdenes por hora y
+      número; los números no autorizados entran como conversación normal.
   [x] Enviar la guía al cliente desde la conversación: herramienta
       enviar_guia (RPC sendGuideToChat) que identifica la conversación y
       el envío (por guía o por la cuenta del chat), genera el PDF de la

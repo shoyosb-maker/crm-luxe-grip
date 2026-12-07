@@ -504,6 +504,7 @@ function publicSettings() {
     ig_token: s.ig_token || '',
     wa_phone_id: s.wa_phone_id || '',
     wa_token: s.wa_token || '',
+    wa_command_phones: s.wa_command_phones || '',
     ship_from_name: s.ship_from_name || 'Luxe Grip',
     ship_from_line1: s.ship_from_line1 || '',
     ship_from_city: s.ship_from_city || '',
@@ -1622,8 +1623,8 @@ const SETTING_KEYS = new Set([
   'brand_name', 'brand_monogram', 'brand_tagline', 'allowed_emails', 'owner_email', 'dry_run',
   'daily_cap', 'batch_size', 'inbox_label', 'sender_name', 'meta_q4', 'default_zip', 'usps_api_key',
   'meta_app_id', 'meta_verify_token', 'meta_app_secret', 'meta_page_id', 'meta_page_token',
-  'ig_account_id', 'ig_token', 'wa_phone_id', 'wa_token', 'ship_from_name', 'ship_from_line1',
-  'ship_from_city', 'ship_from_phone', 'ship_from_email',
+  'ig_account_id', 'ig_token', 'wa_phone_id', 'wa_token', 'wa_command_phones',
+  'ship_from_name', 'ship_from_line1', 'ship_from_city', 'ship_from_phone', 'ship_from_email',
   'ai_provider', 'ai_api_key', 'ai_key_deepseek', 'ai_key_openai', 'ai_key_anthropic',
   'ai_model_fast', 'ai_model_smart'
 ]);
@@ -1734,6 +1735,246 @@ function summarizeMetaEvent(data) {
   return { objectType, kind: objectType || 'evento', summary };
 }
 
+/* --- WhatsApp: mensajes entrantes y órdenes para la IA ---------------- */
+
+function waDigits(value) {
+  return String(value || '').replace(/[^0-9]/g, '');
+}
+
+/** Texto legible de un mensaje de WhatsApp Cloud API. */
+function waMessageText(msg) {
+  const m = msg || {};
+  if (m.text && m.text.body) return String(m.text.body);
+  if (m.button && m.button.text) return String(m.button.text);
+  if (m.interactive) {
+    const i = m.interactive;
+    if (i.button_reply && i.button_reply.title) return String(i.button_reply.title);
+    if (i.list_reply && i.list_reply.title) return String(i.list_reply.title);
+  }
+  if (m.document) return '[documento: ' + String(m.document.filename || 'archivo') + ']' + (m.document.caption ? ' · ' + m.document.caption : '');
+  if (m.image) return '[imagen]' + (m.image.caption ? ' · ' + m.image.caption : '');
+  if (m.audio || m.voice) return '[audio]';
+  if (m.video) return '[video]' + (m.video.caption ? ' · ' + m.video.caption : '');
+  if (m.sticker) return '[sticker]';
+  if (m.location) return '[ubicación]';
+  return '[' + String(m.type || 'mensaje') + ']';
+}
+
+function waNextThreadId(threads) {
+  let max = 4000;
+  (threads || []).forEach((t) => {
+    const n = Number(String(t.id || '').replace(/[^0-9]/g, ''));
+    if (Number.isFinite(n) && n > max) max = n;
+  });
+  return 'CNV-' + (max + 1);
+}
+
+function waRecomputeCounts(threads) {
+  const noLeidos = threads.reduce((n, t) => n + (Number(t.no_leidos) || 0), 0);
+  return {
+    todos: threads.length,
+    noLeidos,
+    abiertos: threads.filter((t) => t.estado === 'abierto').length,
+    pendientes: threads.filter((t) => t.estado === 'pendiente').length,
+    cerrados: threads.filter((t) => t.estado === 'cerrado').length,
+    total: threads.length,
+    sin_leer: noLeidos
+  };
+}
+
+/**
+ * Guarda en Conversaciones los mensajes que llegan por el webhook de WhatsApp.
+ * Devuelve la lista de mensajes nuevos para poder pasarlos al agente.
+ */
+function ingestWhatsAppMessages(data) {
+  const cuerpo = data || {};
+  if (String(cuerpo.object || '') !== 'whatsapp_business_account') return [];
+  const entradas = Array.isArray(cuerpo.entry) ? cuerpo.entry : [];
+  const nuevos = [];
+  let cambio = false;
+  const chats = chatsState();
+
+  for (const entrada of entradas) {
+    const cambios = Array.isArray(entrada.changes) ? entrada.changes : [];
+    for (const ch of cambios) {
+      const valor = ch && ch.value ? ch.value : null;
+      if (!valor || !Array.isArray(valor.messages) || !valor.messages.length) continue;
+      const contactos = Array.isArray(valor.contacts) ? valor.contacts : [];
+      for (const msg of valor.messages) {
+        const tel = waDigits(msg.from || (contactos[0] && contactos[0].wa_id));
+        if (!tel) continue;
+        const perfil = (contactos.find((c) => waDigits(c.wa_id) === tel) || contactos[0] || {}).profile || {};
+        const nombre = String(perfil.name || '').trim() || ('+' + tel);
+        let thread = chats.threads.find((t) => waDigits(t.telefono) === tel) || null;
+        if (!thread) {
+          const cuenta = db.prepare("SELECT * FROM accounts WHERE REPLACE(REPLACE(REPLACE(telefono, ' ', ''), '-', ''), '+', '') = ?").get(tel);
+          thread = {
+            id: waNextThreadId(chats.threads),
+            canal: 'whatsapp',
+            participante: nombre,
+            handle: '+' + tel,
+            telefono: tel,
+            accountId: cuenta ? cuenta.id : '',
+            cuenta: cuenta ? cuenta.nombre : '',
+            contacto: nombre,
+            estado: 'abierto',
+            asignado: '',
+            no_leidos: 0,
+            ultimo: '',
+            ultima_fecha: ''
+          };
+          chats.threads.push(thread);
+          chats.chatThreads[thread.id] = { thread: Object.assign({}, thread), messages: [], horasDesdeEntrante: 0, ventanaAbierta: true, cuentas: [] };
+          cambio = true;
+        }
+        const slot = chats.chatThreads[thread.id] || (chats.chatThreads[thread.id] = { thread: Object.assign({}, thread), messages: [] });
+        slot.messages = Array.isArray(slot.messages) ? slot.messages : [];
+        if (slot.messages.some((m) => m && m.externo_msg_id === msg.id)) continue;
+
+        const texto = waMessageText(msg);
+        const cuando = msg.timestamp ? new Date(Number(msg.timestamp) * 1000).toISOString() : nowIso();
+        const registro = {
+          id: 'MSG-' + Date.now().toString(36).toUpperCase() + '-' + String(slot.messages.length + 1),
+          conversationId: thread.id,
+          canal: 'whatsapp',
+          direccion: 'entrante',
+          autor: nombre,
+          texto,
+          adjunto: '',
+          externo_msg_id: String(msg.id || ''),
+          estado: 'recibido',
+          fecha: cuando,
+          meta: ''
+        };
+        slot.messages.push(registro);
+        slot.thread = slot.thread || {};
+        slot.thread.ultimo = texto;
+        slot.thread.ultima_fecha = cuando;
+        slot.thread.estado = 'abierto';
+        slot.thread.no_leidos = (Number(slot.thread.no_leidos) || 0) + 1;
+        thread.ultimo = texto;
+        thread.ultima_fecha = cuando;
+        thread.estado = 'abierto';
+        thread.no_leidos = (Number(thread.no_leidos) || 0) + 1;
+        nuevos.push({ threadId: thread.id, telefono: tel, autor: nombre, texto, fecha: cuando });
+        cambio = true;
+      }
+    }
+  }
+
+  if (cambio) {
+    chats.data.counts = waRecomputeCounts(chats.threads);
+    if (Array.isArray(chats.data.canales)) {
+      chats.data.canales = chats.data.canales.map((c) => Object.assign({}, c, {
+        hilos: chats.threads.filter((t) => t.canal === c.key).length
+      }));
+    }
+    chatsPersist(chats.data, chats.threads, chats.chatThreads);
+  }
+  return nuevos;
+}
+
+/** Números autorizados para darle órdenes al agente por WhatsApp. */
+function waCommandPhones() {
+  return String(rawSettings().wa_command_phones || '')
+    .split(/[,;\n]+/)
+    .map(waDigits)
+    .filter((n) => n.length >= 8);
+}
+
+/** Presupuesto simple para no encadenar órdenes sin control. */
+const WA_COMMAND_BUDGET = new Map();
+function waCommandAllowed(tel) {
+  const ahora = Date.now();
+  const usos = (WA_COMMAND_BUDGET.get(tel) || []).filter((t) => ahora - t < 3600000);
+  if (usos.length >= 30) return false;
+  usos.push(ahora);
+  WA_COMMAND_BUDGET.set(tel, usos);
+  return true;
+}
+
+/** Añade la respuesta del agente al hilo (aunque el envío falle). */
+function waAppendOutgoing(threadId, texto, estado, meta, externo) {
+  const chats = chatsState();
+  const thread = conversationRow(chats.threads, threadId);
+  const slot = chats.chatThreads[threadId];
+  if (!slot) return;
+  const msg = {
+    id: 'MSG-' + Date.now().toString(36).toUpperCase(),
+    conversationId: threadId,
+    canal: 'whatsapp',
+    direccion: 'saliente',
+    autor: 'Agente IA',
+    texto,
+    adjunto: '',
+    externo_msg_id: externo || '',
+    estado,
+    fecha: nowIso(),
+    meta: meta || ''
+  };
+  slot.messages = Array.isArray(slot.messages) ? slot.messages : [];
+  slot.messages.push(msg);
+  slot.thread = slot.thread || {};
+  slot.thread.ultimo = texto.slice(0, 120);
+  slot.thread.ultima_fecha = msg.fecha;
+  slot.thread.no_leidos = 0;
+  if (thread) {
+    thread.ultimo = msg.texto.slice(0, 120);
+    thread.ultima_fecha = msg.fecha;
+    thread.no_leidos = 0;
+  }
+  chats.data.counts = waRecomputeCounts(chats.threads);
+  chatsPersist(chats.data, chats.threads, chats.chatThreads);
+}
+
+/** Ejecuta una orden recibida por WhatsApp y contesta por el mismo canal. */
+async function runWhatsAppCommand(item) {
+  const autorizados = waCommandPhones();
+  if (!autorizados.includes(item.telefono)) return;
+  if (!waCommandAllowed(item.telefono)) {
+    waAppendOutgoing(item.threadId, 'Demasiadas órdenes seguidas. Espera unos minutos.', 'error', 'Límite de 30 órdenes por hora');
+    return;
+  }
+
+  let respuesta;
+  try {
+    const res = await aiAgent({ history: [{ role: 'user', content: item.texto }], attachments: [] });
+    respuesta = String((res && res.reply) || 'Sin respuesta del agente.').slice(0, 3900);
+  } catch (err) {
+    respuesta = 'No pude procesar la orden: ' + String((err && err.message) || err);
+  }
+
+  let estado = 'error';
+  let meta = '';
+  let externo = '';
+  try {
+    const envio = await enviarWhatsApp({ telefono: item.telefono, mensaje: respuesta });
+    if (envio.ok) {
+      estado = 'enviado';
+      externo = envio.mensaje_id || '';
+    } else {
+      meta = envio.error || 'No se pudo enviar la respuesta';
+    }
+  } catch (err) {
+    meta = String((err && err.message) || err);
+  }
+  waAppendOutgoing(item.threadId, respuesta, estado, meta, externo);
+}
+
+/** Se lanza sin await: el webhook debe responder 200 a Meta en seguida. */
+function scheduleWhatsAppCommands(items) {
+  if (!items || !items.length) return;
+  const autorizados = waCommandPhones();
+  if (!autorizados.length) return;
+  setTimeout(() => {
+    items.forEach((item) => {
+      if (!autorizados.includes(item.telefono)) return;
+      runWhatsAppCommand(item).catch((err) => console.error('Orden por WhatsApp: ' + String((err && err.message) || err)));
+    });
+  }, 0);
+}
+
+
 /** GET de verificación que Meta usa al guardar la Callback URL. */
 function webhookVerify(params) {
   const token = String(rawSettings().meta_verify_token || '');
@@ -1790,10 +2031,21 @@ function webhookReceive(rawBody, headers, ip) {
     signatureOk: sig === true,
     ip: ip
   });
+
+  // Los mensajes entrantes se guardan en Conversaciones y, si vienen de un
+  // número autorizado, se pasan al agente (sin bloquear la respuesta a Meta).
+  let ingeridos = [];
+  try {
+    ingeridos = ingestWhatsAppMessages(data);
+    if (ingeridos.length) scheduleWhatsAppCommands(ingeridos);
+  } catch (err) {
+    console.error('No se pudieron guardar los mensajes entrantes: ' + String((err && err.message) || err));
+  }
+
   return {
     ok: true,
     status: 200,
-    body: { received: true, mode: webhookMode(), signed: sig === true, object: info.objectType }
+    body: { received: true, mode: webhookMode(), signed: sig === true, object: info.objectType, mensajes: ingeridos.length }
   };
 }
 
@@ -2544,7 +2796,8 @@ const AI_SYSTEM = [
   '5) En modo simulación (dry run) los envíos no salen: quedan como simulados. Dilo cuando aplique.',
   '6) Si el cliente pide su guía o su número de seguimiento, usa enviar_guia con el id de la conversación: genera el PDF de la etiqueta y lo adjunta al mensaje. Después confirma el número de guía.',
   '7) Si una herramienta devuelve error (por ejemplo WhatsApp sin configurar), explica qué falta y cómo resolverlo.',
-  '8) Al terminar, resume en 1-3 líneas qué hiciste, en qué módulo quedó el cambio y qué datos usaste.'
+  '8) Al terminar, resume en 1-3 líneas qué hiciste, en qué módulo quedó el cambio y qué datos usaste.',
+  '9) Si la orden llega por WhatsApp, contesta en texto plano y muy breve (máximo 6 líneas), sin tablas ni markdown.'
 ].join(' ');
 
 function readStateSection(key) {

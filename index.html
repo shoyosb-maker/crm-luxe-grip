@@ -14182,9 +14182,12 @@ var qrcode = function() {
                 field('Instagram Access Token', 'ig_token', s.ig_token) +
                 field('WhatsApp Phone Number ID', 'wa_phone_id', s.wa_phone_id) +
                 field('WhatsApp Access Token', 'wa_token', s.wa_token) +
+                field('Números autorizados para órdenes de la IA', 'wa_command_phones', s.wa_command_phones, 'text', 'placeholder="+1 713 555 0188, +1 512 555 0100"') +
               '</div>' +
               '<div class="banner info" style="margin-top:12px">' + App.icon('info') +
                 '<div>Los mensajes entrantes llegan solos por el webhook. La URL para pegarla en Meta está en Conversaciones → Webhook.</div></div>' +
+              '<div class="banner info" style="margin-top:8px">' + App.icon('auto_awesome') +
+                '<div>Solo los números de esa lista pueden darle órdenes al agente por WhatsApp. Cualquier otro número entra como conversación normal y no toca el CRM.</div></div>' +
             '</div>' +
 
             '<div class="card">' +
