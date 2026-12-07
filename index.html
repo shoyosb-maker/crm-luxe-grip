@@ -1542,6 +1542,23 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
   .route-row { grid-template-areas: "info" "select" "model"; grid-template-columns: 1fr; gap: 6px; }
   .route-row .mono { text-align: left; }
 }
+.ai-prov-list { display: flex; flex-direction: column; gap: 8px; }
+.ai-prov {
+  display: grid; gap: 8px; padding: 10px 11px;
+  background: var(--container); border: 1px solid var(--outline-variant); border-radius: var(--radius);
+}
+.ai-prov.on { border-color: rgba(93, 230, 255, .35); }
+.ai-prov-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ai-prov-head .ms { font-size: 18px; color: var(--on-variant); }
+.ai-prov.on .ai-prov-head .ms { color: var(--primary); }
+.ai-prov-head .grow { flex: 1 1 auto; min-width: 0; }
+.ai-prov-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: end; }
+.ai-prov-grid .field-key { grid-column: 1 / -1; }
+.ai-prov-grid .field > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ai-prov-grid input { padding: 7px 8px; font-size: 12.5px; }
+@media (max-width: 480px) {
+  .ai-prov-grid { grid-template-columns: 1fr; }
+}
 @media (max-width: 720px) {
   .order-grid { grid-template-columns: 1fr; }
   .order-mini-grid { grid-template-columns: 1fr; }
@@ -15010,21 +15027,6 @@ var qrcode = function() {
 (function () {
   'use strict';
 
-  /** Texto de estado de la clave del proveedor elegido. */
-  function aiKeyState(s) {
-    var p = s.ai_provider || 'deepseek';
-    var label = { deepseek: 'DeepSeek', openai: 'OpenAI', anthropic: 'Anthropic', kimi: 'Kimi', qwen: 'Qwen' }[p] || p;
-    var tiene = Boolean((s.ai_keys || {})[p]);
-    if (!tiene) {
-      return 'Sin clave para ' + label + '. Pega la que te dio el proveedor y pulsa Guardar IA. ' +
-        'La clave se guarda en el servidor, no en el navegador.';
-    }
-    var mask = (s.ai_keys_masked || {})[p] || '';
-    var when = (s.ai_keys_updated || {})[p] || '';
-    return 'Guardada en el servidor: ' + mask + (when ? ' · ' + App.dateShort(when) : '') +
-      '. Déjala vacía para conservarla.';
-  }
-
   Views.settings = function () {
     return Promise.all([
       App.api('settingsData'),
@@ -15275,27 +15277,49 @@ var qrcode = function() {
                 }).join('') +
               '</div>' +
 
-              '<div class="ship-two" style="margin-top:14px">' +
-                '<label class="field"><span>Proveedor de la clave que vas a pegar</span>' +
-                  '<select name="ai_provider" data-act="ai-provider">' + aiProviderOptions(s.ai_provider, s, data.ai) + '</select></label>' +
-                '<label class="field"><span>Modelo rápido (opcional)</span>' +
-                  '<input type="text" name="ai_model_fast" value="' + App.esc((s.ai_model_fast || '')) + '" placeholder="auto"></label>' +
+              '<div class="xs muted" style="margin:16px 0 8px">Claves por proveedor — puedes conectar varios a la vez</div>' +
+              '<div class="ai-prov-list">' +
+                ((data.ai && data.ai.providers) || []).map(function (p) {
+                  var tiene = Boolean(p.hasKey);
+                  var auto = ((data.ai.providerModels || {})[p.key]) || {};
+                  var propio = ((data.ai.modelsCustom || {})[p.key]) || {};
+                  return '<div class="ai-prov' + (tiene ? ' on' : '') + '">' +
+                    '<div class="ai-prov-head">' +
+                      App.icon(tiene ? 'key' : 'key_off') +
+                      '<span class="small strong">' + App.esc(p.label) + '</span>' +
+                      (tiene ? App.badge('Conectado', 'success') : App.badge('Sin clave', 'neutral')) +
+                      '<span class="grow"></span>' +
+                      (tiene ? '<button type="button" class="btn btn-ghost btn-sm" data-act="ai-test" data-provider="' + App.esc(p.key) + '">' +
+                        App.icon('bolt') + 'Probar</button>' : '') +
+                      (tiene ? '<button type="button" class="btn btn-ghost btn-sm danger" data-act="ai-clear-key" data-provider="' + App.esc(p.key) + '">' +
+                        App.icon('key_off') + 'Quitar</button>' : '') +
+                    '</div>' +
+                    '<div class="xs muted">' + (tiene
+                      ? 'Guardada en el servidor: ' + App.esc(p.masked || '') +
+                        (p.updated ? ' · ' + App.esc(App.dateShort(p.updated)) : '') + '. Pega otra para reemplazarla.'
+                      : App.esc(p.note || 'Pega la clave que te dio el proveedor.')) + '</div>' +
+                    '<div class="ai-prov-grid">' +
+                      '<label class="field field-key"><span>API key</span>' +
+                        '<input type="password" name="ai_key_' + App.esc(p.key) + '" value="" autocomplete="off" placeholder="' +
+                          (tiene ? '•••• guardada (vacío = conservar)' : 'sk-...') + '"></label>' +
+                      '<label class="field"><span>Modelo rápido</span>' +
+                        '<input type="text" name="ai_model_fast_' + App.esc(p.key) + '" value="' + App.esc(propio.fast || '') +
+                          '" placeholder="' + App.esc(auto.fast || 'auto') + '"></label>' +
+                      '<label class="field"><span>Modelo avanzado</span>' +
+                        '<input type="text" name="ai_model_smart_' + App.esc(p.key) + '" value="' + App.esc(propio.smart || '') +
+                          '" placeholder="' + App.esc(auto.smart || 'auto') + '"></label>' +
+                    '</div>' +
+                  '</div>';
+                }).join('') +
               '</div>' +
-              '<label class="field" style="margin-top:12px"><span>API key</span>' +
-                '<input type="password" name="ai_api_key" id="ai-key" value="" autocomplete="off" placeholder="' +
-                  (s.ai_api_key ? '•••••• guardada (deja vacío para conservarla)' : 'sk-...') + '"></label>' +
-              '<div class="xs muted" style="margin-top:6px" id="ai-key-state">' + App.esc(aiKeyState(s)) + '</div>' +
-              '<div style="margin-top:12px">' +
-                field('Modelo avanzado (opcional)', 'ai_model_smart', s.ai_model_smart, 'text', 'placeholder="auto"') + '</div>' +
-              '<div class="xs muted" style="margin:14px 0 8px">Voz (Qwen): notas de voz de WhatsApp y audios del asistente</div>' +
+              '<div class="xs muted" style="margin:16px 0 8px">Voz (Qwen): notas de voz de WhatsApp y audios del asistente</div>' +
               '<div class="ship-two">' +
                 field('Servidor de voz', 'qwen_audio_host', s.qwen_audio_host || 'dashscope-intl.aliyuncs.com') +
                 field('Voz del asistente', 'qwen_voice', s.qwen_voice || 'longanhuan_v3.1') +
               '</div>' +
               '<div class="flex" style="gap:8px;margin-top:12px;flex-wrap:wrap">' +
                 '<button type="button" class="btn btn-primary btn-sm" data-act="ai-save">' + App.icon('save') + 'Guardar IA</button>' +
-                '<button type="button" class="btn btn-ghost btn-sm" data-act="ai-test">' + App.icon('bolt') + 'Probar</button>' +
-                (s.ai_api_key ? '<button type="button" class="btn btn-ghost btn-sm danger" data-act="ai-clear-key">' + App.icon('key_off') + 'Quitar clave</button>' : '') +
+                '<button type="button" class="btn btn-ghost btn-sm" data-act="ai-test">' + App.icon('bolt') + 'Probar general</button>' +
                 '<button type="button" class="btn btn-ghost btn-sm" data-act="ai-chat-open">' + App.icon('forum') + 'Abrir chat</button>' +
               '</div>' +
               '<div class="banner info" style="margin-top:12px;align-items:flex-start">' + App.icon('auto_awesome') +
@@ -15908,22 +15932,37 @@ var qrcode = function() {
     var card = document.getElementById('ai-settings');
     if (!card) return;
     var values = App.formValues(card);
-    var apiKey = String(values.ai_api_key || '').trim();
+    var keys = {};
+    var models = {};
     var routes = {};
     Object.keys(values).forEach(function (key) {
-      if (key.indexOf('ai_route_') === 0) routes[key.slice('ai_route_'.length)] = values[key];
+      if (key.indexOf('ai_route_') === 0) {
+        routes[key.slice('ai_route_'.length)] = values[key];
+        return;
+      }
+      var mk = key.match(/^ai_key_(.+)$/);
+      if (mk) {
+        // Vacío = conservar la clave que ya está guardada en el servidor.
+        if (String(values[key] || '').trim()) keys[mk[1]] = String(values[key]).trim();
+        return;
+      }
+      var mf = key.match(/^ai_model_fast_(.+)$/);
+      if (mf) { models[mf[1]] = models[mf[1]] || {}; models[mf[1]].fast = values[key]; return; }
+      var ms = key.match(/^ai_model_smart_(.+)$/);
+      if (ms) { models[ms[1]] = models[ms[1]] || {}; models[ms[1]].smart = values[key]; }
     });
     el.disabled = true;
     return App.api('aiSaveConfig', {
-      provider: values.ai_provider,
-      apiKey: apiKey,
-      modelFast: values.ai_model_fast,
-      modelSmart: values.ai_model_smart,
+      keys: keys,
+      models: models,
       routes: routes,
       voice: { host: values.qwen_audio_host, voice: values.qwen_voice }
     }).then(function (res) {
-      App.toast(res.accion === 'clave guardada'
-        ? 'Clave de ' + res.label + ' guardada en el servidor'
+      var guardadas = res.savedKeys || [];
+      App.toast(guardadas.length
+        ? (guardadas.length === 1
+          ? 'Clave de ' + guardadas[0] + ' guardada en el servidor'
+          : 'Claves guardadas: ' + guardadas.join(', '))
         : 'Configuración de IA guardada', 'ok');
       return App.api('bootstrap').then(function (boot) {
         App.state.boot = boot;
@@ -15949,11 +15988,11 @@ var qrcode = function() {
   });
 
   App.on('ai-clear-key', function (el) {
-    var card = document.getElementById('ai-settings');
-    var provider = card ? App.formValues(card).ai_provider : '';
+    var provider = el.getAttribute('data-provider') || '';
+    var label = el.closest('.ai-prov') ? (el.closest('.ai-prov').querySelector('.strong') || {}).textContent : provider;
     App.confirm(
-      'Quitar la clave de IA',
-      'El agente dejará de responder hasta que cargues otra clave de ese proveedor.',
+      'Quitar la clave de ' + (label || provider),
+      'Ese proveedor dejará de usarse en las tareas que lo tengan asignado hasta que cargues otra clave.',
       'Quitar clave',
       function () {
         return App.api('aiSaveConfig', { provider: provider, clearKey: true }).then(function () {
@@ -15971,10 +16010,10 @@ var qrcode = function() {
 
   App.on('ai-test', function (el) {
     el.disabled = true;
-    return App.api('aiTest').then(function (res) {
+    return App.api('aiTest', { provider: el.getAttribute('data-provider') || undefined }).then(function (res) {
       el.disabled = false;
       App.modal({
-        title: 'Prueba de IA',
+        title: 'Prueba de IA · ' + (res.providerLabel || res.provider),
         size: 'sm',
         body: '<div class="banner good">' + icon('check_circle') +
             '<div>Conexión correcta con <b>' + esc(res.providerLabel || res.provider) + '</b>' +
@@ -15986,30 +16025,6 @@ var qrcode = function() {
       el.disabled = false;
       App.toast(err.message || 'No se pudo probar la IA', 'err', 7000);
     });
-  });
-
-  document.addEventListener('change', function (ev) {
-    var t = ev.target;
-    if (!t || !t.getAttribute || t.getAttribute('data-act') !== 'ai-provider') return;
-    var key = document.getElementById('ai-key');
-    var state = document.getElementById('ai-key-state');
-    var boot = (App.state && App.state.boot) || {};
-    var st = (boot.settings) || {};
-    var p = t.value;
-    var tiene = Boolean((st.ai_keys || {})[p]);
-    if (key) {
-      key.value = '';
-      key.placeholder = tiene ? '•••••• guardada (deja vacío para conservarla)' : 'sk-...';
-    }
-    if (state) {
-      state.textContent = tiene
-        ? 'Guardada en el servidor: ' + ((st.ai_keys_masked || {})[p] || '') +
-          ((st.ai_keys_updated || {})[p] ? ' · ' + App.dateShort((st.ai_keys_updated || {})[p]) : '') +
-          '. Déjala vacía para conservarla.'
-        : 'Sin clave para este proveedor. Pega la que te dio y pulsa Guardar IA.';
-    }
-    var clear = document.querySelector('[data-act="ai-clear-key"]');
-    if (clear) clear.style.display = tiene ? '' : 'none';
   });
 
   // El botón solo aparece con la sesión iniciada (cuando existe el armazón).

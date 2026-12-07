@@ -174,7 +174,7 @@ cambios ya persisten en el servidor.
     deleteAttachment      Borra un adjunto
     attachmentsFor        Lista los adjuntos de una conversación
     aiConfig              Proveedor, claves enmascaradas y herramientas
-    aiSaveConfig          Guarda proveedor, clave y modelos de IA (o borra la clave)
+    aiSaveConfig          Guarda claves de varios proveedores, reparto y modelos (o borra una)
     emailConfig           Configuración del correo saliente (clave enmascarada)
     emailSaveConfig       Guarda remitente, contraseña de aplicación y servidor SMTP
     emailTest             Correo de prueba para validar las credenciales
@@ -216,6 +216,10 @@ cambios ya persisten en el servidor.
       proveedor atiende conversación general, respuestas rápidas, análisis e
       imágenes; el agente cae al general si la tarea no tiene clave y avisa
       cuál respondió (proveedor · modelo · nivel) en el chat.
+  [x] Claves de IA simultáneas: cada proveedor tiene su tarjeta con clave
+      enmascarada, fecha, modelos propios, Probar y Quitar. Se pueden tener
+      DeepSeek, Kimi y Qwen conectados a la vez y cada tarea usa el suyo;
+      un campo vacío nunca borra la clave guardada.
   [x] Inventario con cuatro formas de ver la lista (Completa, Tarjetas,
       Compacta y Lista) para pedidos y para la torre de envíos; la vista
       elegida se recuerda en el navegador y el buscador y los filtros

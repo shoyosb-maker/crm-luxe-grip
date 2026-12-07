@@ -1819,6 +1819,15 @@ function saveSettings(payload) {
 
   for (const [key, value] of Object.entries(p)) {
     if (!SETTING_KEYS.has(key) || key === 'ai_api_key') continue;
+    // Una clave de IA vacía nunca borra la que ya está guardada.
+    if (/^ai_key_/.test(key)) {
+      const nueva = text(value, 300);
+      if (!nueva) continue;
+      upsert.run(key, nueva);
+      upsert.run('ai_key_updated_' + key.slice('ai_key_'.length), nowIso());
+      saved += 1;
+      continue;
+    }
     let stored;
     if (key === 'dry_run') stored = value === true || String(value).toLowerCase() === 'true' ? 'true' : 'false';
     else if (key === 'daily_cap' || key === 'batch_size' || key === 'meta_q4') stored = String(num(value));
@@ -3266,11 +3275,25 @@ function aiSaveConfig(payload) {
   const del = db.prepare('DELETE FROM settings WHERE key = ?');
 
   let accion = 'sin cambios';
+  const guardadas = [];
   const clear = p.clearKey === true || String(p.clearKey) === 'true';
   if (clear) {
     del.run(slot);
     del.run('ai_key_updated_' + provider);
     accion = 'clave eliminada';
+  } else if (p.keys && typeof p.keys === 'object') {
+    // Varias claves a la vez: una ranura por proveedor.
+    for (const key of Object.keys(ai.PROVIDERS)) {
+      const info = ai.PROVIDERS[key];
+      const nueva = text(p.keys[key] === undefined || p.keys[key] === null ? '' : p.keys[key], 300);
+      if (!nueva) continue;
+      upsert.run(info.keySetting, nueva);
+      upsert.run('ai_key_updated_' + key, nowIso());
+      guardadas.push(info.label);
+    }
+    if (guardadas.length) {
+      accion = guardadas.length === 1 ? 'clave guardada' : guardadas.length + ' claves guardadas';
+    }
   } else if (p.apiKey !== undefined && String(p.apiKey).trim()) {
     upsert.run(slot, text(p.apiKey, 300));
     upsert.run('ai_key_updated_' + provider, nowIso());
@@ -3285,7 +3308,7 @@ function aiSaveConfig(payload) {
       if (ai.PROVIDERS[elegido]) routes[task.id] = elegido;
     }
   }
-  if (p.provider && !p.routes) routes.default = provider;
+  if (p.provider && !p.routes && !clear) routes.default = provider;
   upsert.run('ai_routes', JSON.stringify(routes));
   upsert.run('ai_provider', routes.default);
 
@@ -3315,7 +3338,7 @@ function aiSaveConfig(payload) {
     if (p.voice.ttsModel !== undefined) upsert.run('qwen_tts_model', text(p.voice.ttsModel, 80));
   }
 
-  return Object.assign({ ok: true, accion, provider }, aiConfig());
+  return Object.assign({ ok: true, accion, provider, savedKeys: guardadas }, aiConfig());
 }
 
 function orderSnapshot(row) {

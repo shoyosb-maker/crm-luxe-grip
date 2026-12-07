@@ -175,10 +175,15 @@ destino, ETA, estado y valor). Los filtros por estado, el buscador y las accione
 ### Agente de IA
 
 - Proveedores: **DeepSeek**, **OpenAI**, **Anthropic**, **Kimi (Moonshot)** y **Qwen (Alibaba)**.
-  Cada proveedor guarda su propia API key en la tabla `settings` (nunca en el repositorio).
+  Cada proveedor guarda su propia API key en la tabla `settings` (nunca en el repositorio):
+  se pueden tener **varias claves a la vez**, una tarjeta por proveedor en Ajustes con su
+  clave enmascarada, la fecha en que se guardó, **Probar** y **Quitar** individuales.
+  Dejar el campo vacío conserva la clave que ya está (nunca se borra por accidente).
 - **Reparto por tarea** (Ajustes → Inteligencia artificial): se elige qué proveedor atiende
-  *Conversación general*, *Respuestas rápidas*, *Análisis y razonamiento* e *Imágenes y
-  bocetos*. Se guarda en `ai_routes` y cada fila muestra el modelo que se usará.
+  *Conversación general*, *Respuestas rápidas*, *Análisis y razonamiento*, *Imágenes y
+  bocetos* y *Audios y transcripción*. Se guarda en `ai_routes` y cada fila muestra el
+  modelo que se usará. Así se puede, por ejemplo, conversar con DeepSeek, analizar con
+  Kimi y escuchar imágenes con Qwen sin cambiar de clave.
   Si el proveedor elegido para una tarea no tiene clave, el agente cae al de conversación
   general y, si tampoco hay, al primer proveedor con clave (`ai.resolveProvider`).
 - Las **imágenes** del chat se mandan al proveedor de visión (`vision`); los **PDF** solo los
@@ -192,10 +197,11 @@ destino, ETA, estado y valor). Los filtros por estado, el buscador y las accione
   (`qwen-audio-3.1-tts-flash`, voz `longanhuan_v3.1` por defecto). El audio se guarda como
   adjunto y el chat lo muestra con su reproductor. Host y voz se configuran en
   Ajustes → Inteligencia artificial (`qwen_audio_host`, `qwen_voice`).
-- La tarjeta **Inteligencia artificial** tiene su propio botón **Guardar IA**: guarda claves,
-  reparto y modelos sin tocar el resto de ajustes. Muestra la clave enmascarada
-  (`sk-…f347fd`), la fecha en que se guardó y un botón **Quitar clave**.
-  RPC: `aiSaveConfig` (también borra la clave con `clearKey`).
+- La tarjeta **Inteligencia artificial** tiene su propio botón **Guardar IA**: guarda todas
+  las claves que se hayan escrito, el reparto y los modelos sin tocar el resto de ajustes.
+  RPC: `aiSaveConfig` con `keys: { proveedor: "sk-…" }` (acepta varias a la vez) y
+  `clearKey` + `provider` para quitar una sola. "Guardar cambios" (ajustes generales)
+  también guarda claves de IA, pero un campo vacío nunca borra la que ya está.
 - Modelos por proveedor: `deepseek-chat`; `gpt-4o-mini`/`gpt-4o`; `claude-3-5-haiku`/
   `claude-3-5-sonnet`; `kimi-k3.1-pro-highspeed`/`kimi-k3.1-pro`; `qwen3.8-flash`/`qwen4-max`.
   Se pueden sobrescribir por proveedor (`ai_models`).
