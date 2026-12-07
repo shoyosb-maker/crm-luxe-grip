@@ -353,10 +353,20 @@ cambios ya persisten en el servidor.
   [x] Agente de IA con OpenAI, DeepSeek y Anthropic (server/ai.js):
       selección automática de modelo (rápido/avanzado), bucle de
       herramientas y botón flotante "IA" con chat en todas las pantallas.
-      Herramientas: resumen del negocio, pedidos, cotizaciones, cuentas,
-      análisis de ventas, estados de pedido, borradores de correo y envío de
-      WhatsApp (texto o audio) por Cloud API. Las claves se guardan en la
-      tabla settings del servidor, nunca en el repositorio.
+      Administra todos los módulos con 43 herramientas: pipeline
+      (crear, mover, editar y quitar oportunidades), cuentas 360° (ficha,
+      alta y edición), cotizaciones (crear, líneas, descuentos, envío a
+      firma, estado), pedidos de producción, envíos (crear guía y cambiar
+      estado), catálogo de productos, Bandeja IA (borradores, editar,
+      enviar, descartar), conversaciones (leer, responder, asignar),
+      automatizaciones (crear, activar/pausar, eliminar) y metas del
+      equipo; más resumen del negocio, análisis de ventas y WhatsApp
+      (texto o audio) por Cloud API. Los módulos guardados en app_state
+      se inicializan una vez en el servidor para que los cambios del
+      agente no borren el resto, y la interfaz recarga los datos
+      (App.reloadServerState) cuando el agente modificó algo. Las claves
+      se guardan en la tabla settings del servidor, nunca en el
+      repositorio.
   [ ] Envío de correos: cola, plantillas y límites diarios.
   [ ] Exportar/importar datos (CSV/JSON) desde Ajustes.
   [ ] Bitácora de auditoría (quién cambió qué y cuándo).

@@ -1367,12 +1367,25 @@ const AI_TOOLS = [
   {
     name: 'listar_cotizaciones',
     description: 'Lista las cotizaciones con cliente, estado y total.',
-    parameters: { type: 'object', properties: {} }
+    parameters: {
+      type: 'object',
+      properties: {
+        estado: { type: 'string', description: 'borrador o enviada_firma' },
+        cuenta: { type: 'string' },
+        limite: { type: 'number', description: 'Por defecto 20' }
+      }
+    }
   },
   {
     name: 'listar_cuentas',
     description: 'Lista las cuentas (clientes) con industria, ciudad, estado y salud.',
-    parameters: { type: 'object', properties: {} }
+    parameters: {
+      type: 'object',
+      properties: {
+        q: { type: 'string', description: 'Busca por nombre, industria o ciudad' },
+        limite: { type: 'number', description: 'Por defecto 30' }
+      }
+    }
   },
   {
     name: 'analisis_ventas',
@@ -1419,19 +1432,529 @@ const AI_TOOLS = [
       },
       required: ['telefono', 'audio_url']
     }
+  },
+
+  /* --------------------------- Pipeline --------------------------- */
+  {
+    name: 'listar_pipeline',
+    description: 'Lista las oportunidades del pipeline (etapa, valor, probabilidad y total ponderado).',
+    parameters: {
+      type: 'object',
+      properties: {
+        etapa: { type: 'string', description: 'calificacion, descubrimiento, propuesta o negociacion' },
+        cuenta: { type: 'string', description: 'Filtra por nombre de cuenta' },
+        owner: { type: 'string', description: 'Filtra por ejecutivo' },
+        limite: { type: 'number', description: 'Máximo de oportunidades (por defecto 20)' }
+      }
+    }
+  },
+  {
+    name: 'crear_oportunidad',
+    description: 'Crea una oportunidad en el pipeline. La etapa por defecto es calificacion.',
+    parameters: {
+      type: 'object',
+      properties: {
+        cuenta: { type: 'string' },
+        valor: { type: 'number' },
+        etapa: { type: 'string', description: 'calificacion, descubrimiento, propuesta o negociacion' },
+        flujo: { type: 'string', description: 'B2B Ciclo Largo o Alto Volumen' },
+        contacto: { type: 'string' },
+        account_id: { type: 'string', description: 'Id de la cuenta (CTE-...) si ya existe' },
+        siguiente_accion: { type: 'string' },
+        cierre_estimado: { type: 'string', description: 'Fecha YYYY-MM-DD' },
+        probabilidad: { type: 'number', description: '0 a 100; si se omite se usa la de la etapa' }
+      },
+      required: ['cuenta', 'valor']
+    }
+  },
+  {
+    name: 'mover_oportunidad',
+    description: 'Mueve una oportunidad a otra etapa del pipeline.',
+    parameters: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Id de la oportunidad (OPP-...)' },
+        etapa: { type: 'string', description: 'calificacion, descubrimiento, propuesta o negociacion' }
+      },
+      required: ['id', 'etapa']
+    }
+  },
+  {
+    name: 'actualizar_oportunidad',
+    description: 'Actualiza valor, probabilidad, siguiente acción u otros campos de una oportunidad.',
+    parameters: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        cuenta: { type: 'string' },
+        contacto: { type: 'string' },
+        valor: { type: 'number' },
+        probabilidad: { type: 'number' },
+        siguiente_accion: { type: 'string' },
+        owner: { type: 'string' },
+        flujo: { type: 'string' },
+        cierre_estimado: { type: 'string' }
+      },
+      required: ['id']
+    }
+  },
+  {
+    name: 'eliminar_oportunidad',
+    description: 'Quita una oportunidad del tablero (cierre perdido o registro duplicado).',
+    parameters: {
+      type: 'object',
+      properties: { id: { type: 'string' } },
+      required: ['id']
+    }
+  },
+
+  /* -------------------------- Cuentas 360° ------------------------ */
+  {
+    name: 'ver_cuenta',
+    description: 'Ficha 360° de una cuenta: datos, cotizaciones y pedidos relacionados.',
+    parameters: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Id de la cuenta (CTE-...)' },
+        nombre: { type: 'string', description: 'Nombre exacto o parcial de la cuenta' }
+      }
+    }
+  },
+  {
+    name: 'crear_cuenta',
+    description: 'Crea una cuenta (cliente) nueva.',
+    parameters: {
+      type: 'object',
+      properties: {
+        nombre: { type: 'string' },
+        industria: { type: 'string' },
+        tamano: { type: 'string' },
+        direccion: { type: 'string' },
+        ciudad: { type: 'string' },
+        estado: { type: 'string', description: 'Código de estado de EE. UU. (TX, FL...)' },
+        zip: { type: 'string' },
+        contacto: { type: 'string' },
+        telefono: { type: 'string' },
+        salud: { type: 'number', description: '0 a 100' },
+        riesgo: { type: 'string', description: 'Bajo, Medio o Alto' },
+        owner: { type: 'string' }
+      },
+      required: ['nombre']
+    }
+  },
+  {
+    name: 'actualizar_cuenta',
+    description: 'Actualiza los datos de una cuenta existente.',
+    parameters: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        nombre: { type: 'string' },
+        industria: { type: 'string' },
+        tamano: { type: 'string' },
+        direccion: { type: 'string' },
+        ciudad: { type: 'string' },
+        estado: { type: 'string' },
+        zip: { type: 'string' },
+        contacto: { type: 'string' },
+        telefono: { type: 'string' },
+        salud: { type: 'number' },
+        arr: { type: 'number' },
+        riesgo: { type: 'string' },
+        owner: { type: 'string' }
+      },
+      required: ['id']
+    }
+  },
+
+  /* -------------------------- Cotizaciones ------------------------ */
+  {
+    name: 'crear_cotizacion',
+    description: 'Crea una cotización en borrador para una cuenta.',
+    parameters: {
+      type: 'object',
+      properties: {
+        cuenta: { type: 'string' },
+        account_id: { type: 'string' },
+        firmante: { type: 'string' },
+        descuento: { type: 'number', description: 'Porcentaje 0-100' },
+        envio: { type: 'number' },
+        moneda: { type: 'string', description: 'USD por defecto' }
+      }
+    }
+  },
+  {
+    name: 'agregar_concepto_cotizacion',
+    description: 'Agrega una línea a la cotización desde un pedido o con concepto y precio libres.',
+    parameters: {
+      type: 'object',
+      properties: {
+        cotizacion_id: { type: 'string' },
+        pedido_id: { type: 'string', description: 'Pedido que se convierte en línea' },
+        concepto: { type: 'string' },
+        detalle: { type: 'string' },
+        cantidad: { type: 'number' },
+        precio: { type: 'number' },
+        unidad: { type: 'string' }
+      },
+      required: ['cotizacion_id']
+    }
+  },
+  {
+    name: 'actualizar_cotizacion',
+    description: 'Cambia descuento, envío, moneda, validez o firmante de una cotización.',
+    parameters: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        descuento: { type: 'number' },
+        envio: { type: 'number' },
+        moneda: { type: 'string' },
+        validez: { type: 'string', description: 'Fecha YYYY-MM-DD' },
+        firmante: { type: 'string' },
+        cuenta: { type: 'string' }
+      },
+      required: ['id']
+    }
+  },
+  {
+    name: 'enviar_cotizacion',
+    description: 'Marca la cotización como enviada a firma.',
+    parameters: {
+      type: 'object',
+      properties: { id: { type: 'string' } },
+      required: ['id']
+    }
+  },
+  {
+    name: 'estado_cotizacion',
+    description: 'Regresa una cotización a borrador o la marca enviada a firma.',
+    parameters: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        estado: { type: 'string', enum: ['borrador', 'enviada_firma'] }
+      },
+      required: ['id', 'estado']
+    }
+  },
+
+  /* ---------------------- Pedidos e inventario -------------------- */
+  {
+    name: 'crear_pedido',
+    description: 'Crea un pedido personalizado (producción) para una cuenta.',
+    parameters: {
+      type: 'object',
+      properties: {
+        producto: { type: 'string' },
+        material: { type: 'string' },
+        cuenta: { type: 'string' },
+        account_id: { type: 'string' },
+        cantidad: { type: 'number' },
+        precio: { type: 'number', description: 'Precio unitario' },
+        anticipo: { type: 'number' },
+        estado: { type: 'string', description: 'Recibido, Diseño, Aprobado, En producción, Listo, Enviado o Cancelado' },
+        prioridad: { type: 'string', description: 'Baja, Normal, Alta o Urgente' },
+        fecha_compromiso: { type: 'string', description: 'Fecha YYYY-MM-DD' },
+        detalle: { type: 'string' },
+        notas: { type: 'string' },
+        contacto: { type: 'string' },
+        telefono: { type: 'string' }
+      },
+      required: ['producto', 'material']
+    }
+  },
+  {
+    name: 'listar_envios',
+    description: 'Lista los envíos con guía, transportista, destino y estado.',
+    parameters: {
+      type: 'object',
+      properties: {
+        estado: { type: 'string', description: 'En tránsito, Entregado, etc.' },
+        limite: { type: 'number' }
+      }
+    }
+  },
+  {
+    name: 'crear_envio',
+    description: 'Crea la orden de envío (etiqueta) para uno o varios pedidos ya listos.',
+    parameters: {
+      type: 'object',
+      properties: {
+        pedidos: {
+          type: 'array',
+          description: 'Pedidos a enviar',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              cantidad: { type: 'number' }
+            },
+            required: ['id']
+          }
+        },
+        peso: { type: 'number', description: 'Peso total en kg' },
+        medidas: { type: 'string', description: 'Ej. 40x30x25 cm' },
+        direccion: { type: 'string' },
+        ciudad: { type: 'string' },
+        estado: { type: 'string', description: 'Código de estado de EE. UU.' },
+        zip: { type: 'string' },
+        transportista: { type: 'string', description: 'USPS o UPS' },
+        servicio: { type: 'string' },
+        cliente: { type: 'string' },
+        contacto: { type: 'string' },
+        account_id: { type: 'string' }
+      },
+      required: ['pedidos', 'peso', 'direccion', 'ciudad', 'estado', 'zip']
+    }
+  },
+  {
+    name: 'actualizar_envio',
+    description: 'Cambia el estado de un envío (En tránsito, Entregado, Retenido...).',
+    parameters: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        estado: { type: 'string' }
+      },
+      required: ['id', 'estado']
+    }
+  },
+  {
+    name: 'listar_productos',
+    description: 'Lista productos del catálogo con SKU, categoría y precio.',
+    parameters: {
+      type: 'object',
+      properties: {
+        q: { type: 'string', description: 'Busca en nombre, SKU o categoría' },
+        categoria: { type: 'string' },
+        limite: { type: 'number' }
+      }
+    }
+  },
+  {
+    name: 'crear_producto',
+    description: 'Agrega un producto al catálogo.',
+    parameters: {
+      type: 'object',
+      properties: {
+        sku: { type: 'string' },
+        nombre: { type: 'string' },
+        categoria: { type: 'string' },
+        subcategoria: { type: 'string' },
+        precio: { type: 'number' },
+        precio_max: { type: 'number' },
+        variantes: { type: 'string', description: 'Ej. Acero · $380 | Cobre · $450' },
+        descripcion: { type: 'string' },
+        imagen: { type: 'string', description: 'URL de la imagen' },
+        disponible: { type: 'boolean' }
+      },
+      required: ['sku', 'nombre', 'precio']
+    }
+  },
+  {
+    name: 'actualizar_producto',
+    description: 'Actualiza precio, categoría, descripción o disponibilidad de un producto.',
+    parameters: {
+      type: 'object',
+      properties: {
+        sku: { type: 'string' },
+        nombre: { type: 'string' },
+        categoria: { type: 'string' },
+        subcategoria: { type: 'string' },
+        precio: { type: 'number' },
+        precio_max: { type: 'number' },
+        variantes: { type: 'string' },
+        descripcion: { type: 'string' },
+        imagen: { type: 'string' },
+        disponible: { type: 'boolean' }
+      },
+      required: ['sku']
+    }
+  },
+
+  /* --------------------------- Bandeja IA ------------------------- */
+  {
+    name: 'listar_bandeja',
+    description: 'Lista los correos de la Bandeja IA con estado y asunto.',
+    parameters: {
+      type: 'object',
+      properties: {
+        estado: { type: 'string', description: 'borrador, aprobado, enviado, simulado o error' },
+        limite: { type: 'number' }
+      }
+    }
+  },
+  {
+    name: 'actualizar_borrador',
+    description: 'Edita un correo de la Bandeja IA que todavía no se ha enviado.',
+    parameters: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        para: { type: 'string' },
+        contacto: { type: 'string' },
+        asunto: { type: 'string' },
+        cuerpo: { type: 'string' }
+      },
+      required: ['id']
+    }
+  },
+  {
+    name: 'enviar_borrador',
+    description: 'Marca como enviado un correo de la Bandeja IA (en modo simulación queda como simulado).',
+    parameters: {
+      type: 'object',
+      properties: { id: { type: 'string' } },
+      required: ['id']
+    }
+  },
+  {
+    name: 'descartar_borrador',
+    description: 'Descarta un correo de la Bandeja IA.',
+    parameters: {
+      type: 'object',
+      properties: { id: { type: 'string' } },
+      required: ['id']
+    }
+  },
+
+  /* ------------------------- Conversaciones ----------------------- */
+  {
+    name: 'listar_conversaciones',
+    description: 'Lista las conversaciones (WhatsApp, Instagram, Messenger) con último mensaje y estado.',
+    parameters: {
+      type: 'object',
+      properties: {
+        canal: { type: 'string', description: 'whatsapp, instagram o messenger' },
+        estado: { type: 'string', description: 'abierto, pendiente o cerrado' },
+        limite: { type: 'number' }
+      }
+    }
+  },
+  {
+    name: 'leer_conversacion',
+    description: 'Lee los mensajes de una conversación.',
+    parameters: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Id de la conversación (CNV-...)' },
+        limite: { type: 'number', description: 'Últimos N mensajes (por defecto 20)' }
+      },
+      required: ['id']
+    }
+  },
+  {
+    name: 'responder_conversacion',
+    description: 'Envía una respuesta dentro de una conversación. En modo real por WhatsApp sale al cliente; en simulación queda registrada como simulada.',
+    parameters: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        texto: { type: 'string' }
+      },
+      required: ['id', 'texto']
+    }
+  },
+  {
+    name: 'actualizar_conversacion',
+    description: 'Cambia el estado, el responsable o la cuenta vinculada de una conversación.',
+    parameters: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        estado: { type: 'string', description: 'abierto, pendiente o cerrado' },
+        asignado: { type: 'string' },
+        account_id: { type: 'string' }
+      },
+      required: ['id']
+    }
+  },
+
+  /* ------------------------ Automatizaciones ---------------------- */
+  {
+    name: 'listar_automatizaciones',
+    description: 'Lista las secuencias de automatización con su estado y métricas.',
+    parameters: { type: 'object', properties: {} }
+  },
+  {
+    name: 'crear_automatizacion',
+    description: 'Crea una secuencia de automatización (disparador, condición y acción).',
+    parameters: {
+      type: 'object',
+      properties: {
+        nombre: { type: 'string' },
+        flujo: { type: 'string', description: 'B2B Ciclo Largo o Alto Volumen' },
+        disparador: { type: 'string' },
+        condicion: { type: 'string' },
+        accion: { type: 'string' },
+        activa: { type: 'boolean' }
+      },
+      required: ['nombre']
+    }
+  },
+  {
+    name: 'activar_automatizacion',
+    description: 'Activa o pausa una automatización.',
+    parameters: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        activa: { type: 'boolean' }
+      },
+      required: ['id', 'activa']
+    }
+  },
+  {
+    name: 'eliminar_automatizacion',
+    description: 'Elimina una automatización.',
+    parameters: {
+      type: 'object',
+      properties: { id: { type: 'string' } },
+      required: ['id']
+    }
+  },
+
+  /* --------------------------- Equipo y metas --------------------- */
+  {
+    name: 'listar_equipo',
+    description: 'Lista al equipo con meta, logrado y porcentaje de avance.',
+    parameters: { type: 'object', properties: {} }
+  },
+  {
+    name: 'ajustar_meta',
+    description: 'Cambia la meta de ventas de una persona del equipo.',
+    parameters: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        nombre: { type: 'string', description: 'Si no hay id, se busca por nombre' },
+        meta: { type: 'number' }
+      },
+      required: ['meta']
+    }
   }
 ];
+
+/* Herramientas que solo leen: si el agente usa otra, la interfaz recarga datos. */
+const AI_READONLY_TOOLS = new Set([
+  'resumen_negocio', 'listar_pedidos', 'listar_cotizaciones', 'listar_cuentas', 'analisis_ventas',
+  'listar_pipeline', 'ver_cuenta', 'listar_envios', 'listar_productos', 'listar_bandeja',
+  'listar_conversaciones', 'leer_conversacion', 'listar_automatizaciones', 'listar_equipo'
+]);
 
 const AI_SYSTEM = [
   'Eres el agente de Luxe Grip CRM (marca de hebillas y accesorios de piel en EE. UU.).',
   'Respondes en español, breve y directo, con datos reales del CRM.',
-  'Puedes usar herramientas para consultar o modificar el CRM: pedidos, cotizaciones, cuentas, análisis de ventas, borradores de correo y envíos de WhatsApp.',
+  'Puedes administrar todo el CRM con herramientas: pipeline (oportunidades), cuentas 360°, cotizaciones, pedidos de producción, envíos, catálogo de productos, Bandeja IA (correos), conversaciones de WhatsApp/Instagram/Messenger, automatizaciones y metas del equipo.',
   'Reglas:',
-  '1) Nunca inventes datos: si falta información, usa una herramienta o dilo.',
-  '2) Antes de enviar un WhatsApp pregunta o confirma el número y el texto, salvo que el usuario ya lo haya pedido de forma explícita.',
-  '3) Un borrador de correo no se envía solo; avísalo.',
-  '4) Si una herramienta devuelve error (por ejemplo WhatsApp sin configurar), explica qué falta y cómo resolverlo.',
-  '5) Al terminar, resume en 1-3 líneas qué hiciste y qué datos usaste.'
+  '1) Nunca inventes datos: si falta información, usa una herramienta o dilo. Antes de modificar algo, busca el registro real (por id o nombre) con una herramienta de lectura.',
+  '2) Antes de enviar un WhatsApp, responder una conversación o marcar un correo como enviado, confirma el destinatario y el texto, salvo que el usuario ya lo haya pedido de forma explícita.',
+  '3) Los borradores de correo no se envían solos; avísalo.',
+  '4) Eliminar oportunidades, cuentas o automatizaciones solo si el usuario lo pide de forma explícita.',
+  '5) En modo simulación (dry run) los envíos no salen: quedan como simulados. Dilo cuando aplique.',
+  '6) Si una herramienta devuelve error (por ejemplo WhatsApp sin configurar), explica qué falta y cómo resolverlo.',
+  '7) Al terminar, resume en 1-3 líneas qué hiciste, en qué módulo quedó el cambio y qué datos usaste.'
 ].join(' ');
 
 function readStateSection(key) {
@@ -1548,6 +2071,503 @@ async function enviarWhatsApp(args) {
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* Módulos del CRM que el agente puede leer y modificar                */
+/* ------------------------------------------------------------------ */
+
+function normKey(value) {
+  return String(value || '')
+    .toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function sectionOf(key) {
+  const value = readStateSection(key);
+  return value && typeof value === 'object' ? value : {};
+}
+
+/* --- Pipeline ------------------------------------------------------ */
+
+function pipelineState() {
+  const saved = sectionOf('pipelineData');
+  const stages = Array.isArray(saved.stages) && saved.stages.length
+    ? saved.stages
+    : (brandSeed().stages || []).map((s) => ({ id: s.id, name: s.name, conv: s.conv, color: s.color, deals: [] }));
+  return { saved, stages };
+}
+
+function pipelineStageFind(stages, value) {
+  const key = normKey(value);
+  if (!key) return null;
+  return stages.find((s) => normKey(s.id) === key)
+    || stages.find((s) => normKey(s.name) === key)
+    || null;
+}
+
+function pipelinePersist(stages) {
+  const deals = [];
+  stages.forEach((st) => (Array.isArray(st.deals) ? st.deals : []).forEach((d) => deals.push(d)));
+  const total = round2(deals.reduce((sum, d) => sum + num(d.valor), 0));
+  const weighted = round2(deals.reduce((sum, d) => sum + num(d.valor) * num(d.probabilidad) / 100, 0));
+  const data = { stages, total, totalWeighted: weighted, count: deals.length };
+  writeStateSection('pipelineData', data);
+  return data;
+}
+
+function pipelineDealOut(deal, stage) {
+  return {
+    id: deal.id,
+    cuenta: deal.cuenta || '',
+    contacto: deal.contacto || '',
+    valor: round2(num(deal.valor)),
+    etapa: stage ? stage.id : (deal.etapa || ''),
+    etapa_nombre: stage ? stage.name : '',
+    probabilidad: num(deal.probabilidad),
+    owner: deal.owner || '',
+    siguiente_accion: deal.siguiente_accion || '',
+    cierre_estimado: deal.cierre_estimado || '',
+    origen: deal.origen || ''
+  };
+}
+
+function pipelineNextDealId(stages) {
+  let max = 2000;
+  stages.forEach((st) => (st.deals || []).forEach((d) => {
+    const match = String(d.id || '').match(/(\d+)$/);
+    if (match) max = Math.max(max, parseInt(match[1], 10));
+  }));
+  return 'OPP-' + (max + 1);
+}
+
+function pipelineLocate(stages, id) {
+  const key = String(id || '').trim().toUpperCase();
+  for (const stage of stages) {
+    const deals = Array.isArray(stage.deals) ? stage.deals : [];
+    const index = deals.findIndex((d) => String(d.id || '').toUpperCase() === key);
+    if (index >= 0) return { stage, index, deal: deals[index] };
+  }
+  return null;
+}
+
+function pipelineToolList(args) {
+  const { stages } = pipelineState();
+  const limite = Math.min(100, Math.max(1, num(args.limite) || 20));
+  const etapa = args.etapa ? pipelineStageFind(stages, args.etapa) : null;
+  const filtroCuenta = normKey(args.cuenta);
+  const filtroOwner = normKey(args.owner);
+  const rows = [];
+  stages.forEach((stage) => {
+    if (etapa && stage.id !== etapa.id) return;
+    (stage.deals || []).forEach((deal) => {
+      if (filtroCuenta && normKey(deal.cuenta).indexOf(filtroCuenta) === -1) return;
+      if (filtroOwner && normKey(deal.owner).indexOf(filtroOwner) === -1) return;
+      rows.push(pipelineDealOut(deal, stage));
+    });
+  });
+  rows.sort((x, y) => y.valor - x.valor);
+  const total = round2(rows.reduce((sum, d) => sum + d.valor, 0));
+  const weighted = round2(rows.reduce((sum, d) => sum + d.valor * d.probabilidad / 100, 0));
+  return {
+    ok: true,
+    total: rows.length,
+    valor_total: total,
+    valor_ponderado: weighted,
+    etapas: stages.map((s) => ({ id: s.id, nombre: s.name, oportunidades: (s.deals || []).length })),
+    oportunidades: rows.slice(0, limite)
+  };
+}
+
+function pipelineToolCreate(args) {
+  const { stages } = pipelineState();
+  const cuenta = text(args.cuenta, 160);
+  if (cuenta.length < 2) return { ok: false, error: 'Escribe el nombre de la cuenta de la oportunidad' };
+  const etapa = args.etapa ? pipelineStageFind(stages, args.etapa) : stages[0];
+  if (!etapa) return { ok: false, error: 'Etapa no válida. Usa calificacion, descubrimiento, propuesta o negociacion.' };
+  const account = args.account_id
+    ? db.prepare('SELECT * FROM accounts WHERE id = ?').get(String(args.account_id))
+    : null;
+  const cierre = dateOnly(args.cierre_estimado) || new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+  const deal = {
+    id: pipelineNextDealId(stages),
+    cuenta,
+    accountId: account ? account.id : '',
+    contacto: text(args.contacto || (account ? account.contacto : ''), 160),
+    valor: Math.max(0, num(args.valor)),
+    score: 60,
+    probabilidad: Math.min(100, Math.max(0, args.probabilidad === undefined ? num(etapa.conv) : num(args.probabilidad))),
+    flujo: text(args.flujo, 60) || 'Alto Volumen',
+    owner: text(args.owner || (account ? account.owner : ''), 120),
+    etapa: etapa.id,
+    siguiente_accion: text(args.siguiente_accion, 400),
+    cierre_estimado: cierre,
+    dias: 1,
+    origen: 'Agente IA'
+  };
+  etapa.deals = Array.isArray(etapa.deals) ? etapa.deals : [];
+  etapa.deals.unshift(deal);
+  const saved = pipelinePersist(stages);
+  return { ok: true, oportunidad: pipelineDealOut(deal, etapa), valor_total: saved.total };
+}
+
+function pipelineToolMove(args) {
+  const { stages } = pipelineState();
+  const found = pipelineLocate(stages, args.id);
+  if (!found) return { ok: false, error: 'Oportunidad no encontrada: ' + String(args.id || '') };
+  const target = pipelineStageFind(stages, args.etapa);
+  if (!target) return { ok: false, error: 'Etapa no válida. Usa calificacion, descubrimiento, propuesta o negociacion.' };
+  if (found.stage.id !== target.id) {
+    found.stage.deals.splice(found.index, 1);
+    target.deals = Array.isArray(target.deals) ? target.deals : [];
+    target.deals.unshift(found.deal);
+    found.deal.etapa = target.id;
+    found.deal.probabilidad = num(target.conv) || found.deal.probabilidad;
+  }
+  pipelinePersist(stages);
+  return { ok: true, oportunidad: pipelineDealOut(found.deal, target), aviso: 'Movida a ' + target.name };
+}
+
+function pipelineToolUpdate(args) {
+  const { stages } = pipelineState();
+  const found = pipelineLocate(stages, args.id);
+  if (!found) return { ok: false, error: 'Oportunidad no encontrada: ' + String(args.id || '') };
+  const deal = found.deal;
+  if (args.cuenta !== undefined && text(args.cuenta)) deal.cuenta = text(args.cuenta, 160);
+  if (args.contacto !== undefined) deal.contacto = text(args.contacto, 160);
+  if (args.valor !== undefined) deal.valor = Math.max(0, num(args.valor));
+  if (args.probabilidad !== undefined) deal.probabilidad = Math.min(100, Math.max(0, num(args.probabilidad)));
+  if (args.siguiente_accion !== undefined) deal.siguiente_accion = text(args.siguiente_accion, 400);
+  if (args.owner !== undefined) deal.owner = text(args.owner, 120);
+  if (args.flujo !== undefined) deal.flujo = text(args.flujo, 60);
+  if (args.cierre_estimado !== undefined) deal.cierre_estimado = dateOnly(args.cierre_estimado) || deal.cierre_estimado;
+  let stage = found.stage;
+  if (args.etapa !== undefined) {
+    const target = pipelineStageFind(stages, args.etapa);
+    if (!target) return { ok: false, error: 'Etapa no válida' };
+    if (target.id !== found.stage.id) {
+      found.stage.deals.splice(found.index, 1);
+      target.deals = Array.isArray(target.deals) ? target.deals : [];
+      target.deals.unshift(deal);
+      deal.etapa = target.id;
+    }
+    stage = target;
+  }
+  pipelinePersist(stages);
+  return { ok: true, oportunidad: pipelineDealOut(deal, stage) };
+}
+
+function pipelineToolDelete(args) {
+  const { stages } = pipelineState();
+  const found = pipelineLocate(stages, args.id);
+  if (!found) return { ok: false, error: 'Oportunidad no encontrada: ' + String(args.id || '') };
+  found.stage.deals.splice(found.index, 1);
+  const saved = pipelinePersist(stages);
+  return { ok: true, eliminada: found.deal.id, cuenta: found.deal.cuenta, valor_total: saved.total };
+}
+
+/* --- Cuentas 360° -------------------------------------------------- */
+
+function accountFind(args) {
+  if (args.id) return db.prepare('SELECT * FROM accounts WHERE id = ?').get(String(args.id));
+  const key = normKey(args.nombre);
+  if (!key) return null;
+  const rows = db.prepare('SELECT * FROM accounts ORDER BY nombre COLLATE NOCASE').all();
+  return rows.find((r) => normKey(r.nombre) === key)
+    || rows.find((r) => normKey(r.nombre).indexOf(key) !== -1)
+    || null;
+}
+
+function accountToolDetail(args) {
+  const row = accountFind(args);
+  if (!row) return { ok: false, error: 'Cuenta no encontrada' };
+  const detail = accountDetail({ id: row.id });
+  const orders = db.prepare('SELECT * FROM custom_orders WHERE account_id = ? OR cuenta = ? ORDER BY created_at DESC')
+    .all(row.id, row.nombre)
+    .map(orderSnapshot);
+  const { stages } = pipelineState();
+  const deals = [];
+  stages.forEach((stage) => (stage.deals || []).forEach((deal) => {
+    if (String(deal.accountId || '') === row.id || normKey(deal.cuenta) === normKey(row.nombre)) {
+      deals.push(pipelineDealOut(deal, stage));
+    }
+  }));
+  return {
+    ok: true,
+    cuenta: detail.account,
+    resumen: detail.summary,
+    cotizaciones: detail.quotes,
+    pedidos: orders.slice(0, 10),
+    oportunidades: deals,
+    contacto: row.contacto ? { nombre: row.contacto, telefono: row.telefono || '' } : null
+  };
+}
+
+const ACCOUNT_FIELDS = {
+  nombre: (v) => text(v, 160),
+  industria: (v) => text(v, 80),
+  tamano: (v) => text(v, 40),
+  direccion: (v) => text(v, 160),
+  ciudad: (v) => text(v, 80),
+  estado: (v) => text(v, 10).toUpperCase(),
+  zip: (v) => String(v || '').replace(/[^0-9]/g, '').slice(0, 5),
+  contacto: (v) => text(v, 120),
+  telefono: (v) => text(v, 40),
+  salud: (v) => Math.min(100, Math.max(0, num(v))),
+  arr: (v) => Math.max(0, num(v)),
+  riesgo: (v) => text(v, 40),
+  owner: (v) => text(v, 80)
+};
+
+function accountToolUpdate(args) {
+  const row = accountFind(args);
+  if (!row) return { ok: false, error: 'Cuenta no encontrada' };
+  const sets = [];
+  const values = [];
+  Object.keys(ACCOUNT_FIELDS).forEach((field) => {
+    if (args[field] === undefined) return;
+    const value = ACCOUNT_FIELDS[field](args[field]);
+    if (field === 'nombre' && !value) return;
+    sets.push(field + ' = ?');
+    values.push(value);
+  });
+  if (!sets.length) return { ok: false, error: 'No hay cambios que guardar' };
+  values.push(row.id);
+  db.prepare(`UPDATE accounts SET ${sets.join(', ')} WHERE id = ?`).run(...values);
+  const saved = db.prepare('SELECT * FROM accounts WHERE id = ?').get(row.id);
+  return { ok: true, cuenta: { id: saved.id, nombre: saved.nombre, industria: saved.industria, ciudad: saved.ciudad, estado: saved.estado, contacto: saved.contacto, telefono: saved.telefono, salud: num(saved.salud), arr: num(saved.arr), riesgo: saved.riesgo, owner: saved.owner } };
+}
+
+/* --- Cotizaciones --------------------------------------------------- */
+
+function quoteSnapshot(row) {
+  const view = quoteView(row);
+  return {
+    id: view.id,
+    numero: view.numero,
+    cuenta: view.cuenta,
+    estado: view.estado,
+    subtotal: view.subtotal,
+    descuento: view.descuento,
+    envio: view.envio,
+    total: view.total,
+    validez: row.validez || ''
+  };
+}
+
+function quoteToolCreate(args) {
+  const res = createQuote({
+    cuenta: args.cuenta,
+    accountId: args.account_id,
+    firmante: args.firmante
+  });
+  const id = res.quote.id;
+  const patch = {};
+  ['descuento', 'envio', 'moneda'].forEach((field) => {
+    if (args[field] !== undefined && args[field] !== '') patch[field] = args[field];
+  });
+  if (Object.keys(patch).length) saveQuote(Object.assign({ id }, patch));
+  const row = db.prepare('SELECT * FROM quotes WHERE id = ?').get(id);
+  return { ok: true, cotizacion: quoteSnapshot(row), aviso: 'La cotización se crea sin líneas: agrega conceptos con agregar_concepto_cotizacion.' };
+}
+
+function quoteToolAddItem(args) {
+  const quote = db.prepare('SELECT * FROM quotes WHERE id = ?').get(String(args.cotizacion_id || ''));
+  if (!quote) return { ok: false, error: 'Cotización no encontrada' };
+  if (args.pedido_id) {
+    addQuoteItem({ quoteId: quote.id, orderId: args.pedido_id });
+  } else {
+    const concepto = text(args.concepto, 200);
+    if (!concepto) return { ok: false, error: 'Indica el pedido o el concepto de la línea' };
+    const count = Number(db.prepare('SELECT COUNT(*) AS n FROM quote_items WHERE quote_id = ?').get(quote.id).n);
+    const id = nextId('quote_items', 'QIT', 5001);
+    db.prepare(`INSERT INTO quote_items (id, quote_id, order_id, concepto, detalle, cantidad, unidad, precio, orden)
+                VALUES (?, ?, '', ?, ?, ?, ?, ?, ?)`)
+      .run(id, quote.id, concepto, text(args.detalle, 400), Math.max(1, num(args.cantidad) || 1),
+        text(args.unidad, 20) || 'pieza', Math.max(0, num(args.precio)), count + 1);
+    db.prepare('UPDATE quotes SET updated_at = ? WHERE id = ?').run(nowIso(), quote.id);
+  }
+  return { ok: true, cotizacion: quoteSnapshot(db.prepare('SELECT * FROM quotes WHERE id = ?').get(quote.id)) };
+}
+
+function quoteToolState(args) {
+  const estado = String(args.estado || '');
+  if (!['borrador', 'enviada_firma'].includes(estado)) {
+    return { ok: false, error: 'Estado no válido: usa borrador o enviada_firma' };
+  }
+  const quote = db.prepare('SELECT * FROM quotes WHERE id = ?').get(String(args.id || ''));
+  if (!quote) return { ok: false, error: 'Cotización no encontrada' };
+  if (estado === 'enviada_firma') return { ok: true, cotizacion: sendQuote({ id: quote.id }).quote };
+  db.prepare("UPDATE quotes SET estado = 'borrador', updated_at = ? WHERE id = ?").run(nowIso(), quote.id);
+  return { ok: true, cotizacion: quoteSnapshot(db.prepare('SELECT * FROM quotes WHERE id = ?').get(quote.id)) };
+}
+
+/* --- Catálogo de productos ------------------------------------------ */
+
+function catalogItems() {
+  const saved = readStateSection('catalog');
+  return { list: Array.isArray(saved) ? saved : [], saved: Array.isArray(saved) };
+}
+
+function catalogSource() {
+  return db.prepare("SELECT value FROM app_state WHERE key = 'catalog'").get() ? 'servidor' : 'vacio';
+}
+
+function productSnapshot(item) {
+  return {
+    sku: item.sku,
+    nombre: item.nombre,
+    categoria: item.categoria || '',
+    subcategoria: item.subcategoria || '',
+    precio: num(item.precio),
+    precio_max: num(item.precio_max),
+    variantes: item.variantes || '',
+    disponible: item.disponible !== false
+  };
+}
+
+const PRODUCT_FIELDS = {
+  nombre: (v) => text(v, 200),
+  categoria: (v) => text(v, 80),
+  subcategoria: (v) => text(v, 80),
+  precio: (v) => Math.max(0, num(v)),
+  precio_max: (v) => Math.max(0, num(v)),
+  variantes: (v) => text(v, 200),
+  descripcion: (v) => text(v, 2000),
+  imagen: (v) => text(v, 500),
+  disponible: (v) => Boolean(v)
+};
+
+function productToolCreate(args) {
+  const sku = text(args.sku, 60).toUpperCase();
+  const nombre = text(args.nombre, 200);
+  if (!sku || !nombre) return { ok: false, error: 'SKU y nombre son obligatorios' };
+  const { list } = catalogItems();
+  if (list.some((x) => String(x.sku).toUpperCase() === sku)) {
+    return { ok: false, error: 'Ya existe un producto con el SKU ' + sku };
+  }
+  const item = { sku, nombre, categoria: '', subcategoria: '', precio: 0, precio_max: 0, variantes: '', descripcion: '', imagen: '', disponible: true };
+  Object.keys(PRODUCT_FIELDS).forEach((field) => {
+    if (args[field] !== undefined) item[field] = PRODUCT_FIELDS[field](args[field]);
+  });
+  list.unshift(item);
+  writeStateSection('catalog', list);
+  return { ok: true, producto: productSnapshot(item) };
+}
+
+function productToolUpdate(args) {
+  const sku = text(args.sku, 60).toUpperCase();
+  const { list } = catalogItems();
+  const item = list.find((x) => String(x.sku || '').toUpperCase() === sku);
+  if (!item) return { ok: false, error: 'Producto no encontrado: ' + sku };
+  Object.keys(PRODUCT_FIELDS).forEach((field) => {
+    if (args[field] !== undefined) item[field] = PRODUCT_FIELDS[field](args[field]);
+  });
+  writeStateSection('catalog', list);
+  return { ok: true, producto: productSnapshot(item) };
+}
+
+/* --- Bandeja IA ----------------------------------------------------- */
+
+function inboxState() {
+  const inbox = sectionOf('inboxData');
+  return {
+    emails: Array.isArray(inbox.emails) ? inbox.emails : [],
+    stats: inbox.stats || {},
+    quota: inbox.quota || {},
+    raw: inbox
+  };
+}
+
+function inboxSave(inbox, emails) {
+  const state = Object.assign({}, inbox.raw, { emails });
+  const stats = Object.assign({ pending: 0, queued: 0, sentToday: 0, errors: 0 }, inbox.stats || {});
+  stats.pending = emails.filter((e) => e.estado === 'borrador' || e.estado === 'aprobado').length;
+  stats.sentToday = emails.filter((e) => e.estado === 'enviado' || e.estado === 'simulado').length;
+  state.stats = stats;
+  writeStateSection('inboxData', state);
+  return state;
+}
+
+function inboxFind(emails, id) {
+  const key = String(id || '').trim().toUpperCase();
+  return emails.find((e) => String(e.id || '').toUpperCase() === key) || null;
+}
+
+function inboxSnapshot(email) {
+  return {
+    id: email.id,
+    contacto: email.contacto || '',
+    email: email.email || '',
+    cuenta: email.cuenta || '',
+    asunto: email.asunto || '',
+    estado: email.estado || '',
+    creado: email.creado || email.fecha || ''
+  };
+}
+
+/* --- Conversaciones ------------------------------------------------- */
+
+function chatsState() {
+  const data = sectionOf('chatsData');
+  const threads = Array.isArray(data.threads) ? data.threads : [];
+  const chatThreads = sectionOf('chatThreads');
+  return { data, threads, chatThreads };
+}
+
+function chatsPersist(data, threads, chatThreads) {
+  const next = Object.assign({}, data, { threads });
+  writeStateSection('chatsData', next);
+  if (chatThreads && Object.keys(chatThreads).length) writeStateSection('chatThreads', chatThreads);
+  return next;
+}
+
+function conversationRow(threads, id) {
+  const key = String(id || '').trim().toUpperCase();
+  return threads.find((t) => String(t.id || '').toUpperCase() === key) || null;
+}
+
+function conversationSnapshot(thread) {
+  return {
+    id: thread.id,
+    canal: thread.canal || '',
+    participante: thread.participante || '',
+    telefono: thread.telefono || '',
+    cuenta: thread.cuenta || '',
+    estado: thread.estado || '',
+    asignado: thread.asignado || '',
+    no_leidos: num(thread.no_leidos),
+    ultimo: thread.ultimo || '',
+    ultima_fecha: thread.ultima_fecha || ''
+  };
+}
+
+/* --- Automatizaciones ----------------------------------------------- */
+
+function automationState() {
+  const data = sectionOf('automationsData');
+  return {
+    raw: data,
+    list: Array.isArray(data.automations) ? data.automations : [],
+    kpis: data.kpis || {},
+    options: data.options || {}
+  };
+}
+
+function automationSave(state, list) {
+  const next = Object.assign({}, state.raw, { automations: list });
+  next.kpis = Object.assign({}, state.kpis, { activas: list.filter((x) => x.activa).length, total: list.length });
+  writeStateSection('automationsData', next);
+  return next;
+}
+
+/* --- Equipo y metas -------------------------------------------------- */
+
+function teamState() {
+  const data = sectionOf('teamData');
+  return { raw: data, members: Array.isArray(data.members) ? data.members : [] };
+}
+
 async function executeAiTool(name, args) {
   const a = args || {};
   switch (name) {
@@ -1580,17 +2600,29 @@ async function executeAiTool(name, args) {
       return { ok: true, pedido: orderSnapshot(db.prepare('SELECT * FROM custom_orders WHERE id = ?').get(String(a.id))), detalle: res && res.ok ? 'actualizado' : 'actualizado' };
     }
     case 'listar_cotizaciones': {
-      const rows = db.prepare('SELECT * FROM quotes ORDER BY created_at DESC LIMIT 20').all().map((q) => {
-        const v = quoteView(q);
-        return { id: v.id, numero: v.numero, cuenta: v.cuenta, estado: v.estado, total: v.total };
-      });
+      const limite = Math.min(60, Math.max(1, num(a.limite) || 20));
+      const cuentas = normKey(a.cuenta);
+      const estado = normKey(a.estado);
+      const rows = db.prepare('SELECT * FROM quotes ORDER BY created_at DESC').all()
+        .filter((q) => !cuentas || normKey(q.cuenta).indexOf(cuentas) !== -1)
+        .filter((q) => !estado || normKey(q.estado) === estado)
+        .slice(0, limite)
+        .map((q) => {
+          const v = quoteView(q);
+          return { id: v.id, numero: v.numero, cuenta: v.cuenta, estado: v.estado, total: v.total };
+        });
       return { ok: true, total: rows.length, cotizaciones: rows };
     }
     case 'listar_cuentas': {
-      const rows = accountsList().slice(0, 30).map((c) => ({
-        id: c.id, nombre: c.nombre, industria: c.industria, ciudad: c.ciudad,
-        estado: c.estado, salud: c.salud, contacto: c.contacto
-      }));
+      const limite = Math.min(200, Math.max(1, num(a.limite) || 30));
+      const q = normKey(a.q);
+      const rows = accountsList()
+        .filter((c) => !q || normKey([c.nombre, c.industria, c.ciudad, c.contacto].join(' ')).indexOf(q) !== -1)
+        .slice(0, limite)
+        .map((c) => ({
+          id: c.id, nombre: c.nombre, industria: c.industria, ciudad: c.ciudad,
+          estado: c.estado, salud: c.salud, contacto: c.contacto
+        }));
       return { ok: true, total: rows.length, cuentas: rows };
     }
     case 'analisis_ventas': {
@@ -1640,6 +2672,339 @@ async function executeAiTool(name, args) {
       return enviarWhatsApp({ telefono: a.telefono, mensaje: a.mensaje });
     case 'enviar_whatsapp_audio':
       return enviarWhatsApp({ telefono: a.telefono, audio_url: a.audio_url });
+
+    case 'listar_pipeline':
+      return pipelineToolList(a);
+    case 'crear_oportunidad':
+      return pipelineToolCreate(a);
+    case 'mover_oportunidad':
+      return pipelineToolMove(a);
+    case 'actualizar_oportunidad':
+      return pipelineToolUpdate(a);
+    case 'eliminar_oportunidad':
+      return pipelineToolDelete(a);
+
+    case 'ver_cuenta':
+      return accountToolDetail(a);
+    case 'crear_cuenta': {
+      const res = createAccount(a);
+      return { ok: true, cuenta: res.account };
+    }
+    case 'actualizar_cuenta':
+      return accountToolUpdate(a);
+
+    case 'crear_cotizacion':
+      return quoteToolCreate(a);
+    case 'agregar_concepto_cotizacion':
+      return quoteToolAddItem(a);
+    case 'actualizar_cotizacion': {
+      const patch = { id: a.id };
+      ['descuento', 'envio', 'moneda', 'validez', 'firmante', 'cuenta'].forEach((field) => {
+        if (a[field] !== undefined && a[field] !== '') patch[field] = a[field];
+      });
+      if (Object.keys(patch).length === 1) return { ok: false, error: 'No hay cambios que guardar' };
+      const res = saveQuote(patch);
+      return { ok: true, cotizacion: quoteSnapshot(db.prepare('SELECT * FROM quotes WHERE id = ?').get(res.quote.id)) };
+    }
+    case 'enviar_cotizacion': {
+      const res = sendQuote({ id: a.id });
+      return { ok: true, cotizacion: quoteSnapshot(db.prepare('SELECT * FROM quotes WHERE id = ?').get(res.quote.id)) };
+    }
+    case 'estado_cotizacion':
+      return quoteToolState(a);
+
+    case 'crear_pedido': {
+      const res = createCustomOrder(a);
+      return { ok: true, pedido: orderSnapshot(findOrder(res.order.id)) };
+    }
+    case 'listar_envios': {
+      const limite = Math.min(60, Math.max(1, num(a.limite) || 20));
+      const filtro = normKey(a.estado);
+      const rows = db.prepare('SELECT * FROM shipments ORDER BY created_at DESC').all()
+        .map(shipmentView)
+        .filter((s) => !filtro || normKey(s.estado) === filtro)
+        .slice(0, limite)
+        .map((s) => ({ id: s.id, numero: s.numero, cuenta: s.cuenta, destino: s.destino, guia: s.guia, transportista: s.transportista, estado: s.estado, valor: s.valor, eta: s.eta }));
+      return { ok: true, total: rows.length, envios: rows };
+    }
+    case 'crear_envio': {
+      let pedidos = a.pedidos;
+      if (typeof pedidos === 'string') {
+        try { pedidos = JSON.parse(pedidos); } catch (err) { pedidos = []; }
+      }
+      if (!Array.isArray(pedidos) || !pedidos.length) return { ok: false, error: 'Indica los pedidos que se van a enviar' };
+      const items = pedidos.map((p) => ({
+        sku: 'CUSTOM:' + String(p.id || '').replace(/^CUSTOM:/, ''),
+        cantidad: Math.max(1, num(p.cantidad) || 1)
+      }));
+      // Si no se indica cliente, se toma el del primer pedido.
+      const firstOrder = findOrder(items[0].sku.slice(7));
+      const res = createShipment({
+        items, peso: a.peso, medidas: a.medidas, direccion: a.direccion, ciudad: a.ciudad,
+        estadoGeo: a.estado, zip: a.zip, transportista: a.transportista, servicio: a.servicio,
+        cliente: a.cliente || (firstOrder ? firstOrder.cuenta : ''),
+        contacto: a.contacto || (firstOrder ? firstOrder.contacto : ''),
+        accountId: a.account_id || (firstOrder ? firstOrder.account_id : '')
+      });
+      const s = res.shipment;
+      return { ok: true, envio: { id: s.id, numero: s.numero, guia: s.guia, transportista: s.transportista, destino: s.destino, estado: s.estado, eta: s.eta }, unidades: res.unidades };
+    }
+    case 'actualizar_envio': {
+      const row = db.prepare('SELECT * FROM shipments WHERE id = ?').get(String(a.id || ''));
+      if (!row) return { ok: false, error: 'Envío no encontrado' };
+      const estado = text(a.estado, 40);
+      if (!estado) return { ok: false, error: 'Indica el nuevo estado del envío' };
+      db.prepare('UPDATE shipments SET estado = ? WHERE id = ?').run(estado, row.id);
+      db.prepare('INSERT INTO shipment_events (shipment_id, titulo, detalle, fecha) VALUES (?, ?, ?, ?)')
+        .run(row.id, 'Estado actualizado · ' + estado, 'Actualizado por el agente IA', nowIso());
+      return { ok: true, envio: { id: row.id, numero: row.numero, estado } };
+    }
+    case 'listar_productos': {
+      const { list } = catalogItems();
+      const q = normKey(a.q);
+      const cat = normKey(a.categoria);
+      const limite = Math.min(100, Math.max(1, num(a.limite) || 25));
+      const filtered = list
+        .filter((i) => !cat || normKey(i.categoria) === cat)
+        .filter((i) => !q || normKey([i.sku, i.nombre, i.categoria, i.subcategoria, i.variantes, i.descripcion].join(' ')).indexOf(q) !== -1);
+      return {
+        ok: true,
+        origen: catalogSource(),
+        total_catalogo: list.length,
+        total: filtered.length,
+        productos: filtered.slice(0, limite).map(productSnapshot),
+        aviso: list.length ? '' : 'El catálogo del servidor está vacío: se puede empezar con crear_producto o cargarlo desde Inventario.'
+      };
+    }
+    case 'crear_producto':
+      return productToolCreate(a);
+    case 'actualizar_producto':
+      return productToolUpdate(a);
+
+    case 'listar_bandeja': {
+      const inbox = inboxState();
+      const estado = normKey(a.estado);
+      const limite = Math.min(60, Math.max(1, num(a.limite) || 20));
+      const rows = inbox.emails
+        .filter((e) => !estado || normKey(e.estado) === estado)
+        .slice(0, limite)
+        .map(inboxSnapshot);
+      return { ok: true, total: inbox.emails.length, pendientes: inbox.stats.pending || 0, correos: rows };
+    }
+    case 'actualizar_borrador': {
+      const inbox = inboxState();
+      const email = inboxFind(inbox.emails, a.id);
+      if (!email) return { ok: false, error: 'Correo no encontrado en la Bandeja IA' };
+      if (!['borrador', 'aprobado', 'error'].includes(String(email.estado))) {
+        return { ok: false, error: 'Solo se pueden editar correos que aún no se han enviado' };
+      }
+      if (a.para !== undefined) email.email = text(a.para, 160);
+      if (a.contacto !== undefined) email.contacto = text(a.contacto, 120);
+      if (a.asunto !== undefined) email.asunto = text(a.asunto, 200);
+      if (a.cuerpo !== undefined) email.cuerpo = text(a.cuerpo, 6000);
+      inboxSave(inbox, inbox.emails);
+      return { ok: true, correo: inboxSnapshot(email) };
+    }
+    case 'enviar_borrador': {
+      const inbox = inboxState();
+      const email = inboxFind(inbox.emails, a.id);
+      if (!email) return { ok: false, error: 'Correo no encontrado en la Bandeja IA' };
+      const simulado = publicSettings().dry_run !== false;
+      email.estado = simulado ? 'simulado' : 'enviado';
+      email.enviado = nowIso();
+      email.meta = simulado ? 'Modo simulación: el correo no salió.' : '';
+      inboxSave(inbox, inbox.emails);
+      return {
+        ok: true,
+        correo: inboxSnapshot(email),
+        aviso: simulado ? 'Mode simulación: quedó marcado como simulado, no se envió.' : 'Marcado como enviado.'
+      };
+    }
+    case 'descartar_borrador': {
+      const inbox = inboxState();
+      const email = inboxFind(inbox.emails, a.id);
+      if (!email) return { ok: false, error: 'Correo no encontrado en la Bandeja IA' };
+      const rest = inbox.emails.filter((e) => e.id !== email.id);
+      inboxSave(inbox, rest);
+      return { ok: true, descartado: email.id };
+    }
+
+    case 'listar_conversaciones': {
+      const chats = chatsState();
+      const canal = normKey(a.canal);
+      const estado = normKey(a.estado);
+      const limite = Math.min(60, Math.max(1, num(a.limite) || 20));
+      const rows = chats.threads
+        .filter((t) => !canal || normKey(t.canal) === canal)
+        .filter((t) => !estado || normKey(t.estado) === estado)
+        .slice(0, limite)
+        .map(conversationSnapshot);
+      return { ok: true, total: chats.threads.length, conversaciones: rows };
+    }
+    case 'leer_conversacion': {
+      const chats = chatsState();
+      const thread = conversationRow(chats.threads, a.id);
+      const slot = chats.chatThreads[thread ? thread.id : String(a.id || '')];
+      if (!thread && !slot) return { ok: false, error: 'Conversación no encontrada' };
+      const limite = Math.min(60, Math.max(1, num(a.limite) || 20));
+      const messages = ((slot && slot.messages) || []).slice(-limite).map((m) => ({
+        fecha: m.fecha, direccion: m.direccion, autor: m.autor, texto: m.texto, estado: m.estado || ''
+      }));
+      return { ok: true, conversacion: thread ? conversationSnapshot(thread) : null, mensajes: messages };
+    }
+    case 'responder_conversacion': {
+      const chats = chatsState();
+      const id = String(a.id || '');
+      const thread = conversationRow(chats.threads, id);
+      const slot = chats.chatThreads[thread ? thread.id : id];
+      if (!slot || !slot.thread) return { ok: false, error: 'Conversación no encontrada' };
+      const texto = text(a.texto, 4000);
+      if (!texto) return { ok: false, error: 'Escribe el texto de la respuesta' };
+
+      const simulado = publicSettings().dry_run !== false;
+      let envio = null;
+      if (!simulado && normKey(slot.thread.canal) === 'whatsapp' && slot.thread.telefono) {
+        envio = await enviarWhatsApp({ telefono: slot.thread.telefono, mensaje: texto });
+        if (!envio.ok) return { ok: false, error: envio.error };
+      }
+
+      const msg = {
+        id: 'MSG-' + Date.now().toString(36).toUpperCase(),
+        conversationId: slot.thread.id,
+        canal: slot.thread.canal,
+        direccion: 'saliente',
+        autor: 'Agente IA',
+        texto,
+        adjunto: '',
+        externo_msg_id: envio && envio.mensaje_id ? envio.mensaje_id : '',
+        estado: simulado ? 'simulado' : 'enviado',
+        fecha: nowIso(),
+        meta: simulado ? 'Modo simulación: no salió de Meta.' : ''
+      };
+      slot.messages = Array.isArray(slot.messages) ? slot.messages : [];
+      slot.messages.push(msg);
+      slot.thread.ultimo = texto.slice(0, 120);
+      slot.thread.ultima_fecha = msg.fecha;
+      slot.thread.estado = 'abierto';
+      slot.thread.no_leidos = 0;
+      if (thread) {
+        thread.ultimo = msg.texto;
+        thread.ultima_fecha = msg.fecha;
+        thread.estado = 'abierto';
+        thread.no_leidos = 0;
+      }
+      chatsPersist(chats.data, chats.threads, chats.chatThreads);
+      return { ok: true, mensaje: { id: msg.id, estado: msg.estado, canal: msg.canal }, aviso: msg.meta || 'Mensaje enviado.' };
+    }
+    case 'actualizar_conversacion': {
+      const chats = chatsState();
+      const thread = conversationRow(chats.threads, a.id);
+      if (!thread) return { ok: false, error: 'Conversación no encontrada' };
+      const slot = chats.chatThreads[thread.id];
+      if (a.estado !== undefined && text(a.estado)) {
+        thread.estado = text(a.estado, 30);
+        if (slot && slot.thread) slot.thread.estado = thread.estado;
+      }
+      if (a.asignado !== undefined) {
+        thread.asignado = text(a.asignado, 120);
+        if (slot && slot.thread) slot.thread.asignado = thread.asignado;
+      }
+      if (a.account_id !== undefined) {
+        const account = a.account_id ? db.prepare('SELECT * FROM accounts WHERE id = ?').get(String(a.account_id)) : null;
+        thread.accountId = account ? account.id : '';
+        thread.cuenta = account ? account.nombre : '';
+        if (slot && slot.thread) {
+          slot.thread.accountId = thread.accountId;
+          slot.thread.cuenta = thread.cuenta;
+        }
+      }
+      chatsPersist(chats.data, chats.threads, chats.chatThreads);
+      return { ok: true, conversacion: conversationSnapshot(thread) };
+    }
+
+    case 'listar_automatizaciones': {
+      const state = automationState();
+      return {
+        ok: true,
+        total: state.list.length,
+        activas: state.list.filter((x) => x.activa).length,
+        automatizaciones: state.list.map((x) => ({
+          id: x.id, nombre: x.nombre, flujo: x.flujo || '', disparador: x.disparador || '',
+          condicion: x.condicion || '', accion: x.accion || '', activa: Boolean(x.activa),
+          ejecuciones: num(x.ejecuciones), metrica: x.metrica || ''
+        })),
+        opciones: state.options
+      };
+    }
+    case 'crear_automatizacion': {
+      const state = automationState();
+      const nombre = text(a.nombre, 160);
+      if (!nombre) return { ok: false, error: 'Escribe el nombre de la secuencia' };
+      const next = state.list.length
+        ? 'AUT-' + (Math.max(...state.list.map((x) => parseInt(String(x.id).replace(/[^0-9]/g, ''), 10) || 0)) + 1)
+        : 'AUT-4001';
+      const record = {
+        id: next,
+        nombre,
+        flujo: text(a.flujo, 60) || (Array.isArray(brandSeed().flows) ? brandSeed().flows[0] : '') || 'B2B Ciclo Largo',
+        disparador: text(a.disparador, 200) || (state.options.triggers || [])[0] || '',
+        condicion: text(a.condicion, 200) || (state.options.tones || [])[0] || '',
+        accion: text(a.accion, 200) || (state.options.actions || [])[0] || '',
+        activa: a.activa === undefined ? true : Boolean(a.activa),
+        cuentas: 0,
+        ejecuciones: 0,
+        metrica: 'Sin ejecuciones'
+      };
+      state.list.unshift(record);
+      automationSave(state, state.list);
+      return { ok: true, automatizacion: record };
+    }
+    case 'activar_automatizacion': {
+      const state = automationState();
+      const key = String(a.id || '').toUpperCase();
+      const item = state.list.find((x) => String(x.id || '').toUpperCase() === key);
+      if (!item) return { ok: false, error: 'Automatización no encontrada' };
+      item.activa = Boolean(a.activa);
+      automationSave(state, state.list);
+      return { ok: true, automatizacion: { id: item.id, nombre: item.nombre, activa: item.activa } };
+    }
+    case 'eliminar_automatizacion': {
+      const state = automationState();
+      const key = String(a.id || '').toUpperCase();
+      const item = state.list.find((x) => String(x.id || '').toUpperCase() === key);
+      if (!item) return { ok: false, error: 'Automatización no encontrada' };
+      const rest = state.list.filter((x) => x.id !== item.id);
+      automationSave(state, rest);
+      return { ok: true, eliminada: item.id, nombre: item.nombre };
+    }
+
+    case 'listar_equipo': {
+      const team = teamState();
+      return {
+        ok: true,
+        total: team.members.length,
+        miembros: team.members.map((m) => ({
+          id: m.id, nombre: m.nombre, rol: m.rol || '', area: m.areaLabel || m.area || '',
+          meta: num(m.meta), logrado: num(m.logrado), pct: num(m.pct), pedidos: num(m.pedidos)
+        }))
+      };
+    }
+    case 'ajustar_meta': {
+      const team = teamState();
+      const meta = Math.max(0, num(a.meta));
+      if (!meta) return { ok: false, error: 'Indica la nueva meta (mayor a cero)' };
+      const key = String(a.id || '').toUpperCase();
+      const nombre = normKey(a.nombre);
+      const member = team.members.find((m) => String(m.id || '').toUpperCase() === key)
+        || (nombre ? team.members.find((m) => normKey(m.nombre).indexOf(nombre) !== -1) : null);
+      if (!member) return { ok: false, error: 'No encontré a esa persona en el equipo' };
+      member.meta = meta;
+      member.pct = meta > 0 ? round2((num(member.logrado) / meta) * 100) : 0;
+      const raw = Object.assign({}, team.raw, { members: team.members });
+      writeStateSection('teamData', raw);
+      return { ok: true, miembro: { id: member.id, nombre: member.nombre, meta: member.meta, logrado: num(member.logrado), pct: member.pct } };
+    }
+
     default:
       return { ok: false, error: 'Herramienta desconocida: ' + name };
   }
@@ -1673,6 +3038,11 @@ async function aiAgent(payload) {
     executeTool: executeAiTool
   });
 
+  const steps = result.steps.map((s) => ({
+    name: s.name,
+    ok: !(s.result && s.result.ok === false),
+    detalle: s.result && s.result.error ? s.result.error : ''
+  }));
   return {
     ok: true,
     reply: result.text,
@@ -1680,11 +3050,9 @@ async function aiAgent(payload) {
     providerLabel: cfg.info.label,
     model,
     tier,
-    steps: result.steps.map((s) => ({
-      name: s.name,
-      ok: !(s.result && s.result.ok === false),
-      detalle: s.result && s.result.error ? s.result.error : ''
-    })),
+    steps,
+    // La interfaz recarga los módulos cuando el agente cambió algo.
+    changed: steps.some((s) => s.ok && !AI_READONLY_TOOLS.has(s.name)),
     usage: result.usage
   };
 }

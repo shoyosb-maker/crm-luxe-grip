@@ -3414,8 +3414,29 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
         }
       });
       persistPayload();
+      seedServerSections(sections);
     });
   }
+
+  // En simulación el agente de IA escribe en el servidor: si una sección aún no
+  // existe allí, se guarda la de ejemplo para que sus cambios no borren el resto.
+  var AI_SECTIONS = ['pipelineData', 'chatsData', 'chatThreads', 'inboxData',
+    'automationsData', 'analyticsData', 'teamData', 'catalog'];
+
+  function seedServerSections(sections) {
+    if (window.LG_MODE && window.LG_MODE.isReal && window.LG_MODE.isReal()) return;
+    if (typeof serverCall !== 'function') return;
+    AI_SECTIONS.forEach(function (key) {
+      if (sections[key] !== undefined) return;
+      var value = (key === 'catalog' || key === 'chatThreads') ? PAYLOAD[key] : PAYLOAD.data[key];
+      if (value === undefined || value === null) return;
+      serverCall('saveState', { key: key, value: value }).catch(function () {});
+    });
+  }
+
+  // El agente de IA escribe en el servidor: la interfaz recarga las secciones
+  // guardadas para reflejar los cambios sin recargar la página.
+  App.reloadServerState = loadServerState;
 
   App.startApp = function () {
     // Primero se consulta el modo: en modo real la app arranca sin los datos
@@ -13754,6 +13775,7 @@ var qrcode = function() {
               '<div class="banner info" style="margin-top:12px;align-items:flex-start">' + App.icon('auto_awesome') +
                 '<div>El agente elige modelo <b>rápido</b> o <b>avanzado</b> según la tarea para cuidar el consumo. ' +
                 'En DeepSeek se usa <b>deepseek-chat</b> porque el modelo de razonamiento no admite herramientas.</div></div>' +
+              '<div class="card-sub" style="margin-top:12px">Administra pipeline, cuentas 360°, cotizaciones, pedidos, envíos, catálogo, Bandeja IA, conversaciones, automatizaciones y metas del equipo.</div>' +
               '<div class="flex" style="gap:8px;margin-top:10px">' +
                 '<button type="button" class="btn btn-primary btn-sm" data-act="ai-test">' + App.icon('bolt') + 'Probar IA</button>' +
                 '<button type="button" class="btn btn-ghost btn-sm" data-act="ai-chat-open">' + App.icon('forum') + 'Abrir chat de IA</button>' +
@@ -14085,6 +14107,12 @@ var qrcode = function() {
       save();
       render();
       setSub((res.providerLabel || res.provider) + ' · ' + res.model + ' · ' + res.tier);
+      if (res.changed && typeof App.reloadServerState === 'function') {
+        App.reloadServerState().then(function () {
+          if (typeof App.render === 'function') App.render();
+          App.toast('Datos del CRM actualizados', 'ok');
+        }).catch(function () {});
+      }
     }).catch(function (err) {
       busy = false;
       history.push({ role: 'assistant', content: '⚠️ ' + ((err && err.message) || 'No se pudo contactar con la IA'), meta: { error: true } });

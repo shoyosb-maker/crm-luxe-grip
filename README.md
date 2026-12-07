@@ -86,10 +86,29 @@ prueba; en **modo real** se procesan en vivo. Los últimos eventos se ven en Int
   análisis, planes o varias preguntas → modelo avanzado. Se puede forzar con
   `ai_model_fast` / `ai_model_smart`.
 - Botón flotante **IA** en todas las pantallas: chat con historial local que llama a
-  `aiAgent`. El agente ejecuta herramientas reales:
-  `resumen_negocio`, `listar_pedidos`, `actualizar_estado_pedido`, `listar_cotizaciones`,
-  `listar_cuentas`, `analisis_ventas`, `crear_borrador_correo` (Bandeja IA),
-  `enviar_whatsapp` y `enviar_whatsapp_audio` (Cloud API; requiere Phone Number ID y token).
+  `aiAgent`. El agente administra **todos los módulos** con 43 herramientas reales:
+
+| Módulo | Herramientas |
+| --- | --- |
+| Pipeline | `listar_pipeline`, `crear_oportunidad`, `mover_oportunidad`, `actualizar_oportunidad`, `eliminar_oportunidad` |
+| Cuentas 360° | `listar_cuentas`, `ver_cuenta`, `crear_cuenta`, `actualizar_cuenta` |
+| Cotizaciones | `listar_cotizaciones`, `crear_cotizacion`, `agregar_concepto_cotizacion`, `actualizar_cotizacion`, `enviar_cotizacion`, `estado_cotizacion` |
+| Pedidos | `listar_pedidos`, `crear_pedido`, `actualizar_estado_pedido` |
+| Envíos | `listar_envios`, `crear_envio`, `actualizar_envio` |
+| Catálogo | `listar_productos`, `crear_producto`, `actualizar_producto` |
+| Bandeja IA | `listar_bandeja`, `crear_borrador_correo`, `actualizar_borrador`, `enviar_borrador`, `descartar_borrador` |
+| Conversaciones | `listar_conversaciones`, `leer_conversacion`, `responder_conversacion`, `actualizar_conversacion` |
+| Automatizaciones | `listar_automatizaciones`, `crear_automatizacion`, `activar_automatizacion`, `eliminar_automatizacion` |
+| Equipo y metas | `listar_equipo`, `ajustar_meta` |
+| Análisis y mensajería | `resumen_negocio`, `analisis_ventas`, `enviar_whatsapp`, `enviar_whatsapp_audio` |
+
+- Las herramientas de módulos que viven en `app_state` (pipeline, bandeja, conversaciones,
+  automatizaciones, equipo, catálogo) escriben sobre la copia del servidor. En simulación la
+  app guarda una vez los datos de ejemplo para que los cambios del agente no borren el resto.
+- Cuando el agente modifica algo, la interfaz llama a `statesData` y vuelve a pintar la
+  pantalla (`App.reloadServerState`), sin recargar el navegador.
+- En modo simulación los envíos (WhatsApp, correos, respuestas) quedan marcados como
+  simulados; en modo real salen por la Cloud API de Meta.
 - RPC: `aiConfig`, `aiTest`, `aiAgent`. Las llamadas salen del servidor (la clave no llega
   al navegador) con timeout de 45 s y hasta 5 pasos de herramientas.
 
