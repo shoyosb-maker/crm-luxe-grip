@@ -121,6 +121,10 @@ la IA los mande. No usa librerías externas: el cliente SMTP está en `server/em
 
 Notas técnicas:
 
+- La configuración **queda guardada en el servidor** (tabla `settings`): al volver a entrar
+  los campos siguen cargados y la contraseña solo se muestra enmascarada. Sirven tanto
+  **Guardar correo** (en la tarjeta) como **Guardar cambios** (arriba): dejar la contraseña
+  vacía nunca borra la guardada; para quitarla está **Quitar contraseña**.
 - Puerto **465** = TLS directo; cualquier otro puerto (587) usa **STARTTLS** automáticamente.
 - La contraseña se guarda en `settings` y solo se devuelve enmascarada (`abc…mnop`).
 - La guía de envío se adjunta como **PDF** (misma etiqueta 4×6 del CRM).

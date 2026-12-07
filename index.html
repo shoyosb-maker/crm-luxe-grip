@@ -2970,6 +2970,8 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
   var afterRender = App.after = {};
   var state = App.state = { boot: null, route: 'dashboard', params: {}, token: 0 };
   App.on = function (name, handler) { actions[name] = handler; };
+  /** false cuando la API no responde y la app está en modo local. */
+  App.isServerOnline = function () { return SERVER_STATE.online !== false; };
 
   /* ---------------------------------------------------------------- */
   /* Utilidades                                                        */
@@ -14762,6 +14764,7 @@ var qrcode = function() {
         hasPass: Boolean(s.email_pass_set), passMasked: s.email_pass_masked || '', ready: Boolean(s.email_ready),
         updated: s.email_updated || '', dryRun: s.dry_run, gmail: true
       };
+      var localMode = typeof App.isServerOnline === 'function' && !App.isServerOnline();
       var qPct = Math.min(100, Math.round((q.used / (q.cap || 1)) * 100));
       var hookUrl = location.origin + '/api/webhooks/meta';
 
@@ -14850,12 +14853,25 @@ var qrcode = function() {
             '<div class="card" id="email-settings">' +
               '<div class="card-head" style="margin-bottom:12px"><div><h3 class="card-title">Correo saliente (Gmail)</h3>' +
                 '<p class="card-sub">Envía correos a clientes desde tu Gmail y deja que la IA los mande</p></div>' +
-                (email.ready ? App.badge('Conectado', 'success', 'mark_email_read') : App.badge('Sin configurar', 'warn', 'key_off')) + '</div>' +              '<div id="email-form" class="flex-col" style="gap:12px">' +
+                (email.ready ? App.badge('Conectado', 'success', 'mark_email_read') : App.badge('Sin configurar', 'warn', 'key_off')) + '</div>' +
+              (localMode
+                ? '<div class="banner warn" style="margin-bottom:12px">' + App.icon('cloud_off') +
+                  '<div><b>Sin servidor.</b> La configuración del correo se guarda en el servidor del CRM. ' +
+                  'Abre el CRM desde tu dominio (https://crmluxegrip.online) para guardarla y enviar correos.</div></div>'
+                : '') +
+              '<div id="email-form" class="flex-col" style="gap:12px">' +
                 field('Correo del remitente', 'email_from', email.from, 'text', 'placeholder="tucorreo@gmail.com"') +
                 field('Nombre visible', 'email_from_name', email.fromName, 'text', 'placeholder="Luxe Grip"') +
                 '<label class="field"><span>Contraseña de aplicación de Gmail</span>' +
-                  '<input type="password" name="email_pass_input" autocomplete="off" value="" placeholder="' +
+                  '<input type="password" name="email_pass" autocomplete="off" value="" placeholder="' +
                     (email.hasPass ? '•••••• guardada (deja vacío para conservarla)' : '16 caracteres sin espacios') + '"></label>' +
+                '<div class="xs" style="margin-top:-6px;color:' + (email.hasPass ? 'var(--tertiary)' : 'var(--on-variant)') + '">' +
+                  (email.hasPass
+                    ? App.icon('verified') + ' Contraseña guardada' +
+                      (email.updated ? ' · actualizada ' + App.esc(App.dateShort(email.updated)) + ' ' + App.esc(App.timeShort(email.updated)) : '') +
+                      ' — nunca se muestra: si la dejas vacía se conserva.'
+                    : App.icon('key_off') + ' Sin contraseña guardada: Gmail rechazará los envíos.') +
+                '</div>' +
                 '<div class="grid grid-2" style="gap:12px">' +
                   field('Usuario SMTP', 'email_user', email.user, 'text', 'placeholder="igual al correo"') +
                   field('Puerto', 'email_port', email.port, 'number', 'min="1" max="65535"') +
@@ -14872,10 +14888,11 @@ var qrcode = function() {
                   '<div class="xs muted" style="margin-top:3px">myaccount.google.com/apppasswords</div>' +
                 '</div></div>' +
               '<div class="flex wrap" style="gap:8px;margin-top:10px">' +
-                '<button type="button" class="btn btn-primary btn-sm" data-act="save-email">' + App.icon('save') + 'Guardar correo</button>' +
-                '<button type="button" class="btn btn-ghost btn-sm" data-act="test-email"' + (email.ready ? '' : ' disabled') + '>' +
+                '<button type="button" class="btn btn-primary btn-sm" data-act="save-email"' + (localMode ? ' disabled' : '') + '>' +
+                  App.icon('save') + 'Guardar correo</button>' +
+                '<button type="button" class="btn btn-ghost btn-sm" data-act="test-email"' + (email.ready && !localMode ? '' : ' disabled') + '>' +
                   App.icon('send') + 'Enviar prueba</button>' +
-                (email.hasPass ? '<button type="button" class="btn btn-ghost btn-sm" data-act="clear-email-pass">' + App.icon('delete') + 'Quitar contraseña</button>' : '') +
+                (email.hasPass ? '<button type="button" class="btn btn-ghost btn-sm" data-act="clear-email-pass"' + (localMode ? ' disabled' : '') + '>' + App.icon('delete') + 'Quitar contraseña</button>' : '') +
               '</div>' +
               (email.updated ? '<div class="xs muted" style="margin-top:8px">Actualizado ' + App.esc(App.dateShort(email.updated)) + ' ' + App.esc(App.timeShort(email.updated)) + '</div>' : '') +
             '</div>' +
@@ -15101,7 +15118,7 @@ var qrcode = function() {
       port: values.email_port,
       replyTo: values.email_reply_to
     };
-    if (String(values.email_pass_input || '').trim()) payload.pass = values.email_pass_input;
+    if (String(values.email_pass || '').trim()) payload.pass = values.email_pass;
     el.disabled = true;
     return App.api('emailSaveConfig', payload).then(function (res) {
       var cfg = res.config || {};
@@ -15151,7 +15168,8 @@ var qrcode = function() {
     if (values.ai_api_key !== undefined && !String(values.ai_api_key).trim()) delete values.ai_api_key;
     el.disabled = true;
     return App.api('saveSettings', values).then(function (res) {
-      App.toast('Ajustes guardados', 'ok');
+      var st = (res && res.settings) || {};
+      App.toast(st.email_ready ? 'Ajustes guardados · correo conectado' : 'Ajustes guardados', 'ok');
       return App.api('bootstrap').then(function (boot) {
         App.state.boot = boot;
         App.renderShell();

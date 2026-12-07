@@ -1727,6 +1727,20 @@ function saveSettings(payload) {
     saved += 1;
   }
 
+  // La contraseña de aplicación de Gmail también se guarda desde "Guardar
+  // cambios": vacía nunca borra la que ya está; para quitarla va email_pass_clear.
+  const emailPass = p.email_pass === undefined || p.email_pass === null
+    ? '' : String(p.email_pass).replace(/\s+/g, '');
+  if (emailPass) {
+    upsert.run('email_pass', text(emailPass, 300));
+    upsert.run('email_updated', nowIso());
+    saved += 1;
+  } else if (p.email_pass_clear === true || String(p.email_pass_clear) === 'true') {
+    db.prepare('DELETE FROM settings WHERE key = ?').run('email_pass');
+    upsert.run('email_updated', nowIso());
+    saved += 1;
+  }
+
   for (const [key, value] of Object.entries(p)) {
     if (!SETTING_KEYS.has(key) || key === 'ai_api_key') continue;
     let stored;

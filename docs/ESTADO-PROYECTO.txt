@@ -228,6 +228,13 @@ cambios ya persisten en el servidor.
   [x] Agente IA: nueva herramienta enviar_correo (con adjuntar_guia y
       envio_id); crear_borrador_correo, enviar_borrador y el resto de la
       bandeja ya trabajan sobre la tabla real.
+  [x] Correo: la configuración se guarda en la tabla settings (remitente,
+      nombre, usuario, servidor, puerto, responder a y contraseña de
+      aplicación sin espacios). Persiste al recargar y al reiniciar el
+      servidor. Guardar cambios (arriba) y Guardar correo (tarjeta) hacen
+      lo mismo; una contraseña vacía conserva la guardada y "Quitar
+      contraseña" la borra. La tarjeta muestra el estado guardado con
+      fecha y, si la app está sin servidor, avisa que no se puede guardar.
   [x] El chip de cuota de la barra superior y la cuota de la bandeja
       cuentan los correos enviados hoy desde la tabla emails.
   [x] Móvil (320–860 px): cabecera compacta, sin scroll horizontal en
