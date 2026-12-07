@@ -7,10 +7,45 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { db } = require('./db');
+const crypto = require('node:crypto');
+const { db, DB_PATH } = require('./db');
 
 const VERSION = '1.0.0';
 const WAREHOUSE = 'Hub Central';
+
+/* ------------------------------------------------------------------ */
+/* Archivos de diseño: metadatos en SQLite, binario en disco           */
+/* ------------------------------------------------------------------ */
+
+const FILES_DIR = process.env.FILES_DIR || path.join(path.dirname(DB_PATH), 'files');
+const MAX_FILE_BYTES = 12 * 1024 * 1024;
+
+const FILE_MIME = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  svg: 'image/svg+xml',
+  pdf: 'application/pdf',
+  ai: 'application/postscript',
+  eps: 'application/postscript',
+  ps: 'application/postscript'
+};
+const FILE_EXT_BY_MIME = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+  'image/svg+xml': 'svg',
+  'application/pdf': 'pdf',
+  'application/postscript': 'ai',
+  'application/illustrator': 'ai',
+  'application/eps': 'eps',
+  'application/x-eps': 'eps'
+};
+
+fs.mkdirSync(FILES_DIR, { recursive: true });
 
 const CUSTOM_ORDER_STATES = ['Recibido', 'Diseño', 'Aprobado', 'En producción', 'Listo', 'Enviado', 'Cancelado'];
 const CUSTOM_ORDER_PROGRESS = {
@@ -82,6 +117,168 @@ function nextId(table, prefix, startAt) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Archivos de diseño                                                  */
+/* ------------------------------------------------------------------ */
+
+function cleanFileName(value) {
+  const base = path.basename(String(value || '').replace(/\\/g, '/'));
+  const clean = base.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '').trim();
+  return clean.slice(0, 140) || 'archivo';
+}
+
+function extensionOf(name) {
+  const match = String(name || '').toLowerCase().match(/\.([a-z0-9]{1,8})$/);
+  return match ? match[1] : '';
+}
+
+function fileView(row) {
+  const mime = row.mime || FILE_MIME[row.ext] || 'application/octet-stream';
+  const kind = mime.indexOf('image/') === 0 ? 'imagen' : mime === 'application/pdf' ? 'pdf' : 'vector';
+  const url = '/api/files/' + encodeURIComponent(row.id);
+  return {
+    id: row.id,
+    orderId: row.order_id,
+    nombre: row.nombre,
+    mime,
+    ext: row.ext,
+    bytes: Number(row.bytes) || 0,
+    kind,
+    previewable: kind !== 'vector',
+    url,
+    inlineUrl: url + '?inline=1',
+    downloadUrl: url + '?download=1',
+    created_at: row.created_at
+  };
+}
+
+function filesForOrder(orderId) {
+  return db.prepare('SELECT * FROM order_files WHERE order_id = ? ORDER BY created_at').all(String(orderId || ''))
+    .map(fileView);
+}
+
+function fileMeta(id) {
+  const row = db.prepare('SELECT * FROM order_files WHERE id = ?').get(String(id || ''));
+  if (!row) return null;
+  return {
+    row,
+    view: fileView(row),
+    filePath: path.join(FILES_DIR, row.id + '.' + row.ext)
+  };
+}
+
+function unlinkQuiet(filePath) {
+  try {
+    fs.unlinkSync(filePath);
+  } catch (err) {
+    if (!err || err.code !== 'ENOENT') console.error('No se pudo borrar ' + filePath + ': ' + err.message);
+  }
+}
+
+function removeFilesForOrder(orderId) {
+  for (const row of db.prepare('SELECT * FROM order_files WHERE order_id = ?').all(String(orderId || ''))) {
+    unlinkQuiet(path.join(FILES_DIR, row.id + '.' + row.ext));
+  }
+  db.prepare('DELETE FROM order_files WHERE order_id = ?').run(String(orderId || ''));
+}
+
+function parseFileData(value) {
+  const s = String(value || '');
+  const comma = s.indexOf(',');
+  if (comma < 0) throw new Error('El archivo no llegó completo');
+  const header = s.slice(0, comma);
+  const payload = s.slice(comma + 1);
+  const isBase64 = /;base64/i.test(header);
+  let buffer;
+  try {
+    buffer = isBase64 ? Buffer.from(payload, 'base64') : Buffer.from(decodeURIComponent(payload), 'utf8');
+  } catch (err) {
+    throw new Error('El archivo no llegó completo');
+  }
+  if (!buffer.length) throw new Error('El archivo está vacío');
+  if (buffer.length > MAX_FILE_BYTES) throw new Error('El archivo supera el límite de 12 MB');
+  return { buffer, mime: (header.match(/^data:([^;,]+)/i) || [])[1] || '' };
+}
+
+function uploadOrderFile(payload) {
+  const p = payload || {};
+  const order = findOrder(p.orderId || p.ordenId);
+  if (!order) throw new Error('Pedido no encontrado');
+
+  const nombre = cleanFileName(p.nombre || p.name);
+  let ext = extensionOf(nombre);
+  if (!FILE_MIME[ext]) {
+    const guessed = FILE_EXT_BY_MIME[String(p.mime || '').toLowerCase()];
+    if (guessed) {
+      ext = guessed;
+    } else {
+      throw new Error('Formato no permitido. Usa PNG, JPG, WEBP, SVG, PDF, AI o EPS');
+    }
+  }
+
+  const { buffer } = parseFileData(p.data || p.dataUrl || p.archivo);
+  const id = 'FILE-' + crypto.randomBytes(9).toString('hex');
+  const fileName = id + '.' + ext;
+  fs.writeFileSync(path.join(FILES_DIR, fileName), buffer, { mode: 0o640, flag: 'wx' });
+
+  const now = nowIso();
+  db.prepare(`INSERT INTO order_files (id, order_id, nombre, mime, ext, bytes, created_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?)`)
+    .run(id, order.id, nombre, FILE_MIME[ext], ext, buffer.length, now);
+
+  return { ok: true, file: fileView(db.prepare('SELECT * FROM order_files WHERE id = ?').get(id)) };
+}
+
+function deleteOrderFile(payload) {
+  const meta = fileMeta(payload && (payload.id || payload.fileId));
+  if (!meta) throw new Error('Archivo no encontrado');
+  unlinkQuiet(meta.filePath);
+  db.prepare('DELETE FROM order_files WHERE id = ?').run(meta.row.id);
+  return { ok: true };
+}
+
+/* ------------------------------------------------------------------ */
+/* Estado compartido (pantallas que antes usaban solo localStorage)     */
+/* ------------------------------------------------------------------ */
+
+const STATE_KEYS = new Set([
+  'pipelineData', 'dashboardData', 'chatsData', 'inboxData', 'automationsData',
+  'analyticsData', 'teamData', 'memberProfiles', 'audienceData', 'citySales',
+  'globalSearch', 'integrationsData', 'catalog', 'chatThreads'
+]);
+const MAX_STATE_BYTES = 2 * 1024 * 1024;
+
+function statesData() {
+  const sections = {};
+  for (const row of db.prepare('SELECT key, value FROM app_state').all()) {
+    try {
+      sections[row.key] = JSON.parse(row.value);
+    } catch (err) {
+      console.error('Estado inválido en ' + row.key + ': ' + err.message);
+    }
+  }
+  return { sections };
+}
+
+function saveState(payload) {
+  const p = payload || {};
+  const key = String(p.key || '');
+  if (!STATE_KEYS.has(key)) throw new Error('Sección no válida');
+  let json;
+  try {
+    json = JSON.stringify(p.value);
+  } catch (err) {
+    throw new Error('No se pudo serializar la sección');
+  }
+  if (!json || json === 'null') throw new Error('La sección está vacía');
+  if (json.length > MAX_STATE_BYTES) throw new Error('La sección supera el tamaño permitido');
+
+  db.prepare(`INSERT INTO app_state (key, value, updated_at) VALUES (?, ?, ?)
+              ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`)
+    .run(key, json, nowIso());
+  return { ok: true, key, bytes: json.length };
+}
+
+/* ------------------------------------------------------------------ */
 /* Ajustes                                                             */
 /* ------------------------------------------------------------------ */
 
@@ -146,20 +343,21 @@ function brandSeed() {
 /* Arranque                                                            */
 /* ------------------------------------------------------------------ */
 
-function bootstrap() {
+function bootstrap(payload, session) {
   const settings = publicSettings();
   const seed = brandSeed();
   const accounts = Number(db.prepare('SELECT COUNT(*) AS n FROM accounts').get().n);
   const orders = Number(db.prepare('SELECT COUNT(*) AS n FROM custom_orders').get().n);
   const quotes = Number(db.prepare('SELECT COUNT(*) AS n FROM quotes').get().n);
   const shipments = Number(db.prepare('SELECT COUNT(*) AS n FROM shipments').get().n);
+  const nombre = session && session.u === 'admin' ? 'Administrador' : (session ? session.u : 'Owner');
   return {
     ok: true,
     user: {
       email: settings.owner_email,
-      nombre: 'Owner',
-      rol: 'Administrador',
-      avatar: 'OW'
+      nombre,
+      rol: 'Super usuario',
+      avatar: 'AD'
     },
     brand: {
       name: settings.brand_name,
@@ -214,6 +412,7 @@ function orderView(row) {
   const fecha = row.fecha_compromiso || '';
   const dias = fecha ? daysBetween(nowIso(), fecha) : null;
   const cerrado = row.estado === 'Enviado' || row.estado === 'Cancelado';
+  const files = filesForOrder(row.id);
   return {
     id: row.id,
     numero: row.numero || `#${row.id}`,
@@ -241,6 +440,8 @@ function orderView(row) {
     boceto: row.boceto || '',
     notas: row.notas || '',
     origen: row.origen || 'Manual',
+    files,
+    archivos: files.length,
     created_at: row.created_at || '',
     updated_at: row.updated_at || ''
   };
@@ -305,7 +506,7 @@ function inventoryData() {
     customSummary: {
       total: orders.length,
       activos: abiertos.length,
-      conBoceto: orders.filter((o) => !!o.imagen).length,
+      conBoceto: orders.filter((o) => !!o.imagen || o.archivos > 0).length,
       materiales: materials.length,
       enProduccion: orders.filter((o) => o.estado === 'Diseño' || o.estado === 'Aprobado' || o.estado === 'En producción').length,
       listos: orders.filter((o) => o.estado === 'Listo').length,
@@ -445,6 +646,7 @@ function deleteCustomOrder(payload) {
   const id = String((payload && payload.id) || '');
   const row = findOrder(id);
   if (!row) throw new Error('Pedido no encontrado');
+  removeFilesForOrder(id);
   db.prepare('DELETE FROM custom_orders WHERE id = ?').run(id);
   return { ok: true };
 }
@@ -767,6 +969,10 @@ function saveSettings(payload) {
 }
 
 function clearData() {
+  for (const row of db.prepare('SELECT * FROM order_files').all()) {
+    unlinkQuiet(path.join(FILES_DIR, row.id + '.' + row.ext));
+  }
+  db.exec('DELETE FROM order_files');
   db.exec('DELETE FROM quote_items');
   db.exec('DELETE FROM quotes');
   db.exec('DELETE FROM shipment_events');
@@ -809,5 +1015,10 @@ module.exports = {
   shipmentData,
   settingsData,
   saveSettings,
-  clearData
+  clearData,
+  uploadOrderFile,
+  deleteOrderFile,
+  fileMeta,
+  statesData,
+  saveState
 };

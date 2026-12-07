@@ -1335,8 +1335,148 @@ function persistPayload() {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* Sincronización de las pantallas que antes vivían solo en el navegador */
+/* ------------------------------------------------------------------ */
 
-;
+var STATE_SYNC = {
+  saveDeal: ['data.pipelineData', 'data.dashboardData'],
+  moveDeal: ['data.pipelineData', 'data.dashboardData'],
+  sendChatMessage: ['chatThreads', 'data.chatsData'],
+  updateChat: ['chatThreads', 'data.chatsData'],
+  simulateChatWebhook: ['chatThreads', 'data.chatsData'],
+  setProductStock: ['catalog', 'data.inventoryData'],
+  importCatalog: ['catalog', 'data.inventoryData'],
+  saveAutomation: ['data.automationsData'],
+  toggleAutomation: ['data.automationsData'],
+  toggleIntegration: ['data.integrationsData'],
+  saveUserQuotas: ['data.teamData'],
+  saveDraft: ['data.inboxData'],
+  sendDraft: ['data.inboxData'],
+  discardDraft: ['data.inboxData'],
+  approveAllDrafts: ['data.inboxData'],
+  processEmailQueue: ['data.inboxData'],
+  logActivity: ['data.dashboardData'],
+  resetDemo: [
+    'data.pipelineData', 'data.dashboardData', 'chatThreads', 'data.chatsData', 'data.inboxData',
+    'data.automationsData', 'data.analyticsData', 'data.teamData', 'data.memberProfiles',
+    'data.audienceData', 'data.citySales', 'data.globalSearch', 'data.integrationsData', 'catalog'
+  ]
+};
+
+function syncState(routeName) {
+  var keys = STATE_SYNC[routeName];
+  if (!keys || typeof serverCall !== 'function') return;
+  keys.forEach(function (path) {
+    var value = path.indexOf('data.') === 0 ? PAYLOAD.data[path.slice(5)] : PAYLOAD[path];
+    if (value === undefined || value === null) return;
+    serverCall('saveState', { key: path.indexOf('data.') === 0 ? path.slice(5) : path, value: value })
+      .catch(function () {});
+  });
+}
+
+/* Oportunidades: antes eran solo demo, ahora se guardan de verdad. */
+function pipelineStages() {
+  return (PAYLOAD.data.pipelineData && PAYLOAD.data.pipelineData.stages) || [];
+}
+
+function pipelineStage(id) {
+  var stages = pipelineStages();
+  for (var i = 0; i < stages.length; i++) {
+    if (stages[i].id === id) return stages[i];
+  }
+  return stages[0] || null;
+}
+
+function pipelineRecalc() {
+  var data = PAYLOAD.data.pipelineData;
+  if (!data) return;
+  var total = 0;
+  var weighted = 0;
+  var count = 0;
+  pipelineStages().forEach(function (stage) {
+    (stage.deals || []).forEach(function (deal) {
+      var valor = Number(deal.valor) || 0;
+      total += valor;
+      weighted += valor * (Number(deal.probabilidad) || 0) / 100;
+      count += 1;
+    });
+  });
+  data.total = total;
+  data.totalWeighted = Math.round(weighted);
+  data.count = count;
+  var kpis = PAYLOAD.data.dashboardData && PAYLOAD.data.dashboardData.kpis;
+  if (kpis) {
+    kpis.pipelineWeighted = data.totalWeighted;
+    kpis.pipelineCount = count;
+  }
+}
+
+function pipelineFindDeal(id) {
+  var stages = pipelineStages();
+  for (var i = 0; i < stages.length; i++) {
+    var deals = stages[i].deals || [];
+    for (var j = 0; j < deals.length; j++) {
+      if (deals[j].id === id) return { stage: stages[i], deal: deals[j], index: j };
+    }
+  }
+  return null;
+}
+
+function pipelineNextId() {
+  var max = 2000;
+  pipelineStages().forEach(function (stage) {
+    (stage.deals || []).forEach(function (deal) {
+      var match = String(deal.id || '').match(/(\d+)$/);
+      if (match) max = Math.max(max, parseInt(match[1], 10));
+    });
+  });
+  return 'OPP-' + (max + 1);
+}
+
+function pipelineSaveDeal(p) {
+  p = p || {};
+  var stage = pipelineStage(p.etapa || 'calificacion');
+  if (!stage) throw new Error('No hay etapas configuradas');
+  var deal = {
+    id: pipelineNextId(),
+    cuenta: String(p.cuenta || '').trim() || 'Cuenta sin nombre',
+    accountId: '',
+    contacto: '',
+    valor: Math.max(0, Number(p.valor) || 0),
+    score: 60,
+    probabilidad: Number(stage.conv) || 20,
+    flujo: String(p.flujo || '').trim(),
+    owner: '',
+    etapa: stage.id,
+    siguiente_accion: '',
+    cierre_estimado: new Date(Date.now() + 30 * 86400000).toISOString(),
+    dias: 1,
+    origen: 'Manual'
+  };
+  stage.deals = stage.deals || [];
+  stage.deals.unshift(deal);
+  pipelineRecalc();
+  return { ok: true, deal: deal };
+}
+
+function pipelineMoveDeal(p) {
+  p = p || {};
+  var found = pipelineFindDeal(String(p.id || ''));
+  if (!found) throw new Error('Oportunidad no encontrada');
+  var target = pipelineStage(p.etapa);
+  if (!target) throw new Error('Etapa no válida');
+  if (found.stage.id !== target.id) {
+    found.stage.deals.splice(found.index, 1);
+    target.deals = target.deals || [];
+    target.deals.unshift(found.deal);
+  }
+  found.deal.etapa = target.id;
+  found.deal.probabilidad = Number(target.conv) || found.deal.probabilidad;
+  pipelineRecalc();
+  return { ok: true, etapaNombre: target.name, deal: found.deal };
+}
+
 function catData(p) {
   p = p || {};
   const q = String(p.q || '').trim().toLowerCase();
@@ -1530,8 +1670,8 @@ const ROUTES = {
   setProductStock: p => mockSetStock(p),
   importCatalog: () => ({ ok: true, imported: PAYLOAD.catalog.length }),
   addQuoteItem: p => PAYLOAD.quotes[p.quoteId] || PAYLOAD.quotes[Object.keys(PAYLOAD.quotes)[0]],
-  saveDeal: () => ({ ok: true, deal: { cuenta: 'Demo' } }),
-  moveDeal: () => ({ ok: true, etapaNombre: 'Negociación' }),
+  saveDeal: p => pipelineSaveDeal(p),
+  moveDeal: p => pipelineMoveDeal(p),
   logActivity: () => ({ ok: true }),
   saveDraft: () => ({ ok: true }),
   sendDraft: () => ({ ok: true, simulated: true }),
@@ -2047,7 +2187,8 @@ var SERVER_METHODS = {
   inventoryData: 1, customOrderDetail: 1, customOrderOptions: 1,
   createCustomOrder: 1, updateCustomOrder: 1, deleteCustomOrder: 1,
   quotesData: 1, quoteDetail: 1, createQuote: 1, addQuoteItem: 1, saveQuote: 1, sendQuote: 1,
-  createShipment: 1, shipmentData: 1, clearData: 1
+  createShipment: 1, shipmentData: 1, clearData: 1,
+  statesData: 1, saveState: 1, uploadOrderFile: 1, deleteOrderFile: 1
 };
 var SERVER_STATE = { online: null };
 
@@ -2064,6 +2205,9 @@ function serverCall(name, payload) {
       var data = {};
       try { data = txt ? JSON.parse(txt) : {}; } catch (e) {}
       if (!res.ok) {
+        if (res.status === 401 && window.App && window.App.showLogin) {
+          window.App.showLogin('Tu sesión expiró. Vuelve a entrar.');
+        }
         var err = new Error((data && data.error) || ('Error ' + res.status));
         err.server = true;
         throw err;
@@ -2119,7 +2263,7 @@ function makeRunner() {
           });
           return r;
         }
-        try { const res = ROUTES[name](arg); persistPayload(); if (r._s) r._s(res); }
+        try { const res = ROUTES[name](arg); persistPayload(); syncState(name); if (r._s) r._s(res); }
         catch (e) { if (r._f) r._f(e); else console.error(e); }
       }, 5);
       return r;
@@ -2525,6 +2669,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
               '<div class="xs muted truncate">' + esc(user.rol || '') + '</div>' +
             '</div>' +
             '<a href="#/settings" class="btn btn-ghost btn-icon" title="Ajustes">' + icon('settings') + '</a>' +
+            '<button class="btn btn-ghost btn-icon" data-act="logout" title="Cerrar sesión">' + icon('logout') + '</button>' +
           '</div>' +
         '</aside>' +
         '<div class="nav-scrim" data-act="sidebar-close"></div>' +
@@ -2715,26 +2860,129 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
   /* ---------------------------------------------------------------- */
   /* Arranque                                                          */
   /* ---------------------------------------------------------------- */
-  App.boot = function () {
-    App.api('bootstrap').then(function (boot) {
+  function startError(message) {
+    document.getElementById('app').innerHTML =
+      '<div class="empty" style="padding-top:120px">' + icon('cloud_off') +
+      '<h2 style="font-family:var(--font-display)">No se pudo iniciar</h2>' +
+      '<p class="small">' + esc(message || 'Sin conexión con el servidor') + '</p>' +
+      '<p class="xs muted">Comprueba que el servidor del CRM esté encendido y vuelve a intentar.</p></div>';
+  }
+
+  function mergeDeep(base, extra) {
+    if (Array.isArray(extra)) return extra;
+    if (extra && typeof extra === 'object') {
+      var out = (base && typeof base === 'object' && !Array.isArray(base)) ? Object.assign({}, base) : {};
+      Object.keys(extra).forEach(function (key) { out[key] = mergeDeep(out[key], extra[key]); });
+      return out;
+    }
+    return extra === undefined || extra === null ? base : extra;
+  }
+
+  function loadServerState() {
+    return serverCall('statesData').then(function (res) {
+      var sections = (res && res.sections) || {};
+      Object.keys(sections).forEach(function (key) {
+        if (key === 'catalog' || key === 'chatThreads') {
+          PAYLOAD[key] = mergeDeep(mergeDeep(DEFAULT_PAYLOAD[key], PAYLOAD[key]), sections[key]);
+        } else {
+          PAYLOAD.data[key] = mergeDeep(
+            mergeDeep(DEFAULT_PAYLOAD.data[key], PAYLOAD.data[key]),
+            sections[key]
+          );
+        }
+      });
+      persistPayload();
+    });
+  }
+
+  App.startApp = function () {
+    loadServerState().catch(function () {}).then(function () {
+      return App.api('bootstrap');
+    }).then(function (boot) {
       if (!boot || boot.ok === false) {
         document.getElementById('app').innerHTML =
           '<div class="empty" style="padding-top:120px">' + icon('lock') +
           '<h2 style="font-family:var(--font-display)">Acceso restringido</h2>' +
-          '<p>Tu cuenta <strong>' + esc((boot && boot.email) || '') + '</strong> no está autorizada.</p>' +
-          '<p class="xs">Agrega el correo en Ajustes → Correos autorizados desde una cuenta con acceso.</p></div>';
+          '<p>No se pudo cargar la cuenta de administrador.</p></div>';
         return;
       }
       state.boot = boot;
+      var pill = document.getElementById('lgcrm-local-pill');
+      if (pill) pill.style.display = '';
       App.renderShell();
       App.render();
     }).catch(function (err) {
-      document.getElementById('app').innerHTML =
-        '<div class="empty" style="padding-top:120px">' + icon('cloud_off') +
-        '<h2 style="font-family:var(--font-display)">No se pudo iniciar</h2>' +
-        '<p class="small">' + esc(err.message || err) + '</p>' +
-        '<p class="xs muted">Publica el proyecto como web app en Apps Script.</p></div>';
+      if (String((err && err.message) || '').indexOf('Sesión expirada') === 0) return;
+      startError(err && err.message);
     });
+  };
+
+  App.showLogin = function (message) {
+    var root = document.getElementById('app');
+    var pill = document.getElementById('lgcrm-local-pill');
+    if (pill) pill.style.display = 'none';
+    root.innerHTML =
+      '<div style="min-height:100vh;display:grid;place-items:center;padding:24px">' +
+        '<form id="login-form" class="card" style="max-width:390px;width:100%;padding:26px">' +
+          '<div class="brand" style="margin-bottom:20px">' +
+            '<div class="brand-mark">LG</div>' +
+            '<div><div class="brand-name">Luxe Grip</div><div class="brand-tag">CRM IA</div></div>' +
+          '</div>' +
+          '<h2 style="font-family:var(--font-display);font-size:22px;margin:0 0 4px">Acceso de super usuario</h2>' +
+          '<p class="xs muted" style="margin:0 0 18px">Solo el administrador puede ver y editar el CRM.</p>' +
+          (message ? '<div class="banner info" style="margin-bottom:12px">' + esc(message) + '</div>' : '') +
+          '<label class="field"><span>Usuario</span>' +
+            '<input name="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></label>' +
+          '<label class="field" style="margin-top:10px"><span>Contraseña</span>' +
+            '<input name="password" type="password" autocomplete="current-password" required></label>' +
+          '<div id="login-error" class="xs" style="color:var(--error);min-height:18px;margin-top:8px"></div>' +
+          '<button class="btn btn-primary" type="submit" style="width:100%;margin-top:4px">' + icon('lock_open') + 'Entrar</button>' +
+        '</form>' +
+      '</div>';
+
+    var form = document.getElementById('login-form');
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      var values = App.formValues(form);
+      var button = form.querySelector('button[type="submit"]');
+      var error = document.getElementById('login-error');
+      button.disabled = true;
+      error.textContent = '';
+      fetch('/api/login', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ usuario: values.usuario, password: values.password })
+      }).then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          return { ok: res.ok, data: data };
+        });
+      }).then(function (result) {
+        if (!result.ok) throw new Error((result.data && result.data.error) || 'No se pudo iniciar sesión');
+        App.startApp();
+      }).catch(function (err) {
+        button.disabled = false;
+        error.textContent = err.message || 'No se pudo iniciar sesión';
+        var pass = form.querySelector('input[name="password"]');
+        if (pass) { pass.value = ''; pass.focus(); }
+      });
+    });
+  };
+
+  App.boot = function () {
+    fetch('/api/session', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (res) {
+        if (!res.ok) throw new Error('No se pudo comprobar la sesión');
+        return res.json();
+      })
+      .then(function (session) {
+        if (!session || !session.authenticated) {
+          App.showLogin();
+          return;
+        }
+        App.startApp();
+      })
+      .catch(function (err) { startError(err && err.message); });
   };
 })();
 </script>
@@ -2885,7 +3133,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
           'Pulsa <b>Registrar pedido</b> en la cabecera.',
           'Elige la <b>cuenta existente</b> o escribe el nombre de un cliente nuevo, con su contacto y teléfono.',
           'Escribe <b>qué se va a crear</b>, el <b>material</b> en el que se va a hacer, el detalle (medidas, color, grabado), la cantidad y el precio.',
-          'Sube el <b>boceto o una foto</b> del diseño: se guarda en Drive y queda adjunto a la ficha del pedido.',
+          'Sube el <b>boceto o una foto</b> del diseño: se guarda en el servidor y queda adjunto a la ficha del pedido.',
           'Define la <b>entrega comprometida</b>, la prioridad y el estado inicial.',
           'Pulsa <b>Registrar en inventario</b>: el pedido aparece agendado en la pestaña con su material y su boceto.'
         ] },
@@ -2920,7 +3168,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
         ] },
         { type: 'terms', title: 'Boceto y material', items: [
           ['Material', 'Con qué se va a fabricar el pedido. Agrupa los pedidos activos en la pestaña Materiales.'],
-          ['Boceto', 'La imagen o foto que aprobó el cliente. Se guarda en Drive y se ve en la pestaña Bocetos.'],
+          ['Boceto', 'La imagen o foto que aprobó el cliente. Se guarda en el servidor y se ve en la pestaña Bocetos.'],
           ['Piezas', 'La cantidad pedida. Es lo que suma la lista de materiales y lo que se despacha.']
         ] },
         { type: 'tip', text: 'El remitente que se imprime en la etiqueta sale de Ajustes → Remitente de las guías. Si la etiqueta sale incompleta, revisa ese bloque.' },
@@ -8160,8 +8408,15 @@ var qrcode = function() {
 (function () {
   'use strict';
 
+  var dashFiles = {};
+
   Views.dashboard = function () {
-    return App.api('dashboardData').then(function (d) {
+    return Promise.all([
+      App.api('dashboardData'),
+      App.api('inventoryData').catch(function () { return {}; })
+    ]).then(function (res) {
+      var d = res[0];
+      var inv = res[1] || {};
       var k = d.kpis;
       var health = d.health;
       var healthLabel = health.score >= 70 ? 'Saludable' : health.score >= 50 ? 'En observación' : 'Requiere atención';
@@ -8220,6 +8475,61 @@ var qrcode = function() {
         '</div>'
       ) : '<div class="card"><div class="empty">' + App.icon('verified') + 'Sin cuentas en riesgo</div></div>';
 
+      var designList = [];
+      (inv.customOrders || []).forEach(function (o) {
+        var files = o.files || [];
+        if (files.length) {
+          files.forEach(function (f) { designList.push({ order: o, file: f }); });
+        } else if (o.imagen) {
+          designList.push({
+            order: o,
+            file: {
+              id: 'IMG-' + o.id, nombre: (o.producto || 'Boceto') + '.jpg', kind: 'imagen',
+              ext: 'jpg', bytes: 0, inlineUrl: o.imagen, downloadUrl: o.imagen
+            }
+          });
+        }
+      });
+      designList.sort(function (a, b) {
+        return String(b.order.updated_at || b.order.created_at).localeCompare(String(a.order.updated_at || a.order.created_at));
+      });
+      designList = designList.slice(0, 6);
+      designList.forEach(function (row) { dashFiles[row.file.id] = row.file; });
+
+      function designCard(row) {
+        var f = row.file;
+        var o = row.order;
+        var thumb = f.kind === 'imagen'
+          ? '<img src="' + App.esc(f.inlineUrl) + '" alt="' + App.esc(f.nombre) + '" loading="lazy">'
+          : '<div style="display:grid;place-items:center;aspect-ratio:4/3;background:var(--high);color:var(--on-surface-variant);font-size:34px">' +
+            App.icon(f.kind === 'pdf' ? 'picture_as_pdf' : 'draw') + '</div>';
+        return '<div class="card boceto-card" data-act="custom-order-open" data-id="' + App.esc(o.id) + '">' + thumb +
+          '<div class="boceto-body">' +
+            '<div class="flex between" style="gap:6px"><span class="mono xs muted">' + App.esc(o.numero) + '</span>' +
+              App.badge(o.estado, 'neutral') + '</div>' +
+            '<div class="small strong truncate" style="margin-top:3px">' + App.esc(o.producto) + '</div>' +
+            '<div class="xs muted truncate">' + App.esc(f.nombre) + '</div>' +
+            '<div class="flex wrap" style="gap:6px;margin-top:8px">' +
+              '<button class="btn btn-ghost btn-sm" data-act="dash-file-preview" data-id="' + App.esc(f.id) + '">' +
+                App.icon('visibility') + 'Ver</button>' +
+              '<a class="btn btn-ghost btn-sm" href="' + App.esc(f.downloadUrl) + '" download>' +
+                App.icon('download') + 'Descargar</a>' +
+            '</div>' +
+          '</div></div>';
+      }
+
+      var designsCard =
+        '<div class="card" style="margin-top:16px">' +
+          '<div class="card-head" style="margin-bottom:10px">' +
+            '<div><h3 class="card-title">Diseños de pedidos</h3>' +
+              '<p class="card-sub">Bocetos y archivos listos para ver o descargar</p></div>' +
+            '<button class="btn btn-ghost btn-sm" data-act="go-inventory">' + App.icon('inventory_2') + 'Ver inventario</button>' +
+          '</div>' +
+          (designList.length
+            ? '<div class="boceto-grid">' + designList.map(designCard).join('') + '</div>'
+            : '<div class="empty">' + App.icon('draw') + 'Aún no hay diseños cargados.</div>') +
+        '</div>';
+
       return '' +
         '<div class="page-head">' +
           '<div><h2>Centro de mando con IA</h2>' +
@@ -8276,14 +8586,24 @@ var qrcode = function() {
             '</tr></thead><tbody>' + priorityRows + '</tbody></table></div>' +
           '</div>' +
           riskCard +
-        '</div>';
+        '</div>' +
+        designsCard;
     });
   };
 
   /* Acciones */
   App.on('go-inbox', function () { App.go('inbox'); });
   App.on('go-pipeline', function () { App.go('pipeline'); });
+  App.on('go-inventory', function () { App.go('inventory'); });
+  App.on('dash-file-preview', function (el) {
+    var file = dashFiles[el.getAttribute('data-id')];
+    if (file) App.openFilePreview(file);
+  });
   App.on('go-account', function (el) { App.go('account', el.getAttribute('data-id')); });
+  App.on('logout', function () {
+    fetch('/api/logout', { method: 'POST', credentials: 'same-origin' })
+      .finally(function () { location.reload(); });
+  });
   App.on('open-draft', function (el) {
     var id = el.getAttribute('data-id');
     App.go('inbox', id || '');
@@ -10449,7 +10769,8 @@ var qrcode = function() {
   /* Pedidos personalizados: estado de filtros y caché para la vista */
   var orderState = { q: '', estado: 'activos' };
   var orderCache = { orders: [], states: [], priorities: [], materials: [], accounts: [] };
-  var orderDraft = { imagen: '' };
+  var orderDraft = { imagen: '', files: [] };
+  var currentOrderFiles = [];
   var DEFAULT_ORDER_STATES = ['Recibido', 'Diseño', 'Aprobado', 'En producción', 'Listo', 'Enviado', 'Cancelado'];
 
   Views.inventory = function () {
@@ -10495,7 +10816,9 @@ var qrcode = function() {
         '</div>';
       }).join('');
 
-      var bocetos = orderCache.orders.filter(function (o) { return !!o.imagen; });
+      var bocetos = orderCache.orders.filter(function (o) {
+        return !!o.imagen || (o.files && o.files.length > 0);
+      });
       var materiales = d.customMaterials || [];
 
       var bocetosPanel =
@@ -10614,8 +10937,27 @@ var qrcode = function() {
   };
 
   function bocetoCard(o) {
+    var files = o.files || [];
+    var first = files[0] || null;
+    var thumb;
+    if (o.imagen) {
+      thumb = '<img src="' + App.esc(o.imagen) + '" alt="Boceto de ' + App.esc(o.producto) + '" loading="lazy">';
+    } else if (first && first.kind === 'imagen') {
+      thumb = '<img src="' + App.esc(first.inlineUrl) + '" alt="' + App.esc(first.nombre) + '" loading="lazy">';
+    } else {
+      thumb = '<div style="display:grid;place-items:center;aspect-ratio:4/3;background:var(--high);color:var(--on-surface-variant);font-size:34px">' +
+        App.icon(first ? fileIconName(first) : 'draw') + '</div>';
+    }
+    var actions = first
+      ? '<div class="flex wrap" style="gap:6px;margin-top:8px">' +
+          '<button class="btn btn-ghost btn-sm" data-act="file-preview" data-id="' + App.esc(first.id) + '">' +
+            App.icon('visibility') + 'Ver</button>' +
+          '<a class="btn btn-ghost btn-sm" href="' + App.esc(first.downloadUrl) + '" download>' +
+            App.icon('download') + 'Descargar</a>' +
+        '</div>'
+      : '';
     return '<div class="card boceto-card" data-act="custom-order-open" data-id="' + App.esc(o.id) + '" title="Abrir ficha del pedido">' +
-        '<img src="' + App.esc(o.imagen) + '" alt="Boceto de ' + App.esc(o.producto) + '" loading="lazy">' +
+        thumb +
         '<div class="boceto-body">' +
           '<div class="flex between" style="gap:6px">' +
             '<span class="mono xs muted">' + App.esc(o.numero) + '</span>' +
@@ -10626,7 +10968,9 @@ var qrcode = function() {
           '<div class="flex wrap" style="gap:4px;margin-top:7px">' +
             App.badge(o.material || 'Sin material', o.material ? 'neutral' : 'warn', 'texture') +
             App.badge(o.cantidad + (o.cantidad === 1 ? ' pieza' : ' piezas'), 'neutral', 'inventory_2') +
+            (files.length ? App.badge(files.length + (files.length === 1 ? ' archivo' : ' archivos'), 'secondary', 'folder') : '') +
           '</div>' +
+          actions +
         '</div>' +
       '</div>';
   }
@@ -10730,7 +11074,7 @@ var qrcode = function() {
   }
 
   /* ---------------------------------------------------------------- */
-  /* Imagen del boceto: compresión en el navegador y envío a Drive     */
+  /* Imagen del boceto: compresión en el navegador y envío al servidor */
   /* ---------------------------------------------------------------- */
 
   function compressImage(file) {
@@ -10774,6 +11118,142 @@ var qrcode = function() {
       reader.readAsDataURL(file);
     });
   }
+
+  /* ---------------------------------------------------------------- */
+  /* Archivos originales de diseño (SVG, PDF, AI, EPS)                 */
+  /* ---------------------------------------------------------------- */
+
+  var FILE_ACCEPT = '.png,.jpg,.jpeg,.webp,.svg,.pdf,.ai,.eps';
+  var FILE_LIMIT_BYTES = 12 * 1024 * 1024;
+
+  function fileSizeText(bytes) {
+    var n = Number(bytes) || 0;
+    if (n >= 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + ' MB';
+    if (n >= 1024) return Math.round(n / 1024) + ' KB';
+    return n + ' B';
+  }
+
+  function fileKindLabel(f) {
+    var ext = String((f && f.ext) || '').toLowerCase();
+    if (ext === 'ai') return 'Illustrator';
+    if (ext === 'eps' || ext === 'ps') return 'EPS';
+    return ext ? ext.toUpperCase() : 'Archivo';
+  }
+
+  function fileIconName(f) {
+    if (f.kind === 'pdf') return 'picture_as_pdf';
+    if (f.kind === 'vector') return 'draw';
+    return 'image';
+  }
+
+  function validateFileList(files) {
+    var out = [];
+    for (var i = 0; i < files.length; i++) {
+      var file = files[i];
+      var ext = String(file.name || '').split('.').pop().toLowerCase();
+      if (FILE_ACCEPT.indexOf('.' + ext) < 0) throw new Error(file.name + ': formato no permitido');
+      if (file.size > FILE_LIMIT_BYTES) throw new Error(file.name + ': supera 12 MB');
+      out.push(file);
+    }
+    return out;
+  }
+
+  function readFileAsDataUrl(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onerror = function () { reject(new Error('No se pudo leer ' + file.name)); };
+      reader.onload = function () { resolve(String(reader.result || '')); };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function uploadOrderFiles(orderId, files, onProgress) {
+    var list = Array.prototype.slice.call(files || []);
+    var chain = Promise.resolve();
+    var uploaded = 0;
+    var failures = [];
+    list.forEach(function (file) {
+      chain = chain.then(function () {
+        return readFileAsDataUrl(file).then(function (data) {
+          return App.api('uploadOrderFile', { orderId: orderId, nombre: file.name, mime: file.type, data: data });
+        }).then(function () {
+          uploaded += 1;
+          if (onProgress) onProgress(uploaded, list.length);
+        }, function (err) {
+          failures.push(file.name + ': ' + (err.message || 'no se pudo subir'));
+        });
+      });
+    });
+    return chain.then(function () { return { uploaded: uploaded, failures: failures }; });
+  }
+
+  function queuedFilesHtml() {
+    if (!orderDraft.files.length) {
+      return '<div class="xs muted">Sin archivos. Puedes subir varios: SVG, PDF, AI o EPS de hasta 12 MB.</div>';
+    }
+    return orderDraft.files.map(function (file, index) {
+      return '<div class="list-row" style="padding:6px 0">' +
+        '<span class="avatar sm">' + App.icon('draft') + '</span>' +
+        '<div class="grow" style="min-width:0"><div class="small strong truncate">' + App.esc(file.name) + '</div>' +
+          '<div class="xs muted">' + fileSizeText(file.size) + '</div></div>' +
+        '<button type="button" class="btn btn-ghost btn-icon" data-act="order-file-remove" data-index="' + index + '" title="Quitar">' +
+          App.icon('close') + '</button>' +
+      '</div>';
+    }).join('');
+  }
+
+  function findFileById(id) {
+    var i;
+    for (i = 0; i < currentOrderFiles.length; i++) {
+      if (currentOrderFiles[i].id === id) return currentOrderFiles[i];
+    }
+    for (i = 0; i < orderCache.orders.length; i++) {
+      var files = orderCache.orders[i].files || [];
+      for (var j = 0; j < files.length; j++) {
+        if (files[j].id === id) return files[j];
+      }
+    }
+    return null;
+  }
+
+  function orderFileRow(f) {
+    return '<div class="list-row" style="padding:7px 0;gap:8px;align-items:center">' +
+      '<span class="avatar sm" style="background:var(--high)">' + App.icon(fileIconName(f)) + '</span>' +
+      '<div class="grow" style="min-width:0">' +
+        '<div class="small strong truncate">' + App.esc(f.nombre) + '</div>' +
+        '<div class="xs muted">' + App.esc(fileKindLabel(f)) + ' · ' + fileSizeText(f.bytes) + '</div>' +
+      '</div>' +
+      '<button class="btn btn-ghost btn-sm" data-act="file-preview" data-id="' + App.esc(f.id) + '">' +
+        App.icon('visibility') + 'Ver</button>' +
+      '<a class="btn btn-ghost btn-icon" href="' + App.esc(f.downloadUrl) + '" download title="Descargar">' +
+        App.icon('download') + '</a>' +
+      '<button class="btn btn-ghost btn-icon" data-act="file-delete" data-id="' + App.esc(f.id) + '" title="Eliminar">' +
+        App.icon('delete') + '</button>' +
+    '</div>';
+  }
+
+  App.openFilePreview = function (f) {
+    if (!f) return;
+    var body;
+    if (f.kind === 'imagen') {
+      body = '<div style="text-align:center"><img src="' + App.esc(f.inlineUrl) + '" alt="' + App.esc(f.nombre) +
+        '" style="max-width:100%;max-height:60vh;border-radius:12px;background:#fff"></div>';
+    } else if (f.kind === 'pdf') {
+      body = '<iframe src="' + App.esc(f.inlineUrl) + '" title="' + App.esc(f.nombre) +
+        '" style="width:100%;height:60vh;border:0;border-radius:12px;background:#fff"></iframe>';
+    } else {
+      body = '<div class="empty" style="padding:28px">' + App.icon('draw') +
+        '<div style="margin-top:6px">' + App.esc(fileKindLabel(f)) + ' no se puede previsualizar en el navegador.</div>' +
+        '<div class="xs muted">Descárgalo para abrirlo en tu programa de diseño.</div></div>';
+    }
+    App.modal({
+      title: f.nombre,
+      size: 'lg',
+      body: body + '<div class="xs muted" style="margin-top:10px">' + App.esc(fileKindLabel(f)) + ' · ' + fileSizeText(f.bytes) + '</div>',
+      footer: '<a class="btn btn-ghost" href="' + App.esc(f.downloadUrl) + '">' + App.icon('download') + 'Descargar</a>' +
+        '<button class="btn btn-primary" data-act="close-modal">Cerrar</button>'
+    });
+  };
 
   function dateInputValue(iso) {
     if (!iso) return '';
@@ -11211,6 +11691,7 @@ var qrcode = function() {
       return '<option' + (v === (p.estado || 'Recibido') ? ' selected' : '') + '>' + App.esc(v) + '</option>';
     }).join('');
     orderDraft.imagen = '';
+    orderDraft.files = [];
 
     App.drawer({
       title: 'Registrar pedido en inventario',
@@ -11270,6 +11751,16 @@ var qrcode = function() {
           '</section>' +
 
           '<section>' +
+            '<div class="card-title" style="font-size:13px;margin-bottom:8px">' + App.icon('folder') + ' Archivos originales de diseño</div>' +
+            '<label class="order-upload">' +
+              '<input type="file" id="order-files" accept="' + FILE_ACCEPT + '" multiple hidden>' +
+              '<span class="btn btn-ghost btn-sm">' + App.icon('upload_file') + 'Subir SVG, PDF, AI o EPS</span>' +
+            '</label>' +
+            '<div class="xs muted" style="margin:8px 0">Vectoriales o PDF hasta 12 MB. Se guardan en el servidor y se pueden ver o descargar desde la ficha del pedido.</div>' +
+            '<div id="order-files-list">' + queuedFilesHtml() + '</div>' +
+          '</section>' +
+
+          '<section>' +
             '<div class="card-title" style="font-size:13px;margin-bottom:8px">' + App.icon('event') + ' Agenda y estado</div>' +
             '<div class="ship-two">' +
               '<label class="field"><span>Entrega comprometida</span>' +
@@ -11301,7 +11792,33 @@ var qrcode = function() {
             preview.innerHTML = App.icon('image') + ' ' + App.esc(err.message);
           });
         });
+        var filesInput = root.querySelector('#order-files');
+        var filesList = root.querySelector('#order-files-list');
+        if (filesInput) {
+          filesInput.addEventListener('change', function () {
+            try {
+              var picked = validateFileList(filesInput.files || []);
+              picked.forEach(function (file) {
+                if (orderDraft.files.length >= 10) throw new Error('Máximo 10 archivos por pedido');
+                orderDraft.files.push(file);
+              });
+              filesList.innerHTML = queuedFilesHtml();
+              filesInput.value = '';
+            } catch (err) {
+              App.toast(err.message, 'err');
+              filesInput.value = '';
+            }
+          });
+        }
         root.addEventListener('click', function (event) {
+          var remove = event.target.closest ? event.target.closest('[data-act="order-file-remove"]') : null;
+          if (remove) {
+            event.preventDefault();
+            var index = Number(remove.getAttribute('data-index'));
+            if (index >= 0 && index < orderDraft.files.length) orderDraft.files.splice(index, 1);
+            filesList.innerHTML = queuedFilesHtml();
+            return;
+          }
           var clear = event.target.closest ? event.target.closest('[data-act="order-image-clear"]') : null;
           if (!clear) return;
           event.preventDefault();
@@ -11337,12 +11854,30 @@ var qrcode = function() {
     if (!values.cuenta) { App.toast('Escribe el nombre del cliente', 'warn'); return; }
     if (!values.producto) { App.toast('Escribe qué producto se va a crear', 'warn'); return; }
     if (!values.material) { App.toast('Escribe en qué material se va a hacer', 'warn'); return; }
+    var filesToUpload = orderDraft.files.slice();
     el.disabled = true;
     return App.api('createCustomOrder', values).then(function (res) {
+      if (!filesToUpload.length) return res;
+      App.toast('Subiendo archivos de diseño…', 'info');
+      return uploadOrderFiles(res.order.id, filesToUpload).then(function (result) {
+        res.uploaded = result.uploaded;
+        res.uploadFailures = result.failures;
+        return res;
+      });
+    }).then(function (res) {
       App.closeDrawer();
+      orderDraft.files = [];
       orderState.estado = 'activos';
-      if (res.warning) App.toast('Pedido registrado, pero la imagen no se guardó: ' + res.warning, 'warn');
-      else App.toast('Pedido ' + res.order.numero + ' registrado en inventario', 'ok');
+      if (res.uploadFailures && res.uploadFailures.length) {
+        App.toast('Pedido ' + res.order.numero + ' registrado, pero fallaron archivos: ' + res.uploadFailures.join(' · '), 'warn', 7000);
+      } else if (res.uploaded) {
+        App.toast('Pedido ' + res.order.numero + ' registrado con ' + res.uploaded +
+          (res.uploaded === 1 ? ' archivo' : ' archivos') + ' de diseño', 'ok');
+      } else if (res.warning) {
+        App.toast('Pedido registrado, pero la imagen no se guardó: ' + res.warning, 'warn');
+      } else {
+        App.toast('Pedido ' + res.order.numero + ' registrado en inventario', 'ok');
+      }
       App.render();
     }).catch(function (err) {
       el.disabled = false;
@@ -11377,6 +11912,8 @@ var qrcode = function() {
     var next = nextOrderState(o.estado);
     var cerrado = o.estado === 'Enviado' || o.estado === 'Cancelado';
     var prioridadVariant = o.prioridad === 'Urgente' ? 'danger' : o.prioridad === 'Alta' ? 'warn' : 'neutral';
+    var files = o.files || [];
+    currentOrderFiles = files;
 
     var image = o.imagen
       ? '<img class="product-image" src="' + App.esc(o.imagen) + '" alt="Boceto de ' + App.esc(o.producto) + '" loading="lazy">'
@@ -11406,6 +11943,18 @@ var qrcode = function() {
       line('Total (' + o.cantidad + ')', App.money(o.total)) +
       line('Anticipo', App.money(o.anticipo)) +
       line('Saldo', App.money(o.saldo), true);
+
+    var filesCard =
+      '<div class="card flat" style="padding:12px;margin-top:12px">' +
+        '<div class="flex between" style="gap:8px;align-items:center;margin-bottom:4px">' +
+          '<div class="xs muted">' + App.icon('folder') + ' Archivos de diseño (' + files.length + ')</div>' +
+          '<label class="btn btn-ghost btn-sm order-upload">' + App.icon('upload_file') + 'Agregar' +
+            '<input type="file" id="order-add-files" accept="' + FILE_ACCEPT + '" multiple hidden></label>' +
+        '</div>' +
+        (files.length
+          ? files.map(orderFileRow).join('')
+          : '<div class="xs muted" style="padding:6px 0">Aún no hay archivos originales. Sube el SVG, PDF o AI del diseño.</div>') +
+      '</div>';
 
     App.modal({
       title: 'Ficha del pedido ' + o.numero,
@@ -11454,6 +12003,7 @@ var qrcode = function() {
                 '<div class="xs muted" style="margin-bottom:4px">' + App.icon('draw') + ' Boceto</div>' +
                 '<div class="small muted" style="line-height:1.55">' + App.esc(o.boceto) + '</div></div>'
               : '') +
+            filesCard +
             (o.notas
               ? '<div class="card flat" style="padding:12px;margin-top:12px">' +
                 '<div class="xs muted" style="margin-bottom:4px">' + App.icon('sticky_note_2') + ' Notas internas</div>' +
@@ -11509,19 +12059,44 @@ var qrcode = function() {
             : '')),
       onMount: function (root) {
         var input = root.querySelector('#order-replace-image');
-        if (!input) return;
-        input.addEventListener('change', function () {
-          var file = input.files && input.files[0];
-          if (!file) return;
-          App.toast('Preparando imagen…', 'info');
-          compressImage(file).then(function (dataUrl) {
-            return App.api('updateCustomOrder', { id: o.id, imagenData: dataUrl });
-          }).then(function (res) {
-            App.render();
-            App.toast('Boceto actualizado', 'ok');
-            openCustomOrder(res.order.id);
-          }).catch(function (err) { App.toast(err.message, 'err'); });
-        });
+        if (input) {
+          input.addEventListener('change', function () {
+            var file = input.files && input.files[0];
+            if (!file) return;
+            App.toast('Preparando imagen…', 'info');
+            compressImage(file).then(function (dataUrl) {
+              return App.api('updateCustomOrder', { id: o.id, imagenData: dataUrl });
+            }).then(function (res) {
+              App.render();
+              App.toast('Boceto actualizado', 'ok');
+              openCustomOrder(res.order.id);
+            }).catch(function (err) { App.toast(err.message, 'err'); });
+          });
+        }
+        var addFiles = root.querySelector('#order-add-files');
+        if (addFiles) {
+          addFiles.addEventListener('change', function () {
+            var picked;
+            try {
+              picked = validateFileList(addFiles.files || []);
+            } catch (err) {
+              App.toast(err.message, 'err');
+              addFiles.value = '';
+              return;
+            }
+            if (!picked.length) return;
+            App.toast('Subiendo ' + picked.length + (picked.length === 1 ? ' archivo…' : ' archivos…'), 'info');
+            uploadOrderFiles(o.id, picked).then(function (result) {
+              if (result.failures.length) {
+                App.toast('Algunos archivos fallaron: ' + result.failures.join(' · '), 'warn', 7000);
+              } else {
+                App.toast('Archivos agregados al pedido', 'ok');
+              }
+              App.render();
+              openCustomOrder(o.id);
+            });
+          });
+        }
       }
     });
   }
@@ -11551,6 +12126,25 @@ var qrcode = function() {
     }).catch(function (err) { App.toast(err.message, 'err'); });
   });
 
+  App.on('file-preview', function (el) {
+    var file = findFileById(el.getAttribute('data-id'));
+    if (file) App.openFilePreview(file);
+  });
+
+  App.on('file-delete', function (el) {
+    var id = el.getAttribute('data-id');
+    var file = findFileById(id);
+    var orderId = file && file.orderId;
+    App.confirm('Eliminar archivo', 'Se borrará "' + (file ? file.nombre : 'el archivo') +
+      '" del servidor. Esta acción no se puede deshacer.', 'Eliminar', function () {
+      return App.api('deleteOrderFile', { id: id }).then(function () {
+        App.toast('Archivo eliminado', 'ok');
+        App.render();
+        if (orderId) openCustomOrder(orderId);
+      });
+    }, true);
+  });
+
   App.on('order-open-account', function (el) {
     var accountId = el.getAttribute('data-account');
     if (!accountId) return;
@@ -11561,7 +12155,7 @@ var qrcode = function() {
   App.on('order-delete', function (el) {
     var id = el.getAttribute('data-id');
     App.confirm('Eliminar pedido',
-      'Se borrará el pedido y su boceto del inventario. Esta acción no se puede deshacer.',
+      'Se borrará el pedido, su boceto y sus archivos de diseño del inventario. Esta acción no se puede deshacer.',
       'Eliminar', function () {
         return App.api('deleteCustomOrder', { id: id }).then(function () {
           App.render();
@@ -12340,5 +12934,5 @@ var qrcode = function() {
 
 <script>App.boot();</script>
 
-<div id="lgcrm-local-pill" title="Modo local: los datos se guardan solo en este navegador. Todavía no están conectados a Google Sheets." style="position:fixed;left:50%;bottom:14px;transform:translateX(-50%);pointer-events:none;z-index:9999;display:flex;align-items:center;gap:7px;padding:7px 12px;border-radius:999px;background:rgba(25,28,34,.94);border:1px solid #2E3037;color:#A9ABB3;font:12px/1 Instrument Sans,system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.4);backdrop-filter:blur(8px)"><span style="width:7px;height:7px;border-radius:50%;background:#56E5A9;display:inline-block"></span>Comprobando servidor…</div>
+<div id="lgcrm-local-pill" title="Comprobando la conexión con el servidor del CRM." style="position:fixed;left:50%;bottom:14px;transform:translateX(-50%);pointer-events:none;z-index:9999;display:flex;align-items:center;gap:7px;padding:7px 12px;border-radius:999px;background:rgba(25,28,34,.94);border:1px solid #2E3037;color:#A9ABB3;font:12px/1 Instrument Sans,system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.4);backdrop-filter:blur(8px)"><span style="width:7px;height:7px;border-radius:50%;background:#56E5A9;display:inline-block"></span>Comprobando servidor…</div>
 </body></html>

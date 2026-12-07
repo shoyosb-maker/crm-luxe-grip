@@ -5,9 +5,10 @@ Versión 1.0.0
 ==============================================================================
 
 NOTA: la interfaz actual se sirve en https://crmluxegrip.online desde un
-servidor Hetzner, con API Node + SQLite (carpeta server/ del repositorio) y
-despliegue automático desde GitHub. Esta guía describe la instalación histórica
-en Google Apps Script + Google Sheets, que ya no se usa en producción.
+servidor Hetzner, con API Node + SQLite (carpeta server/ del repositorio),
+login de super usuario y despliegue automático desde GitHub. Esta guía describe
+la instalación histórica en Google Apps Script + Google Sheets, que ya no se
+usa en producción.
 
 Contenido
   1. Qué incluye

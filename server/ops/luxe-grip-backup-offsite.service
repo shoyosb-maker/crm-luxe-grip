@@ -1,0 +1,10 @@
+[Unit]
+Description=Copia externa de respaldos del CRM Luxe Grip
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/luxe-grip-backup-offsite
+Nice=10
+IOSchedulingClass=idle

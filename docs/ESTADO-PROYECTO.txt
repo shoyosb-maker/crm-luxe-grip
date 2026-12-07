@@ -13,9 +13,11 @@ Se actualiza a mano; no lo genera ningún proceso automático.
 
 CRM web propio en https://crmluxegrip.online, servido desde un servidor
 Hetzner con Node.js + SQLite, desplegado automáticamente desde GitHub cada
-2 minutos. Los pedidos, cotizaciones, envíos y ajustes ya se guardan en el
-servidor y se comparten entre navegadores. Falta el login y migrar las
-pantallas comerciales que todavía muestran datos de demostración.
+2 minutos. El acceso está protegido con un super usuario. Los pedidos,
+cotizaciones, envíos, ajustes, diseños y el estado de las pantallas
+comerciales se guardan en el servidor y se comparten entre navegadores.
+Quedan valores de demostración como semilla en algunas pantallas, pero sus
+cambios ya persisten en el servidor.
 
 
 ------------------------------------------------------------------------------
@@ -114,10 +116,18 @@ pantallas comerciales que todavía muestran datos de demostración.
       ReadWritePaths solo a /var/lib/luxe-grip.
   [x] Base de datos en /var/lib/luxe-grip/crm.db (WAL, foreign_keys ON).
   [x] Tablas: accounts, custom_orders, shipments, shipment_events,
-      quotes, quote_items, settings.
+      quotes, quote_items, settings, order_files, app_state.
   [x] Carga inicial: 15 cuentas, ajustes del CRM, marca, etapas, flujos
       y canales.
   [x] Validación de datos y de imágenes (máx. 3 MB, solo data:image).
+  [x] Archivos de diseño (PNG, JPG, WEBP, SVG, PDF, AI, EPS) guardados en
+      disco en /var/lib/luxe-grip/files, metadatos en order_files.
+      Límite 12 MB por archivo. Descarga y vista previa autenticadas.
+  [x] Login de super usuario (admin) con cookie firmada HttpOnly,
+      SameSite=Strict y Secure sobre HTTPS; 8 intentos por IP cada 5 min.
+  [x] Toda la API y los archivos exigen sesión; /api/health sigue público.
+  [x] Estado compartido de pipeline, chats, catálogo, equipo, bandeja,
+      automatizaciones e integraciones en app_state.
   [x] Respuestas JSON uniformes: {result} o {error} con código HTTP.
   [x] Log de cada llamada en journalctl.
 
@@ -142,16 +152,36 @@ pantallas comerciales que todavía muestran datos de demostración.
     shipmentData          Guía, eventos y URL de rastreo
     settingsData          Ajustes del CRM
     saveSettings          Guardar ajustes
-    clearData             Borra pedidos, cotizaciones y envíos
+    clearData             Borra pedidos, cotizaciones, envíos y archivos
+    uploadOrderFile       Sube un archivo de diseño a un pedido
+    deleteOrderFile       Borra un archivo de diseño
+    statesData            Estado compartido de las pantallas
+    saveState             Guarda una sección de estado
 
-  GET /api/health         Estado y conteos (útil para monitoreo)
+  GET  /api/health        Estado y conteos (público)
+  GET  /api/session       ¿Hay sesión activa?
+  POST /api/login         Usuario y contraseña -> cookie de sesión
+  POST /api/logout        Cierra la sesión
+  GET  /api/files/<id>    Archivo de diseño (?inline=1 o ?download=1)
 
 4.6 FRONTEND
   [x] index.html sigue siendo un solo archivo, sin build.
+  [x] Pantalla de acceso con usuario y contraseña; el resto no se muestra
+      hasta iniciar sesión. Botón de cerrar sesión en la barra lateral.
   [x] Adaptador fetch hacia /api/rpc: los métodos con backend real van al
       servidor; el resto sigue usando los datos de demostración locales.
-  [x] Si el servidor no responde, la interfaz cae a modo local en vez de
-      romperse, y lo avisa.
+  [x] Pipeline, chats, catálogo y cuotas de equipo sincronizan sus cambios
+      con app_state en el servidor. Bandeja, automatizaciones e
+      integraciones siguen con acciones simuladas (no cambian datos).
+  [x] Pipeline ya crea y mueve oportunidades reales (persistidas).
+  [x] Centro de mando: tarjeta "Diseños de pedidos" con los últimos
+      archivos, vista previa y descarga.
+  [x] Inventario: alta de pedido con varios archivos (SVG, PDF, AI, EPS),
+      pestaña Bocetos con miniatura, "Ver" y "Descargar", y ficha con la
+      lista de archivos para ver, descargar o eliminar.
+  [x] Para entrar hace falta el servidor (valida la sesión). Si la API deja
+      de responder con la sesión abierta, la interfaz cae a modo local en
+      vez de romperse, y lo avisa.
   [x] Indicador de estado abajo: "Servidor conectado · datos compartidos"
       o "Sin servidor · modo local".
   [x] Chip de cuota diaria real en la barra superior.
@@ -167,6 +197,9 @@ pantallas comerciales que todavía muestran datos de demostración.
   [x] Timer luxe-grip-backup.timer diario a las 03:30 UTC.
   [x] Conserva 14 días en /var/backups/luxe-grip/.
   [x] Probado: genera crm-AAAAMMDD-HHMM.db.gz válido.
+  [x] Respaldo externo con rclone: script luxe-grip-backup-offsite,
+      timer diario a las 04:15 UTC y retención de 30 días en el destino.
+      Se omite sin fallar si no hay rclone o configuración.
 
 4.8 PRUEBAS REALIZADAS
   [x] 28 pruebas automáticas de la API (todas OK): alta de pedido,
@@ -238,7 +271,22 @@ pantallas comerciales que todavía muestran datos de demostración.
   Desarrollo local (en tu PC):
     node --experimental-sqlite server/server.js
     (escucha en 127.0.0.1:8787, base en server/data/crm.db)
-    Variables: PORT, HOST, DB_PATH
+    Entrar con admin / 123.
+    Variables: PORT, HOST, DB_PATH, FILES_DIR, ADMIN_USER,
+    ADMIN_PASSWORD, AUTH_SECRET, AUTH_TTL_HOURS, SERVE_STATIC=1
+
+  Cambiar la contraseña en producción:
+    /etc/systemd/system/luxe-grip-api.service.d/override.conf
+      [Service]
+      Environment=ADMIN_PASSWORD=...
+      Environment=AUTH_SECRET=...
+    systemctl daemon-reload && systemctl restart luxe-grip-api
+
+  Respaldo externo:
+    apt install -y rclone && rclone config
+    /etc/luxe-grip/offsite.env -> RCLONE_REMOTE=b2:luxe-grip-backups
+    systemctl enable --now luxe-grip-backup-offsite.timer
+    luxe-grip-backup-offsite
 
 
 ------------------------------------------------------------------------------
@@ -246,16 +294,20 @@ pantallas comerciales que todavía muestran datos de demostración.
 ------------------------------------------------------------------------------
 
 6.1 PRIORIDAD ALTA (antes de meter datos reales de clientes)
-  [ ] LOGIN. Hoy cualquiera que abra la URL puede ver y modificar pedidos.
-      Propuesta: usuario y contraseña con sesión en cookie firmada (HttpOnly,
-      SameSite=Lax), hash con scrypt, tabla users y tabla sessions.
-      Alternativa descartada por ahora: OAuth de Google.
-  [ ] Cambiar el usuario "Owner" de demostración por el usuario real.
-  [ ] Limitar la API a sesiones válidas (hoy responde a cualquiera).
-  [ ] Rate limiting básico en /api (nginx limit_req) para evitar abuso.
+  [x] LOGIN de super usuario. Cookie firmada (HttpOnly, SameSite=Strict,
+      Secure sobre HTTPS). Usuario inicial admin, contraseña inicial 123.
+      Cambiar la contraseña con ADMIN_PASSWORD antes de datos reales.
+  [x] El usuario mostrado ya sale de la sesión (Administrador), no del
+      "Owner" de demostración.
+  [x] La API y los archivos exigen sesión; /api/health queda público.
+  [~] Rate limiting: el login permite 8 intentos por IP cada 5 minutos.
+      Opcional: limit_req general en nginx para el resto de /api.
+  [ ] Usuarios múltiples con roles (hoy hay un solo super usuario).
 
 6.2 PRIORIDAD MEDIA (completar el CRM)
-  [ ] Pipeline: oportunidades reales (Deals) en la base de datos.
+  [x] Pipeline: crear y mover oportunidades ya persiste en app_state y se
+      comparte entre navegadores. Falta modelarlas como tabla propia si se
+      necesita reportes más finos.
   [ ] Cuentas 360°: ficha, contactos y actividades reales.
   [ ] Bandeja IA y Conversaciones: hoy son demostración; requieren correo
       y webhooks.
@@ -266,9 +318,10 @@ pantallas comerciales que todavía muestran datos de demostración.
   [ ] Audiencias: exportar CSV real desde cuentas/pedidos.
 
 6.3 PRIORIDAD BAJA / MEJORAS TÉCNICAS
-  [ ] Bocetos: hoy se guardan como base64 dentro de SQLite. Conviene moverlos
-      a archivos en disco (/var/lib/luxe-grip/uploads) servidos por nginx,
-      o a un bucket externo, para que la base no crezca de más.
+  [x] Archivos de diseño: los originales (SVG, PDF, AI, EPS, imágenes) se
+      guardan en /var/lib/luxe-grip/files con metadatos en order_files.
+      La miniatura comprimida del boceto sigue como base64 en
+      custom_orders.imagen (máx. 3 MB); es solo la vista rápida.
   [ ] Guías PDF: hoy se generan en el navegador. Opcional: generarlas en el
       servidor y guardarlas.
   [ ] USPS real: la guía y el número de rastreo son simulados. Falta integrar
@@ -278,8 +331,9 @@ pantallas comerciales que todavía muestran datos de demostración.
   [ ] Envío de correos: cola, plantillas y límites diarios.
   [ ] Exportar/importar datos (CSV/JSON) desde Ajustes.
   [ ] Bitácora de auditoría (quién cambió qué y cuándo).
-  [ ] Respaldos fuera del servidor: hoy solo están en el mismo disco.
-      Conviene copiarlos a otro lugar (Drive, S3, otra máquina).
+  [x] Respaldos fuera del servidor: script y timer con rclone listos
+      (server/ops/luxe-grip-backup-offsite.*). Falta crear el remoto de
+      rclone y activar el timer en el servidor.
   [ ] Monitoreo de disponibilidad y alertas (por ejemplo UptimeRobot o
       healthchecks.io apuntando a /api/health).
   [ ] Pruebas automatizadas dentro del repositorio (hoy las 28 pruebas se
@@ -303,13 +357,17 @@ pantallas comerciales que todavía muestran datos de demostración.
     actualiza a Node 24 se puede quitar el flag.
   - Un solo servidor: si cae, el CRM no responde. El respaldo diario permite
     restaurar, pero no hay alta disponibilidad.
-  - Las imágenes dentro de la base hacen que el archivo crezca y que el
-    respaldo pese más.
+  - La miniatura del boceto sigue dentro de la base (base64, máx. 3 MB),
+    así que el archivo crece con muchas miniaturas. Los originales ya no.
   - El frontend mezcla datos reales (inventario, cotizaciones, envíos,
-    ajustes, cuentas) con datos de demostración (pipeline, inbox, chats,
-    analítica, equipo). Esto es intencional en esta etapa, pero puede
-    confundir: revisar siempre si la pantalla dice datos reales.
-  - Sin login, cualquier persona con la URL tiene acceso total.
+    ajustes, cuentas) con valores de demostración como semilla (pipeline,
+    inbox, chats, analítica, equipo). Los cambios ya se guardan en el
+    servidor, pero los valores iniciales no son datos reales.
+  - Un solo super usuario: no hay roles ni auditoría por persona.
+  - La contraseña inicial es 123. Si el servidor queda expuesto antes de
+    cambiarla, cualquiera puede entrar. Cambiarla es el primer paso.
+  - nginx debe permitir subir archivos: client_max_body_size 20m. Sin eso,
+    las subidas de más de 1 MB fallan con 413.
 
 
 ------------------------------------------------------------------------------
@@ -322,7 +380,8 @@ pantallas comerciales que todavía muestran datos de demostración.
     -> {"ok":true,...,"counts":{...}}
 
     Abrir https://crmluxegrip.online
-    -> abajo debe decir "Servidor conectado · datos compartidos"
+    -> debe pedir usuario y contraseña (admin)
+    -> tras entrar, abajo debe decir "Servidor conectado · datos compartidos"
 
   En el servidor:
 
@@ -349,5 +408,10 @@ pantallas comerciales que todavía muestran datos de demostración.
               envíos, cuentas y ajustes ya se guardan en el servidor.
               Respaldo diario activo. 28 pruebas de API y flujo completo
               verificados en producción.
+  2026-12-06  Login de super usuario, archivos de diseño en disco con
+              vista previa y descarga, estado compartido de las pantallas
+              comerciales, pipeline real y respaldo externo con rclone.
+              Probado en local: login, pedido con SVG/PDF, vista previa,
+              descarga, persistencia tras borrar localStorage y logout.
 
 ==============================================================================

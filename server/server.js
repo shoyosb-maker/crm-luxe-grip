@@ -6,19 +6,25 @@
  */
 
 const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
 const api = require('./api');
+const auth = require('./auth');
 
 const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || '127.0.0.1';
-const MAX_BODY = 8 * 1024 * 1024;
+const MAX_BODY = 20 * 1024 * 1024;
+const PUBLIC_API = new Set(['/api/health', '/api/session', '/api/login', '/api/logout']);
+const INTERNAL_METHODS = new Set(['health', 'fileMeta']);
 
-function json(res, status, payload) {
+function json(res, status, payload, extraHeaders) {
   const body = JSON.stringify(payload);
-  res.writeHead(status, {
+  res.writeHead(status, Object.assign({
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': Buffer.byteLength(body),
-    'Cache-Control': 'no-store'
-  });
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff'
+  }, extraHeaders || {}));
   res.end(body);
 }
 
@@ -40,18 +46,162 @@ function readBody(req) {
   });
 }
 
+function parseCookies(header) {
+  const out = {};
+  for (const pair of String(header || '').split(';')) {
+    const index = pair.indexOf('=');
+    if (index < 0) continue;
+    const key = pair.slice(0, index).trim();
+    const value = pair.slice(index + 1).trim();
+    try {
+      out[key] = decodeURIComponent(value);
+    } catch (err) {
+      out[key] = value;
+    }
+  }
+  return out;
+}
+
+function isHttps(req) {
+  return String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
+}
+
+function clientIp(req) {
+  const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return forwarded || (req.socket && req.socket.remoteAddress) || '';
+}
+
+function sessionFrom(req) {
+  return auth.verifyToken(parseCookies(req.headers.cookie)[auth.COOKIE_NAME]);
+}
+
+function sessionCookie(req, token, maxAge) {
+  return `${auth.COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}` +
+    (isHttps(req) ? '; Secure' : '');
+}
+
+function asciiName(name) {
+  return String(name || 'archivo').replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+}
+
+function serveFile(req, res, url) {
+  const match = url.pathname.match(/^\/api\/files\/([A-Za-z0-9-]+)$/);
+  if (!match) {
+    console.error('files: pathname sin match: ' + url.pathname);
+    return json(res, 404, { error: 'Archivo no encontrado' });
+  }
+  const meta = api.fileMeta(match[1]);
+  if (!meta) {
+    console.error('files: metadatos no encontrados para ' + match[1]);
+    return json(res, 404, { error: 'Archivo no encontrado' });
+  }
+
+  let size;
+  try {
+    size = fs.statSync(meta.filePath).size;
+  } catch (err) {
+    console.error('Archivo sin binario: ' + meta.filePath);
+    return json(res, 404, { error: 'Archivo no encontrado' });
+  }
+
+  const download = url.searchParams.get('download') === '1' ||
+    (url.searchParams.get('inline') !== '1' && meta.view.kind === 'vector');
+  const headers = {
+    'Content-Type': meta.view.mime,
+    'Content-Length': size,
+    'Content-Disposition': `${download ? 'attachment' : 'inline'}; filename="${asciiName(meta.view.nombre)}"; ` +
+      `filename*=UTF-8''${encodeURIComponent(meta.view.nombre)}`,
+    'Cache-Control': 'private, max-age=60',
+    'X-Content-Type-Options': 'nosniff'
+  };
+  if (meta.view.ext === 'svg') {
+    headers['Content-Security-Policy'] = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+  }
+
+  res.writeHead(200, headers);
+  const stream = fs.createReadStream(meta.filePath);
+  stream.on('error', () => res.destroy());
+  stream.pipe(res);
+}
+
+function serveStatic(req, res, pathname) {
+  if (process.env.SERVE_STATIC !== '1' || req.method !== 'GET') return false;
+  if (pathname !== '/' && pathname !== '/index.html') return false;
+  const file = path.join(__dirname, '..', 'index.html');
+  if (!fs.existsSync(file)) {
+    json(res, 404, { error: 'index.html no encontrado' });
+    return true;
+  }
+  res.writeHead(200, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'no-store'
+  });
+  const stream = fs.createReadStream(file);
+  stream.on('error', () => res.destroy());
+  stream.pipe(res);
+  return true;
+}
+
 const server = http.createServer(async (req, res) => {
   const started = Date.now();
   const url = new URL(req.url, 'http://localhost');
   const pathname = url.pathname;
 
   try {
+    if (serveStatic(req, res, pathname)) return;
+
     if (pathname === '/api/health' && req.method === 'GET') {
       return json(res, 200, api.health());
     }
 
+    if (pathname === '/api/session' && req.method === 'GET') {
+      const session = sessionFrom(req);
+      return json(res, 200, session
+        ? { authenticated: true, user: auth.userInfo() }
+        : { authenticated: false });
+    }
+
+    if (pathname === '/api/login' && req.method === 'POST') {
+      const ip = clientIp(req);
+      if (auth.rateLimited(ip)) {
+        return json(res, 429, { error: 'Demasiados intentos. Espera 5 minutos.' });
+      }
+      const raw = await readBody(req);
+      if (raw.length > 8192) return json(res, 413, { error: 'Solicitud demasiado grande' });
+      let payload = {};
+      try {
+        payload = raw ? JSON.parse(raw.replace(/^\uFEFF/, '')) : {};
+      } catch (err) {
+        return json(res, 400, { error: 'JSON inválido' });
+      }
+      const user = String((payload && (payload.usuario || payload.user)) || '').trim();
+      const password = String((payload && payload.password) || '');
+      if (!auth.checkCredentials(user, password)) {
+        console.warn(`Login fallido desde ${ip}`);
+        return json(res, 401, { error: 'Usuario o contraseña incorrectos' });
+      }
+      auth.resetAttempts(ip);
+      const token = auth.issueToken();
+      return json(res, 200, { ok: true, user: auth.userInfo() }, {
+        'Set-Cookie': sessionCookie(req, token, Math.round(auth.TTL_HOURS * 3600))
+      });
+    }
+
+    if (pathname === '/api/logout' && req.method === 'POST') {
+      return json(res, 200, { ok: true }, { 'Set-Cookie': sessionCookie(req, '', 0) });
+    }
+
     if (!pathname.startsWith('/api/')) {
       return json(res, 404, { error: 'Ruta no encontrada' });
+    }
+
+    const session = sessionFrom(req);
+    if (!session) {
+      return json(res, 401, { error: 'Sesión expirada. Vuelve a iniciar sesión.' });
+    }
+
+    if (pathname.startsWith('/api/files/') && req.method === 'GET') {
+      return serveFile(req, res, url);
     }
 
     if (!pathname.startsWith('/api/rpc/')) {
@@ -64,7 +214,7 @@ const server = http.createServer(async (req, res) => {
 
     const method = decodeURIComponent(pathname.slice('/api/rpc/'.length));
     const fn = api[method];
-    if (typeof fn !== 'function' || method === 'health') {
+    if (typeof fn !== 'function' || INTERNAL_METHODS.has(method) || PUBLIC_API.has('/api/' + method)) {
       return json(res, 404, { error: `Método no disponible: ${method}` });
     }
 
@@ -78,19 +228,30 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
-    const result = fn(payload);
+    const result = fn(payload, session);
     console.log(`${method} ok ${Date.now() - started}ms`);
     return json(res, 200, { result });
   } catch (err) {
     const message = (err && err.message) || 'Error interno';
-    const status = /no encontrad|no válid|escribe|completa|agrega|no disponible|supera/i.test(message) ? 400 : 500;
+    const status = /no encontrad|no válid|escribe|completa|agrega|no disponible|supera|permitid|vacío/i.test(message) ? 400 : 500;
     console.error(`${req.method} ${req.url} -> ${status}: ${message}`);
-    return json(res, status, { error: message });
+    try {
+      return json(res, status, { error: message });
+    } catch (writeErr) {
+      try { res.destroy(); } catch (destroyErr) {}
+      return undefined;
+    }
   }
 });
 
 server.listen(PORT, HOST, () => {
   console.log(`API Luxe Grip escuchando en http://${HOST}:${PORT}`);
+  if (auth.usingDefaultPassword()) {
+    console.warn('Aviso: se está usando la contraseña por defecto. Define ADMIN_PASSWORD en producción.');
+  }
+  if (!process.env.AUTH_SECRET) {
+    console.warn('Aviso: AUTH_SECRET no está definido; las sesiones se invalidan al reiniciar.');
+  }
 });
 
 function shutdown(signal) {

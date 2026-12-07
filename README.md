@@ -16,16 +16,23 @@ La copia en GitHub Pages sigue disponible en https://shoyosb-maker.github.io/crm
 
 En esta fase:
 
-- No usa Apps Script ni login.
-- **Los pedidos, cotizaciones, envíos y ajustes se guardan en el servidor** (SQLite), compartidos entre navegadores y usuarios.
-- Las pantallas de pipeline, cuentas, bandeja, conversaciones y analítica siguen mostrando datos de demostración.
+- No usa Apps Script. El acceso está protegido con **un único super usuario** (`admin`).
+- **Los pedidos, cotizaciones, envíos, ajustes y diseños se guardan en el servidor** (SQLite + disco), compartidos entre navegadores y usuarios.
+- Los **archivos de diseño** (PNG, JPG, WEBP, SVG, PDF, AI, EPS) se guardan en disco y se pueden ver o descargar desde la ficha del pedido y desde la pestaña Bocetos.
+- **Pipeline, conversaciones, catálogo y cuotas de equipo** ya guardan sus cambios en el servidor y se comparten entre navegadores. Las acciones que ya eran simuladas (bandeja, automatizaciones, integraciones y métricas de analítica) siguen siendo demostración hasta implementar su lógica. Los valores iniciales son de demostración.
 - El backend de Apps Script sigue en `src/` como referencia histórica, pero ya no se usa.
+
+### Acceso
+
+- Usuario inicial: `admin` · contraseña inicial: `123`.
+- La sesión usa una cookie `HttpOnly`, `SameSite=Strict` y `Secure` cuando hay HTTPS.
+- **Cambia la contraseña en producción** (ver [Seguridad](#seguridad)).
 
 ### Arquitectura actual
 
 - **nginx**: sirve `index.html` y el manual en `/manual/` sobre HTTPS con HTTP/2, y publica la API en `/api/`.
 - **Node.js 22 + SQLite** (`server/`): API JSON en `127.0.0.1:8787`, servicio `luxe-grip-api`. La base vive en `/var/lib/luxe-grip/crm.db`.
-- **Navegador**: `index.html` llama a `/api/rpc/<método>`. Si el servidor no responde, cae al modo local con `localStorage` para no bloquear la interfaz.
+- **Navegador**: `index.html` llama a `/api/rpc/<método>`. Para entrar necesita el servidor (valida la sesión); si la API deja de responder ya dentro de la app, cae al modo local con `localStorage` para no bloquear la interfaz.
 - **GitHub**: fuente de verdad del código. El servidor se sincroniza solo cada 2 minutos.
 
 ### API
@@ -43,14 +50,32 @@ Todas las llamadas son `POST /api/rpc/<método>` con JSON en el cuerpo y respond
 | `addQuoteItem`, `saveQuote`, `sendQuote` | Partidas, descuento, envío y firma. |
 | `createShipment`, `shipmentData` | Orden de envío con guía; el pedido pasa a Enviado. |
 | `settingsData`, `saveSettings` | Ajustes del CRM. |
-| `clearData` | Borra pedidos, cotizaciones y envíos (conserva cuentas y ajustes). |
+| `clearData` | Borra pedidos, cotizaciones, envíos y sus archivos (conserva cuentas y ajustes). |
+| `uploadOrderFile`, `deleteOrderFile` | Alta y borrado de archivos de diseño de un pedido. |
+| `statesData`, `saveState` | Estado compartido de pipeline, chats, catálogo, equipo, etc. |
 
-`GET /api/health` devuelve estado y conteos, útil para monitoreo.
+`GET /api/health` devuelve estado y conteos, útil para monitoreo (público).
+
+Autenticación (públicas):
+
+| Ruta | Qué hace |
+| --- | --- |
+| `GET /api/session` | Indica si hay sesión activa. |
+| `POST /api/login` | `{ "usuario": "...", "password": "..." }`; crea la cookie de sesión. |
+| `POST /api/logout` | Cierra la sesión. |
+
+El resto de `/api/rpc/*` y `GET /api/files/<id>` exigen sesión y responden `401` sin ella.
+
+Archivos: `GET /api/files/<id>` sirve el archivo; `?inline=1` para verlo en el navegador y `?download=1` para descargarlo.
 
 ### Base de datos y respaldos
 
 SQLite en modo WAL, con estas tablas: `accounts`, `custom_orders`, `shipments`,
-`shipment_events`, `quotes`, `quote_items`, `settings`.
+`shipment_events`, `quotes`, `quote_items`, `settings`, `order_files` y `app_state`.
+
+Los archivos de diseño se guardan en `/var/lib/luxe-grip/files/` (metadatos en
+`order_files`). El binario nunca va dentro de la base: así la base no crece de más
+y el respaldo incluye ambos. Límite: 12 MB por archivo.
 
 Respaldo diario a las 03:30 UTC en `/var/backups/luxe-grip/` (comprimido, se
 conservan 14 días) mediante `luxe-grip-backup.timer`. Para respaldar ahora:
@@ -67,6 +92,79 @@ gunzip -c /var/backups/luxe-grip/crm-AAAAMMDD-HHMM.db.gz > /var/lib/luxe-grip/cr
 chown luxegrip:luxegrip /var/lib/luxe-grip/crm.db
 systemctl start luxe-grip-api
 ```
+
+### Respaldo externo (fuera del servidor)
+
+El respaldo local vive en el mismo disco. Para tener una copia externa se usa
+`rclone` con cualquier destino (Backblaze B2, S3, Google Drive, otro servidor…).
+
+1. Instala y configura rclone en el servidor:
+
+```bash
+apt install -y rclone
+rclone config          # crea un remoto, por ejemplo "b2"
+```
+
+2. Guarda el destino y los scripts:
+
+```bash
+mkdir -p /etc/luxe-grip
+printf 'RCLONE_REMOTE=b2:luxe-grip-backups\nRCLONE_FLAGS=--bwlimit 8M\n' > /etc/luxe-grip/offsite.env
+install -m 755 /opt/luxe-grip/repo/server/ops/luxe-grip-backup-offsite.sh /usr/local/bin/luxe-grip-backup-offsite
+install -m 644 /opt/luxe-grip/repo/server/ops/luxe-grip-backup-offsite.service /etc/systemd/system/
+install -m 644 /opt/luxe-grip/repo/server/ops/luxe-grip-backup-offsite.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now luxe-grip-backup-offsite.timer
+```
+
+3. Compruébalo:
+
+```bash
+luxe-grip-backup-offsite
+rclone lsf b2:luxe-grip-backups
+```
+
+El script copia los `crm-*.db.gz`, mantiene 30 días en el destino y **no falla**
+si `rclone` o la configuración no existen: solo avisa y termina. Se ejecuta a las
+04:15 UTC (después del respaldo local de las 03:30).
+
+### Seguridad
+
+- Credenciales iniciales: `admin` / `123`. Cámbialas con un *drop-in* de systemd:
+
+```bash
+mkdir -p /etc/systemd/system/luxe-grip-api.service.d
+cat > /etc/systemd/system/luxe-grip-api.service.d/override.conf <<'EOF'
+[Service]
+Environment=ADMIN_USER=admin
+Environment=ADMIN_PASSWORD=UNA-CONTRASEÑA-LARGA
+Environment=AUTH_SECRET=cadena-aleatoria-de-64-caracteres
+Environment=FILES_DIR=/var/lib/luxe-grip/files
+EOF
+systemctl daemon-reload
+systemctl restart luxe-grip-api
+```
+
+- Si no defines `AUTH_SECRET`, las sesiones se invalidan en cada reinicio o
+  despliegue (habrá que volver a entrar). Definirlo evita ese efecto.
+- El login limita a 8 intentos fallidos por IP cada 5 minutos.
+- `index.html` es público (no contiene datos reales), pero todos los datos y
+  archivos exigen sesión.
+- nginx debe permitir subir archivos de hasta 12 MB. Añade en el bloque `server`:
+
+```nginx
+client_max_body_size 20m;
+```
+
+- En el bloque `location /api/`, reenvía el esquema y la IP real para que la
+  cookie salga con `Secure` y el límite de intentos sea por visitante:
+
+```nginx
+proxy_set_header X-Forwarded-Proto $scheme;
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+```
+
+- Después de cambiar nginx: `nginx -t && systemctl reload nginx`.
 
 ### DNS
 
@@ -141,7 +239,19 @@ node --experimental-sqlite server/server.js
 ```
 
 Por defecto escucha en `127.0.0.1:8787` y crea la base en `server/data/crm.db`.
-Variables: `PORT`, `HOST`, `DB_PATH`.
+Entra en http://127.0.0.1:8787 con `admin` / `123` (o las credenciales que definas).
+
+Variables:
+
+| Variable | Por defecto | Uso |
+| --- | --- | --- |
+| `PORT`, `HOST` | `8787`, `127.0.0.1` | Puerto y bind de la API. |
+| `DB_PATH` | `server/data/crm.db` | Ruta de SQLite. |
+| `FILES_DIR` | carpeta `files/` junto a la base | Archivos de diseño. |
+| `ADMIN_USER`, `ADMIN_PASSWORD` | `admin`, `123` | Credenciales del super usuario. |
+| `AUTH_SECRET` | aleatorio por arranque | Firma de la cookie de sesión. |
+| `AUTH_TTL_HOURS` | `12` | Duración de la sesión. |
+| `SERVE_STATIC=1` | desactivado | Sirve `index.html` desde el mismo Node (solo desarrollo). |
 
 Pruebas rápidas de la API:
 
@@ -160,11 +270,12 @@ Cualquier push a `main` se publica solo en el servidor en menos de 2 minutos:
 .
 ├── index.html            # CRM (UI + lógica) que se publica en el servidor
 ├── server/               # API Node + SQLite
-│   ├── server.js         # HTTP, ruteo /api/rpc, /api/health
-│   ├── api.js            # lógica de negocio (pedidos, cotizaciones, envíos)
+│   ├── server.js         # HTTP, sesión, /api/rpc, /api/files, /api/health
+│   ├── auth.js           # login de super usuario y firma de sesión
+│   ├── api.js            # lógica de negocio (pedidos, cotizaciones, envíos, archivos)
 │   ├── db.js             # esquema, migraciones y datos iniciales
 │   ├── seed/             # cuentas, ajustes y marca iniciales
-│   └── ops/              # respaldo de la base de datos
+│   └── ops/              # respaldo local y respaldo externo
 ├── src/                  # Apps Script original (histórico, no se despliega)
 ├── docs/                 # instalación, manual, notas y vista previa
 ├── assets/               # imágenes y logo
@@ -187,8 +298,9 @@ Documentación:
 
 ## GitHub y secretos
 
-- `index.html` no usa secretos: habla con `/api` en el mismo dominio.
-- La base de datos vive en el servidor (`/var/lib/luxe-grip/crm.db`) y nunca se sube al repositorio.
+- `index.html` no usa secretos: habla con `/api` en el mismo dominio y pide login.
+- La base de datos y los archivos viven en el servidor (`/var/lib/luxe-grip/`) y nunca se suben al repositorio.
+- Las credenciales se definen por variables de entorno (`ADMIN_USER`, `ADMIN_PASSWORD`, `AUTH_SECRET`), nunca en el código.
 - `.clasp.json` está en `.gitignore`: contiene el Script ID de tu proyecto y no debe compartirse.
 - `.clasprc.json` (credenciales de clasp) vive en tu carpeta de usuario y nunca debe subirse.
 - Los tokens de Meta, USPS y demás se configuran desde **Ajustes** del CRM y se guardan en la base de datos del servidor, no en el código.

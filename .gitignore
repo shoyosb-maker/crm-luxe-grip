@@ -7,6 +7,9 @@
 # Dependencias
 node_modules/
 
+# Base de datos y archivos locales del backend
+server/data/
+
 # Artefactos locales de desarrollo
 _preview.html
 docs/preview.html

@@ -127,6 +127,26 @@ CREATE TABLE IF NOT EXISTS quote_items (
   orden    INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_items_quote ON quote_items(quote_id);
+
+-- Archivos originales de diseño (vectoriales, PDF, imágenes). El binario vive
+-- en disco; aquí solo se guardan los metadatos.
+CREATE TABLE IF NOT EXISTS order_files (
+  id         TEXT PRIMARY KEY,
+  order_id   TEXT NOT NULL REFERENCES custom_orders(id) ON DELETE CASCADE,
+  nombre     TEXT NOT NULL,
+  mime       TEXT NOT NULL,
+  ext        TEXT NOT NULL,
+  bytes      INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_files_order ON order_files(order_id);
+
+-- Estado compartido de las pantallas que antes vivían solo en localStorage.
+CREATE TABLE IF NOT EXISTS app_state (
+  key        TEXT PRIMARY KEY,
+  value      TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 `);
 
 function readSeed(name, fallback) {
