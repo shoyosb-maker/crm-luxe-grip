@@ -354,6 +354,7 @@ button { font-family: inherit; }
   .chat-compose, .ai-foot { gap: 6px; padding: 8px; }
   .attach-btn { width: 34px; min-width: 34px; height: 40px; }
   .chat-compose textarea, .ai-foot textarea { min-height: 40px; }
+  .ai-foot textarea { height: auto; }
   .chat-compose .send-label { display: none; }
 }
 @keyframes pulse-rec { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
@@ -14458,7 +14459,7 @@ var qrcode = function() {
         '<form class="ai-foot" id="ai-form">' +
           '<button class="attach-btn" data-act="ai-attach-pick" type="button" title="Adjuntar imagen, audio o documento">' + icon('attach_file') + '</button>' +
           App.attachments.audioMenu('ai') +
-          '<textarea id="ai-input" rows="1" placeholder="Pídeme algo o adjunta un archivo…"></textarea>' +
+          '<textarea id="ai-input" rows="1" placeholder="Pídeme algo…" title="Enter envía · el clip adjunta archivos · el micrófono dicta o graba"></textarea>' +
           '<button class="ai-send" id="ai-send" type="submit" title="Enviar">' + icon('send') + '</button>' +
         '</form>' +
       '</section>';
