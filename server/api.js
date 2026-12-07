@@ -10,6 +10,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { db, DB_PATH } = require('./db');
 const ai = require('./ai');
+const guiaPdf = require('./guia');
 
 const VERSION = '1.0.0';
 const WAREHOUSE = 'Hub Central';
@@ -2296,6 +2297,19 @@ const AI_TOOLS = [
     }
   },
   {
+    name: 'enviar_guia',
+    description: 'Envía al cliente el documento PDF de su guía de envío por la conversación (WhatsApp, Instagram o Messenger). Si no se indica la guía, usa el envío más reciente de la cuenta de esa conversación.',
+    parameters: {
+      type: 'object',
+      properties: {
+        conversacion_id: { type: 'string', description: 'ID de la conversación (lo devuelve listar_conversaciones)' },
+        telefono: { type: 'string', description: 'Teléfono del cliente, si no tienes el id' },
+        guia: { type: 'string', description: 'Número de guía, número de envío o id del envío (opcional)' },
+        mensaje: { type: 'string', description: 'Texto que acompaña al documento (opcional)' }
+      }
+    }
+  },
+  {
     name: 'listar_productos',
     description: 'Lista productos del catálogo con SKU, categoría y precio.',
     parameters: {
@@ -2528,8 +2542,9 @@ const AI_SYSTEM = [
   '3) Los borradores de correo no se envían solos; avísalo.',
   '4) Eliminar oportunidades, cuentas o automatizaciones solo si el usuario lo pide de forma explícita.',
   '5) En modo simulación (dry run) los envíos no salen: quedan como simulados. Dilo cuando aplique.',
-  '6) Si una herramienta devuelve error (por ejemplo WhatsApp sin configurar), explica qué falta y cómo resolverlo.',
-  '7) Al terminar, resume en 1-3 líneas qué hiciste, en qué módulo quedó el cambio y qué datos usaste.'
+  '6) Si el cliente pide su guía o su número de seguimiento, usa enviar_guia con el id de la conversación: genera el PDF de la etiqueta y lo adjunta al mensaje. Después confirma el número de guía.',
+  '7) Si una herramienta devuelve error (por ejemplo WhatsApp sin configurar), explica qué falta y cómo resolverlo.',
+  '8) Al terminar, resume en 1-3 líneas qué hiciste, en qué módulo quedó el cambio y qué datos usaste.'
 ].join(' ');
 
 function readStateSection(key) {
@@ -3168,6 +3183,151 @@ function conversationSnapshot(thread) {
   };
 }
 
+/* --- Guía de envío en el chat ---------------------------------------- */
+
+/** Arma el objeto de la guía (mismo formato que la etiqueta imprimible). */
+function guideForShipment(row) {
+  const s = shipmentView(row);
+  const cfg = publicSettings();
+  const codigo = String(s.guia || '').replace(/[^A-Za-z0-9]/g, '');
+  return {
+    numero: s.numero,
+    guia: s.guia,
+    codigo,
+    transportista: s.transportista,
+    servicio: s.servicio,
+    estado: s.estado,
+    peso: s.peso,
+    items: s.items,
+    valor: s.valor,
+    eta: s.eta,
+    creado: s.created_at,
+    destino: {
+      cuenta: s.cuenta,
+      contacto: s.contacto,
+      linea1: s.direccion,
+      ciudad: s.destino,
+      telefono: '',
+      pais: 'Estados Unidos'
+    },
+    origen: {
+      nombre: cfg.ship_from_name,
+      linea1: cfg.ship_from_line1,
+      ciudad: cfg.ship_from_city,
+      telefono: cfg.ship_from_phone,
+      email: cfg.ship_from_email
+    },
+    trackingUrl: trackingUrl(s.transportista, s.guia)
+  };
+}
+
+function findShipmentForThread(thread, hint) {
+  const rows = db.prepare('SELECT * FROM shipments ORDER BY created_at DESC').all();
+  const wanted = String(hint || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  if (wanted) {
+    const direct = rows.find((r) => {
+      const id = String(r.id || '').toUpperCase();
+      const numero = String(r.numero || '').toUpperCase();
+      const guia = String(r.guia || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+      return id === wanted || numero === wanted || guia === wanted;
+    });
+    if (direct) return direct;
+  }
+  if (!thread) return null;
+  const cuenta = normKey(thread.cuenta);
+  const accountId = String(thread.accountId || '');
+  const propios = rows.filter((r) => (accountId && String(r.account_id || '') === accountId) ||
+    (cuenta && normKey(r.cuenta) === cuenta));
+  return propios[0] || null;
+}
+
+/**
+ * Genera el PDF de la guía y lo envía al cliente por la conversación.
+ * En simulación el mensaje queda como "simulado" pero el documento se adjunta.
+ */
+function sendGuideToChat(payload) {
+  return sendGuideToChatAsync(payload);
+}
+
+async function sendGuideToChatAsync(payload) {
+  const a = payload || {};
+  const chats = chatsState();
+  const thread = conversationRow(chats.threads, a.conversationId || a.conversacion_id || a.id);
+  if (!thread) throw new Error('No encontré esa conversación. Indica el id que devuelve listar_conversaciones.');
+
+  let slot = chats.chatThreads[thread.id];
+  if (!slot || !slot.thread) {
+    slot = { thread: Object.assign({}, thread), messages: [] };
+    chats.chatThreads[thread.id] = slot;
+  }
+
+  const row = findShipmentForThread(thread, a.guia || a.guiaNumero);
+  if (!row) {
+    throw new Error('La cuenta de la conversación (' + (thread.cuenta || 'sin cuenta') +
+      ') no tiene envíos. Crea el envío o indica el número de guía.');
+  }
+
+  const guide = guideForShipment(row);
+  const pdf = guiaPdf.buildGuidePdf(guide);
+  const nombre = 'guia-' + (guide.codigo || row.id) + '.pdf';
+  const adjunto = createAttachment({
+    scope: 'chat',
+    refId: thread.id,
+    nombre,
+    mime: 'application/pdf',
+    data: 'data:application/pdf;base64,' + pdf.toString('base64')
+  }).attachment;
+
+  const simulado = publicSettings().dry_run !== false;
+  const texto = text(a.texto, 2000) ||
+    ('Hola ' + (thread.participante || '') + ', aquí tienes tu guía ' + (guide.guia || '') +
+      '. Puedes seguir el envío aquí: ' + guide.trackingUrl).trim();
+
+  let envio = null;
+  if (!simulado && normKey(slot.thread.canal) === 'whatsapp' && slot.thread.telefono) {
+    // Meta no puede descargar archivos con sesión: se manda el enlace de rastreo.
+    envio = await enviarWhatsApp({ telefono: slot.thread.telefono, mensaje: texto + ' ' + guide.trackingUrl });
+    if (!envio.ok) throw new Error(envio.error || 'No se pudo enviar el WhatsApp');
+  }
+
+  const msg = {
+    id: 'MSG-' + Date.now().toString(36).toUpperCase(),
+    conversationId: thread.id,
+    canal: slot.thread.canal || thread.canal || '',
+    direccion: 'saliente',
+    autor: a.autor || 'Agente IA',
+    texto,
+    adjunto,
+    externo_msg_id: (envio && envio.mensaje_id) || '',
+    estado: simulado ? 'simulado' : 'enviado',
+    fecha: nowIso(),
+    meta: simulado ? 'Modo simulación: la guía quedó adjunta y no salió de Meta.' : ''
+  };
+  slot.messages = Array.isArray(slot.messages) ? slot.messages : [];
+  slot.messages.push(msg);
+  slot.thread.ultimo = '[Guía] ' + (guide.guia || '');
+  slot.thread.ultima_fecha = msg.fecha;
+  slot.thread.estado = 'abierto';
+  slot.thread.no_leidos = 0;
+  thread.ultimo = slot.thread.ultimo;
+  thread.ultima_fecha = msg.fecha;
+  thread.estado = 'abierto';
+  thread.no_leidos = 0;
+  chatsPersist(chats.data, chats.threads, chats.chatThreads);
+
+  return {
+    ok: true,
+    conversacion: { id: thread.id, participante: thread.participante, canal: slot.thread.canal || thread.canal || '', cuenta: thread.cuenta },
+    envio: { id: row.id, numero: row.numero, guia: row.guia, transportista: row.transportista, destino: row.destino, estado: row.estado, eta: row.eta },
+    archivo: { id: adjunto.id, nombre: adjunto.nombre, bytes: adjunto.bytes, url: adjunto.downloadUrl },
+    estado_mensaje: msg.estado,
+    simulado,
+    aviso: simulado
+      ? 'Modo simulación: el PDF quedó adjunto en la conversación y el mensaje no salió de Meta.'
+      : 'Guía enviada por WhatsApp.'
+  };
+}
+
 /* --- Automatizaciones ----------------------------------------------- */
 
 function automationState() {
@@ -3388,6 +3548,18 @@ async function executeAiTool(name, args) {
       db.prepare('INSERT INTO shipment_events (shipment_id, titulo, detalle, fecha) VALUES (?, ?, ?, ?)')
         .run(row.id, 'Estado actualizado · ' + estado, 'Actualizado por el agente IA', nowIso());
       return { ok: true, envio: { id: row.id, numero: row.numero, estado } };
+    }
+    case 'enviar_guia': {
+      try {
+        return await sendGuideToChat({
+          conversationId: a.conversacion_id,
+          telefono: a.telefono,
+          guia: a.guia,
+          texto: a.mensaje
+        });
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
     }
     case 'listar_productos': {
       const { list } = catalogItems();
@@ -3821,6 +3993,7 @@ module.exports = {
   deleteQuote,
   createShipment,
   shipmentData,
+  sendGuideToChat,
   analyticsData,
   citySales: citySalesData,
   saveUserQuotas,

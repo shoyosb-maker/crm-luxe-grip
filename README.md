@@ -110,7 +110,7 @@ calcula en el servidor con el inventario.
   análisis, planes o varias preguntas → modelo avanzado. Se puede forzar con
   `ai_model_fast` / `ai_model_smart`.
 - Botón flotante **IA** en todas las pantallas: chat con historial local que llama a
-  `aiAgent`. El agente administra **todos los módulos** con 44 herramientas reales:
+  `aiAgent`. El agente administra **todos los módulos** con 45 herramientas reales:
 
 | Módulo | Herramientas |
 | --- | --- |
@@ -118,7 +118,7 @@ calcula en el servidor con el inventario.
 | Cuentas 360° | `listar_cuentas`, `ver_cuenta`, `crear_cuenta`, `actualizar_cuenta` |
 | Cotizaciones | `listar_cotizaciones`, `crear_cotizacion`, `agregar_concepto_cotizacion`, `actualizar_cotizacion`, `enviar_cotizacion`, `estado_cotizacion`, `eliminar_cotizacion` |
 | Pedidos | `listar_pedidos`, `crear_pedido`, `actualizar_estado_pedido` |
-| Envíos | `listar_envios`, `crear_envio`, `actualizar_envio` |
+| Envíos | `listar_envios`, `crear_envio`, `actualizar_envio`, `enviar_guia` |
 | Catálogo | `listar_productos`, `crear_producto`, `actualizar_producto` |
 | Bandeja IA | `listar_bandeja`, `crear_borrador_correo`, `actualizar_borrador`, `enviar_borrador`, `descartar_borrador` |
 | Conversaciones | `listar_conversaciones`, `leer_conversacion`, `responder_conversacion`, `actualizar_conversacion` |
@@ -135,6 +135,22 @@ calcula en el servidor con el inventario.
   simulados; en modo real salen por la Cloud API de Meta.
 - RPC: `aiConfig`, `aiTest`, `aiAgent`. Las llamadas salen del servidor (la clave no llega
   al navegador) con timeout de 45 s y hasta 5 pasos de herramientas.
+
+#### Enviar la guía de un envío al cliente
+
+`enviar_guia` genera el **PDF de la etiqueta** (4 x 6 in, Code128 real) en el servidor
+(`server/guia.js`, sin dependencias) y lo adjunta al mensaje de la conversación:
+
+| Paso | Qué hace |
+| --- | --- |
+| 1 | Identifica la conversación por `conversacion_id` (o `telefono`) |
+| 2 | Busca el envío: guía/número indicado o el más reciente de la cuenta de esa conversación |
+| 3 | Arma el PDF con origen, destino, número de guía, barcode, datos y firma de recibido |
+| 4 | Lo guarda como adjunto (`scope: chat`) y publica el mensaje con `adjunto` |
+| 5 | En simulación el mensaje queda **simulado**; en real manda el texto con el enlace de rastreo por WhatsApp |
+
+Ejemplo de orden al agente: *"El cliente Héctor pide su guía, envíale la guía por WhatsApp"*.
+La RPC también está expuesta como `sendGuideToChat`.
 
 #### Adjuntos en el chat de IA
 
