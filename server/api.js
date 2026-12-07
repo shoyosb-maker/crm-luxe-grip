@@ -16,12 +16,17 @@ const WAREHOUSE = 'Hub Central';
 
 /** Marca de la build actual (mtime de index.html) para avisar de versiones nuevas. */
 const BUILD = (function () {
-  try {
-    const st = fs.statSync(path.join(__dirname, '..', 'index.html'));
-    return String(Math.round(st.mtimeMs));
-  } catch (err) {
-    return VERSION;
+  const candidates = [
+    path.join(__dirname, '..', 'repo', 'index.html'),
+    path.join(__dirname, '..', 'index.html'),
+    '/var/www/luxe-grip/index.html',
+    __filename
+  ];
+  let marca = 0;
+  for (const archivo of candidates) {
+    try { marca = Math.max(marca, Math.round(fs.statSync(archivo).mtimeMs)); } catch (err) { /* ruta no presente */ }
   }
+  return marca ? String(marca) : VERSION;
 })();
 
 /* ------------------------------------------------------------------ */
