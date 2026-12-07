@@ -224,6 +224,10 @@ cambios ya persisten en el servidor.
       servidor y las sk- el de pago por uso. El servidor se deduce de la
       clave, se puede fijar a mano y Probar lo detecta y lo guarda; la voz
       toma el mismo servidor y los modelos de audio del plan.
+  [x] Clave de voz aparte (opcional): el chat puede seguir con el plan de
+      suscripción y los audios (ASR/TTS) pagarse con una clave de pago por
+      uso. De esa clave se deducen servidor y modelos de audio; la tarjeta
+      muestra lo que está en uso y permite quitarla.
   [x] Inventario con cuatro formas de ver la lista (Completa, Tarjetas,
       Compacta y Lista) para pedidos y para la torre de envíos; la vista
       elegida se recuerda en el navegador y el buscador y los filtros

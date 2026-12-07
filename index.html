@@ -15322,6 +15322,16 @@ var qrcode = function() {
                 field('Servidor de voz', 'qwen_audio_host', s.qwen_audio_host || '', 'text', 'placeholder="auto: el mismo de Qwen"') +
                 field('Voz del asistente', 'qwen_voice', s.qwen_voice || 'longanhuan_v3.1') +
               '</div>' +
+              '<label class="field" style="margin-top:12px"><span>Clave de voz (opcional)</span>' +
+                '<input type="password" name="qwen_voice_key" value="" autocomplete="off" placeholder="' +
+                  (((data.ai || {}).voz || {}).voiceKeySet
+                    ? '•••• guardada (' + App.esc(((data.ai || {}).voz || {}).voiceKeyMasked || '') + ') — vacío = conservar'
+                    : 'sk-... (vacío = usa la misma clave de Qwen)') + '"></label>' +
+              (((data.ai || {}).voz || {}).voiceKeySet
+                ? '<div class="xs muted" style="margin-top:4px">Guardada para audio · ' +
+                    App.esc(App.dateShort(((data.ai || {}).voz || {}).voiceKeyUpdated || '')) +
+                    ' · <button type="button" data-act="ai-clear-voice-key" style="background:none;border:0;padding:0;font:inherit;color:var(--primary);cursor:pointer">Quitar</button></div>'
+                : '<div class="xs muted" style="margin-top:4px">Sirve para pagar la voz con una clave de pago por uso mientras el chat sigue con tu plan.</div>') +
               '<div class="xs muted" style="margin-top:6px">En uso: ' +
                 App.esc(((data.ai || {}).voz || {}).host || 'sin servidor') +
                 ' · ASR ' + App.esc((((data.ai || {}).voz || {}).asrModel) || 'sin modelo') +
@@ -15966,7 +15976,7 @@ var qrcode = function() {
       models: models,
       routes: routes,
       baseUrl: values.qwen_base_url,
-      voice: { host: values.qwen_audio_host, voice: values.qwen_voice }
+      voice: { host: values.qwen_audio_host, voice: values.qwen_voice, key: values.qwen_voice_key }
     }).then(function (res) {
       var guardadas = res.savedKeys || [];
       App.toast(guardadas.length
@@ -16007,6 +16017,25 @@ var qrcode = function() {
       function () {
         return App.api('aiSaveConfig', { provider: provider, clearKey: true }).then(function () {
           App.toast('Clave eliminada', 'ok');
+          return App.api('bootstrap').then(function (boot) {
+            App.state.boot = boot;
+            App.renderShell();
+            App.render();
+          });
+        });
+      },
+      true
+    );
+  });
+
+  App.on('ai-clear-voice-key', function (el) {
+    App.confirm(
+      'Quitar la clave de voz',
+      'Los audios volverán a usar la misma clave de Qwen que el chat.',
+      'Quitar clave de voz',
+      function () {
+        return App.api('aiSaveConfig', { voice: { clearKey: true } }).then(function () {
+          App.toast('Clave de voz eliminada', 'ok');
           return App.api('bootstrap').then(function (boot) {
             App.state.boot = boot;
             App.renderShell();

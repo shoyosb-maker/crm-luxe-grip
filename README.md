@@ -205,6 +205,11 @@ destino, ETA, estado y valor). Los filtros por estado, el buscador y las accione
   (`qwen-audio-3.1-tts-flash`, voz `longanhuan_v3.1` por defecto). El audio se guarda como
   adjunto y el chat lo muestra con su reproductor. Host y voz se configuran en
   Ajustes → Inteligencia artificial (`qwen_audio_host`, `qwen_voice`).
+- **Clave de voz aparte** (`qwen_voice_key`, opcional): permite pagar la voz con una clave
+  de *pago por uso* mientras el chat sigue con el plan de suscripción. Si existe, el CRM
+  deduce de ella el servidor y los modelos de audio (`qwen-audio-3.1-…`); si está vacía se
+  usa la clave de Qwen del chat. La tarjeta muestra qué servidor y modelos están en uso y
+  un botón para quitar esa clave.
 - La tarjeta **Inteligencia artificial** tiene su propio botón **Guardar IA**: guarda todas
   las claves que se hayan escrito, el reparto y los modelos sin tocar el resto de ajustes.
   RPC: `aiSaveConfig` con `keys: { proveedor: "sk-…" }` (acepta varias a la vez) y

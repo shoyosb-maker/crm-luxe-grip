@@ -397,9 +397,11 @@ function attachmentsFor(refId) {
 function voiceSettings() {
   const s = publicSettings();
   const r = rawSettings();
-  const claveQwen = String(r.ai_key_qwen || '');
-  const planToken = /^sk-sp-/.test(claveQwen);
-  const base = ai.qwenBase(claveQwen, r.qwen_base_url);
+  const claveChat = String(r.ai_key_qwen || '');
+  const claveVoz = String(r.qwen_voice_key || '').trim() || claveChat;
+  const planToken = /^sk-sp-/.test(claveVoz);
+  // Con clave de voz propia se deduce su servidor; si no, se usa el de Qwen.
+  const base = ai.qwenBase(claveVoz, String(r.qwen_voice_key || '').trim() ? '' : r.qwen_base_url);
   const hostDerivado = String(base).replace(/^https?:\/\//i, '').split('/')[0];
   // El host guardado manda, salvo que sea el de pago por uso y la clave sea
   // de suscripción (en ese caso la clave solo vale en el servidor del plan).
@@ -410,8 +412,17 @@ function voiceSettings() {
     voice: s.qwen_voice,
     asrModel: String(r.qwen_asr_model || '').trim() || (planToken ? 'qwen-audio-3.0-asr-flash' : voice.DEFAULT_ASR),
     ttsModel: String(r.qwen_tts_model || '').trim() || (planToken ? 'qwen-audio-3.0-tts-plus' : voice.DEFAULT_TTS),
-    planToken
+    planToken,
+    voiceKeySet: Boolean(String(r.qwen_voice_key || '').trim()),
+    voiceKeyMasked: maskKey(r.qwen_voice_key),
+    voiceKeyUpdated: String(r.qwen_voice_key_updated || '')
   };
+}
+
+/** Clave con la que se paga la voz: la de voz si existe, si no la de Qwen. */
+function qwenVoiceKey() {
+  const r = rawSettings();
+  return String(r.qwen_voice_key || '').trim() || String(r.ai_key_qwen || '').trim();
 }
 
 /**
@@ -420,13 +431,14 @@ function voiceSettings() {
  */
 function audioProviders() {
   const cfg = aiConfigRaw();
+  const keys = Object.assign({}, cfg.keysSet, { qwen: Boolean(qwenVoiceKey()) });
   const orden = [];
   if (cfg.routes && cfg.routes.audio) orden.push(cfg.routes.audio);
   orden.push('qwen', 'openai');
   const validos = [];
   for (const p of orden) {
     if (validos.includes(p)) continue;
-    if (!cfg.keysSet[p]) continue;
+    if (!keys[p]) continue;
     if (p === 'qwen' || p === 'openai') validos.push(p);
   }
   return validos;
@@ -439,7 +451,7 @@ async function transcribeWith(provider, buffer, mime, ext, nombre) {
     const cfg = voiceSettings();
     const res = await voice.transcribe({
       host: cfg.host,
-      apiKey: s.ai_key_qwen,
+      apiKey: qwenVoiceKey(),
       model: cfg.asrModel,
       buffer,
       mime,
@@ -1800,7 +1812,7 @@ const SETTING_KEYS = new Set([
   'email_from', 'email_from_name', 'email_user', 'email_host', 'email_port', 'email_reply_to',
   'ship_from_name', 'ship_from_line1', 'ship_from_city', 'ship_from_phone', 'ship_from_email',
   'ai_provider', 'ai_api_key', 'ai_key_deepseek', 'ai_key_openai', 'ai_key_anthropic', 'ai_key_kimi', 'ai_key_qwen',
-  'qwen_base_url', 'qwen_audio_host', 'qwen_voice', 'qwen_asr_model', 'qwen_tts_model',
+  'qwen_base_url', 'qwen_voice_key', 'qwen_audio_host', 'qwen_voice', 'qwen_asr_model', 'qwen_tts_model',
   'ai_model_fast', 'ai_model_smart'
 ]);
 
@@ -1835,11 +1847,12 @@ function saveSettings(payload) {
   for (const [key, value] of Object.entries(p)) {
     if (!SETTING_KEYS.has(key) || key === 'ai_api_key') continue;
     // Una clave de IA vacía nunca borra la que ya está guardada.
-    if (/^ai_key_/.test(key)) {
+    if (/^ai_key_/.test(key) || key === 'qwen_voice_key') {
       const nueva = text(value, 300);
       if (!nueva) continue;
       upsert.run(key, nueva);
-      upsert.run('ai_key_updated_' + key.slice('ai_key_'.length), nowIso());
+      if (key === 'qwen_voice_key') upsert.run('qwen_voice_key_updated', nowIso());
+      else upsert.run('ai_key_updated_' + key.slice('ai_key_'.length), nowIso());
       saved += 1;
       continue;
     }
@@ -3360,6 +3373,16 @@ function aiSaveConfig(payload) {
     else del.run('qwen_base_url');
   }
   if (p.voice && typeof p.voice === 'object') {
+    // Clave solo para audio (por ejemplo un plan de pago por uso distinto al
+    // del chat). Vacía = se conserva; clearKey la quita.
+    const datosVoz = String(p.voice.key === undefined || p.voice.key === null ? '' : p.voice.key).trim();
+    if (p.voice.clearKey === true || String(p.voice.clearKey) === 'true') {
+      del.run('qwen_voice_key');
+      del.run('qwen_voice_key_updated');
+    } else if (datosVoz) {
+      upsert.run('qwen_voice_key', text(datosVoz, 300));
+      upsert.run('qwen_voice_key_updated', nowIso());
+    }
     if (p.voice.host !== undefined) upsert.run('qwen_audio_host', text(p.voice.host, 120));
     if (p.voice.voice !== undefined) upsert.run('qwen_voice', text(p.voice.voice, 60));
     if (p.voice.asrModel !== undefined) upsert.run('qwen_asr_model', text(p.voice.asrModel, 80));
@@ -4876,7 +4899,7 @@ async function executeAiTool(name, args) {
     case 'enviar_audio': {
       const dicho = text(a.texto, 1200);
       if (!dicho) return { ok: false, error: 'Falta el texto del audio.' };
-      const keyQwen = String(rawSettings().ai_key_qwen || '');
+      const keyQwen = qwenVoiceKey();
       if (!keyQwen) {
         return { ok: false, error: 'Para generar audio se necesita la clave de Qwen en Ajustes → Inteligencia artificial.' };
       }
