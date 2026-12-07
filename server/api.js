@@ -1087,6 +1087,10 @@ function sellerRoster() {
   const map = {};
   members.forEach((m) => {
     if (!m || !m.nombre) return;
+    // Solo el área comercial: bodega, tráfico y publicidad no llevan meta de ventas.
+    const area = normKey(m.areaLabel || m.area);
+    const isSales = !area || area === 'ventas' || area === 'comercial' || num(m.meta) > 0;
+    if (!isSales) return;
     map[normKey(m.nombre)] = {
       id: m.id || 'OWN-' + normKey(m.nombre).replace(/[^a-z0-9]+/g, '-'),
       nombre: m.nombre,
@@ -1318,7 +1322,7 @@ function buildAnalytics() {
       ? { titulo: 'Impulso en ' + best.nombre, detalle: 'Va al ' + round2(best.pct) + '% de su meta con ' + best.pedidos + ' envíos. Sostén el ritmo para cerrar el trimestre arriba.', tono: 'positivo' }
       : { titulo: 'Oportunidad en ' + best.nombre, detalle: 'Está al ' + round2(best.pct) + '% de su meta. Es quien más ha despachado: conviene apoyarlo con los pedidos abiertos.', tono: 'alerta' });
   }
-  const lowest = sellerList.filter((s) => s.meta > 0 && s.pct < 60).pop();
+  const lowest = total > 0 ? sellerList.filter((s) => s.meta > 0 && s.pct < 60).pop() : null;
   if (lowest) {
     coaching.push({ titulo: 'Meta en riesgo: ' + lowest.nombre, detalle: 'Solo lleva ' + round2(lowest.pct) + '% de ' + moneyShort(lowest.meta) + '. Revisa su cartera de pedidos con el equipo.', tono: 'alerta' });
   }
