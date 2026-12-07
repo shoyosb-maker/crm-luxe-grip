@@ -141,8 +141,12 @@ calcula en el servidor con el inventario.
 `enviar_guia` genera el **PDF de la etiqueta** en el servidor (`server/guia.js`, sin dependencias)
 y lo adjunta al mensaje de la conversación. El PDF **replica la etiqueta de la app**
 (Equipo y metas → estado → ciudad → venta → *Ver guía*): fondo crema con degradado, doble marco
-dorado, escudo de la marca, origen/destino, número de guía, **Code128-B vectorial**, **QR** del
-rastreo, datos del envío, firmas y pie.
+dorado, **logo de Luxe Grip a la izquierda y logo del transportista a la derecha** (USPS; si es
+otro, una etiqueta con su nombre), origen/destino, número de guía, **Code128-B vectorial**,
+**QR** del rastreo, datos del envío, firmas y pie.
+
+Los logos viven en `server/assets/` (`logo-luxe-grip.png`, `logo-usps.png`) y se incrustan en el
+PDF con `server/png.js`, un lector de PNG propio que separa RGB y transparencia (sin librerías).
 
 | Paso | Qué hace |
 | --- | --- |

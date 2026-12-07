@@ -3,15 +3,38 @@
 /**
  * Guía de envío en PDF (102 x 152 mm / 4 x 6 in), generada en el servidor
  * sin dependencias. Replica la etiqueta de la app (Equipo y metas → Ver guía):
- * fondo crema con degradado, doble marco dorado, escudo, bloques de origen y
- * destino, código de barras Code128-B vectorial y QR del rastreo.
+ * fondo crema con degradado, doble marco dorado, logos de Luxe Grip y del
+ * transportista, bloques de origen y destino, código de barras Code128-B
+ * vectorial y QR del rastreo.
  *
  * buildGuidePdf({ numero, guia, codigo, transportista, servicio, estado,
  *                 peso, items, valor, eta, creado, destino, origen, trackingUrl })
  *   -> Buffer con el PDF listo para guardar o enviar.
  */
 
+const path = require('node:path');
 const qrcode = require('./qr');
+const png = require('./png');
+
+/** Logos de la etiqueta (uno a cada lado de la cabecera). */
+const LOGOS = {
+  crest: path.join(__dirname, 'assets', 'logo-luxe-grip.png'),
+  usps: path.join(__dirname, 'assets', 'logo-usps.png')
+};
+
+const LOGO_CACHE = new Map();
+
+function logo(nombre) {
+  if (LOGO_CACHE.has(nombre)) return LOGO_CACHE.get(nombre);
+  let img = null;
+  try {
+    img = png.loadImage(LOGOS[nombre]);
+  } catch (err) {
+    img = null;
+  }
+  LOGO_CACHE.set(nombre, img);
+  return img;
+}
 
 // Anchos de cada símbolo Code128 (6 elementos alternando barra/espacio).
 const CODE128 = [
@@ -192,23 +215,40 @@ function buildGuidePdf(guide) {
 
   let top = H - PAD.t;
 
-  // Escudo de la marca (no se puede incrustar el SVG del logo del navegador).
-  const shieldW = 34;
-  const shieldH = 42.5;
-  const sx = centerX - shieldW / 2;
-  const sy = top - shieldH;
-  ops.push(stroke(GOLD) + ' 1.1 w ' + fill(INK));
-  ops.push(
-    (sx).toFixed(2) + ' ' + (sy + shieldH * 0.72).toFixed(2) + ' m ' +
-    (sx).toFixed(2) + ' ' + (sy + shieldH * 0.28).toFixed(2) + ' l ' +
-    (centerX).toFixed(2) + ' ' + (sy + shieldH * 0.1).toFixed(2) + ' l ' +
-    (sx + shieldW).toFixed(2) + ' ' + (sy + shieldH * 0.28).toFixed(2) + ' l ' +
-    (sx + shieldW).toFixed(2) + ' ' + (sy + shieldH * 0.72).toFixed(2) + ' l ' +
-    (centerX).toFixed(2) + ' ' + (sy + shieldH * 0.98).toFixed(2) + ' l h B'
-  );
-  text(centerX, sy + shieldH * 0.42, 13, 'F2', GOLD, 'LG', { align: 'center', spacing: 0.08 });
-  text(centerX, sy + shieldH * 0.26, 4.2, 'F1', GOLD_LIGHT, 'EST. 2016', { align: 'center', spacing: 0.12 });
-  top = sy - 8;
+  // Logos: Luxe Grip a la izquierda y el del transportista a la derecha.
+  const imagenes = [];
+  const addImage = (img) => {
+    if (!img) return null;
+    const ref = { width: img.width, height: img.height, rgb: img.rgb, alpha: img.alpha, name: 'Im' + (imagenes.length + 1) };
+    imagenes.push(ref);
+    return ref;
+  };
+  const drawImage = (img, x, y, w, h) => {
+    if (!img) return;
+    ops.push('q ' + w.toFixed(2) + ' 0 0 ' + h.toFixed(2) + ' ' + x.toFixed(2) + ' ' + y.toFixed(2) + ' cm /' + img.name + ' Do Q');
+  };
+
+  const crest = addImage(logo('crest'));
+  const carrierLogo = /^USPS/i.test(String(g.transportista || '')) ? addImage(logo('usps')) : null;
+  const crestH = 31;
+  if (crest) {
+    const crestW = crestH * (crest.width / crest.height);
+    drawImage(crest, x0, top - crestH, crestW, crestH);
+  }
+  const carrierH = 33;
+  if (carrierLogo) {
+    const carrierW = carrierH * (carrierLogo.width / carrierLogo.height);
+    drawImage(carrierLogo, x1 - carrierW, top - carrierH, carrierW, carrierH);
+  } else if (g.transportista) {
+    // Sin logo del transportista: etiqueta con su nombre para no dejar el hueco.
+    const nombre = String(g.transportista).toUpperCase();
+    const cajaH = 22;
+    const cajaW = measure(nombre, 10, { bold: true }) + 16;
+    const cajaY = top - cajaH - 6;
+    ops.push(stroke(GOLD) + ' 0.86 w ' + (x1 - cajaW).toFixed(2) + ' ' + cajaY.toFixed(2) + ' ' + cajaW.toFixed(2) + ' ' + cajaH + ' re S');
+    text(x1 - 8, cajaY + 7.5, 10, 'F2', BODY, nombre, { align: 'right', bold: true, spacing: 0.06 });
+  }
+  top -= 38;
 
   // Marca y título.
   text(centerX, top - 5.2, 6.6, 'F1', GOLD_TEXT, 'LUXE GRIP AND', { align: 'center', spacing: 0.34 });
@@ -375,10 +415,25 @@ function buildGuidePdf(guide) {
   });
 
   const content = Buffer.from(ops.join('\n'), 'latin1');
+
+  // Objetos de imagen (RGB + máscara de transparencia) para los logos.
+  const imageObjects = [];
+  let siguiente = 9;
+  const referencias = imagenes.map((img) => {
+    const numero = siguiente;
+    siguiente += img.alpha ? 2 : 1;
+    imageObjects.push({ numero, img, smask: img.alpha ? numero + 1 : 0 });
+    return { name: img.name, numero };
+  });
+  const xobjectDict = referencias.length
+    ? ' /XObject << ' + referencias.map((r) => '/' + r.name + ' ' + r.numero + ' 0 R').join(' ') + ' >>'
+    : '';
+  const fontsDict = ' /Font << /F1 5 0 R /F2 6 0 R /F3 7 0 R /F4 8 0 R >>';
+
   const objs = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + W + ' ' + H + '] /Resources << /Font << /F1 5 0 R /F2 6 0 R /F3 7 0 R /F4 8 0 R >> >> /Contents 4 0 R >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + W + ' ' + H + '] /Resources <<' + fontsDict + xobjectDict + ' >> /Contents 4 0 R >>',
     null,
     '<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>',
     '<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding /WinAnsiEncoding >>',
@@ -392,24 +447,55 @@ function buildGuidePdf(guide) {
   push(Buffer.from('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n', 'latin1'));
 
   const offsets = [];
-  objs.forEach((obj, idx) => {
-    offsets.push(offset);
-    push(Buffer.from((idx + 1) + ' 0 obj\n', 'latin1'));
-    if (idx === 3) {
-      push(Buffer.from('<< /Length ' + content.length + ' >>\nstream\n', 'latin1'));
-      push(content);
-      push(Buffer.from('\nendstream', 'latin1'));
-    } else {
-      push(Buffer.from(obj, 'latin1'));
-    }
+  const pushObject = (numero, cuerpo) => {
+    offsets.push({ numero, offset });
+    push(Buffer.from(numero + ' 0 obj\n', 'latin1'));
+    push(cuerpo);
     push(Buffer.from('\nendobj\n', 'latin1'));
+  };
+
+  objs.forEach((obj, idx) => {
+    if (idx === 3) {
+      pushObject(idx + 1, Buffer.concat([
+        Buffer.from('<< /Length ' + content.length + ' >>\nstream\n', 'latin1'),
+        content,
+        Buffer.from('\nendstream', 'latin1')
+      ]));
+    } else {
+      pushObject(idx + 1, Buffer.from(obj, 'latin1'));
+    }
   });
 
+  imageObjects.forEach((item) => {
+    const { numero, img, smask } = item;
+    const smaskRef = smask ? ' /SMask ' + smask + ' 0 R' : '';
+    pushObject(numero, Buffer.concat([
+      Buffer.from('<< /Type /XObject /Subtype /Image /Width ' + img.width + ' /Height ' + img.height +
+        ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode' + smaskRef +
+        ' /Length ' + img.rgb.length + ' >>\nstream\n', 'latin1'),
+      img.rgb,
+      Buffer.from('\nendstream', 'latin1')
+    ]));
+    if (smask && img.alpha) {
+      pushObject(smask, Buffer.concat([
+        Buffer.from('<< /Type /XObject /Subtype /Image /Width ' + img.width + ' /Height ' + img.height +
+          ' /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length ' + img.alpha.length +
+          ' >>\nstream\n', 'latin1'),
+        img.alpha,
+        Buffer.from('\nendstream', 'latin1')
+      ]));
+    }
+  });
+
+  const totalObjetos = objs.length + imageObjects.reduce((n, item) => n + (item.smask ? 2 : 1), 0);
   const xrefStart = offset;
-  let xref = 'xref\n0 ' + (objs.length + 1) + '\n0000000000 65535 f \n';
-  for (const off of offsets) xref += String(off).padStart(10, '0') + ' 00000 n \n';
+  let xref = 'xref\n0 ' + (totalObjetos + 1) + '\n0000000000 65535 f \n';
+  for (let i = 1; i <= totalObjetos; i++) {
+    const found = offsets.find((o) => o.numero === i);
+    xref += String(found ? found.offset : 0).padStart(10, '0') + ' 00000 n \n';
+  }
   push(Buffer.from(xref, 'latin1'));
-  push(Buffer.from('trailer\n<< /Size ' + (objs.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + xrefStart + '\n%%EOF\n', 'latin1'));
+  push(Buffer.from('trailer\n<< /Size ' + (totalObjetos + 1) + ' /Root 1 0 R >>\nstartxref\n' + xrefStart + '\n%%EOF\n', 'latin1'));
 
   return Buffer.concat(chunks);
 }

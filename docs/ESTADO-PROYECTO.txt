@@ -388,9 +388,13 @@ cambios ya persisten en el servidor.
       etiqueta en el servidor (server/guia.js, sin dependencias) y lo
       adjunta al mensaje. El PDF replica la etiqueta de la app (Equipo y
       metas > Ver guía): 102 x 152 mm, fondo crema con degradado, doble
-      marco dorado, escudo, origen/destino, numero de guia, Code128-B
-      vectorial, QR del rastreo (server/qr.js, qrcode-generator MIT),
-      datos del envio, firmas y pie. En simulación el mensaje queda
+      marco dorado, logo de Luxe Grip a la izquierda y logo del
+      transportista a la derecha (USPS desde server/assets; otro carrier
+      se dibuja como etiqueta con su nombre), origen/destino, numero de
+      guia, Code128-B vectorial, QR del rastreo (server/qr.js,
+      qrcode-generator MIT), datos del envio, firmas y pie. Las imagenes
+      se incrustan con server/png.js (lector PNG propio: RGB + alfa como
+      XObject con SMask). En simulación el mensaje queda
       simulado pero el PDF queda visible y descargable; en real se envía
       el texto con el enlace de rastreo por WhatsApp. Total de
       herramientas del agente: 45.
