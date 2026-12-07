@@ -343,6 +343,13 @@ cambios ya persisten en el servidor.
       operación (simulación / real) se cambia en Ajustes y solo activa el
       procesamiento en vivo; en simulación los eventos se marcan como
       prueba.
+  [x] Modo simulación / real con datos separados: en simulación se ven los
+      datos de ejemplo (oportunidades, equipo, conversaciones, bandeja,
+      audiencias, catálogo y las 15 cuentas sembradas). Al pasar a modo real
+      se vacían las secciones de app_state con datos de ejemplo y las
+      cuentas semilla se ocultan (accounts.is_demo = 1); solo quedan los
+      registros propios. Se pueden crear cuentas reales en Cuentas 360 →
+      Nueva cuenta (RPC createAccount).
   [ ] Envío de correos: cola, plantillas y límites diarios.
   [ ] Exportar/importar datos (CSV/JSON) desde Ajustes.
   [ ] Bitácora de auditoría (quién cambió qué y cuándo).

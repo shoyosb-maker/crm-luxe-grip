@@ -1591,6 +1591,101 @@ let PAYLOAD = (function () {
   } catch (e) {}
   return JSON.parse(JSON.stringify(DEFAULT_PAYLOAD));
 })();
+
+/* ------------------------------------------------------------------ */
+/* Modo de datos: simulación (ejemplos) / real (solo datos propios)     */
+/* ------------------------------------------------------------------ */
+var DATA_MODE = 'simulacion';
+window.LG_MODE = {
+  isReal: function () { return DATA_MODE === 'real'; },
+  demoAllowed: function () { return DATA_MODE !== 'real'; },
+  set: function (mode) { DATA_MODE = mode === 'real' ? 'real' : 'simulacion'; }
+};
+
+/** Deja los números de un bloque en 0 y las listas vacías. */
+function zeroBlock(obj) {
+  if (!obj || typeof obj !== 'object') return obj;
+  Object.keys(obj).forEach(function (key) {
+    if (typeof obj[key] === 'number') obj[key] = 0;
+    else if (Array.isArray(obj[key])) obj[key] = [];
+  });
+  return obj;
+}
+
+/** Misma estructura que los datos demo, pero sin registros ni cifras. */
+function emptyPayload() {
+  var base = JSON.parse(JSON.stringify(DEFAULT_PAYLOAD));
+  var d = base.data;
+
+  d.accountsList = [];
+  (d.pipelineData.stages || []).forEach(function (stage) {
+    stage.deals = [];
+    stage.total = 0;
+    stage.weighted = 0;
+  });
+  d.pipelineData.total = 0;
+  d.pipelineData.totalWeighted = 0;
+  d.pipelineData.count = 0;
+  zeroBlock(d.dashboardData.kpis);
+  zeroBlock(d.dashboardData.forecast);
+  zeroBlock(d.dashboardData.health);
+  d.dashboardData.priority = [];
+  d.dashboardData.risk = null;
+
+  zeroBlock(d.audienceData);
+  d.audienceData.rows = [];
+  d.audienceData.estados = [];
+  d.audienceData.productos = [];
+  d.audienceData.generatedAt = '';
+
+  d.chatsData.threads = [];
+  zeroBlock(d.chatsData.counts);
+
+  d.inboxData.emails = [];
+  zeroBlock(d.inboxData.stats);
+
+  d.automationsData.automations = [];
+  zeroBlock(d.automationsData.kpis);
+
+  [d.analyticsData.kpis].forEach(zeroBlock);
+  d.analyticsData.sellers = [];
+  d.analyticsData.coaching = [];
+  d.analyticsData.zones = [];
+  d.analyticsData.channels = [];
+  d.analyticsData.lowStock = [];
+  d.analyticsData.materials = [];
+  d.citySales = {};
+
+  d.teamData.areas = [];
+  d.teamData.members = [];
+  d.teamData.total = 0;
+  d.memberProfiles = {};
+
+  d.quotesData.quotes = [];
+  d.quotesData.selected = null;
+  d.inventoryData.shipments = [];
+  d.inventoryData.customOrders = [];
+  zeroBlock(d.inventoryData.customSummary);
+  zeroBlock(d.inventoryData.summary);
+  d.inventoryData.suggestedMaterials = [];
+
+  d.integrationsData.integrations = [];
+  d.integrationsData.events = [];
+  d.integrationsData.flows = [];
+
+  d.globalSearch.accounts = [];
+  d.globalSearch.deals = [];
+  d.globalSearch.contacts = [];
+  d.globalSearch.quotes = [];
+
+  base.accounts = {};
+  base.quotes = {};
+  base.shipments = {};
+  base.catalog = [];
+  base.chatThreads = {};
+  return base;
+}
+
 function persistPayload() {
   try {
     localStorage.setItem('lgcrm.payload.v1', JSON.stringify(PAYLOAD));
@@ -2455,7 +2550,8 @@ var SERVER_METHODS = {
   quotesData: 1, quoteDetail: 1, createQuote: 1, addQuoteItem: 1, saveQuote: 1, sendQuote: 1,
   createShipment: 1, shipmentData: 1, clearData: 1,
   statesData: 1, saveState: 1, uploadOrderFile: 1, deleteOrderFile: 1,
-  webhookInfo: 1, webhookSelfTest: 1, clearWebhookEvents: 1
+  webhookInfo: 1, webhookSelfTest: 1, clearWebhookEvents: 1,
+  setOperationMode: 1, createAccount: 1, accountDetail: 1
 };
 var SERVER_STATE = { online: null };
 
@@ -3065,6 +3161,11 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
     var values = [];
     actual.forEach(function (v) { if (v !== null && v !== undefined) values.push(v); });
     forecast.forEach(function (v) { if (v !== null && v !== undefined) values.push(v); });
+    if (!values.some(function (v) { return Number(v) > 0; })) {
+      return '<div class="empty" style="min-height:180px">' + icon('insights') +
+        '<div>Sin datos todavía</div>' +
+        '<div class="xs muted" style="margin-top:4px">El pronóstico se llena cuando haya oportunidades con valor.</div></div>';
+    }
     var max = Math.max.apply(null, values.concat([1]));
     var step = Math.pow(10, Math.floor(Math.log10(max))) / 2;
     max = Math.ceil(max / step) * step;
@@ -3164,17 +3265,26 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
   }
 
   App.startApp = function () {
-    loadServerState().catch(function () {}).then(function () {
-      return App.api('bootstrap');
-    }).then(function (boot) {
+    // Primero se consulta el modo: en modo real la app arranca sin los datos
+    // de ejemplo y solo aplica lo que esté guardado en el servidor.
+    return App.api('bootstrap').then(function (boot) {
       if (!boot || boot.ok === false) {
         document.getElementById('app').innerHTML =
           '<div class="empty" style="padding-top:120px">' + icon('lock') +
           '<h2 style="font-family:var(--font-display)">Acceso restringido</h2>' +
           '<p>No se pudo cargar la cuenta de administrador.</p></div>';
-        return;
+        return null;
       }
+      var real = Boolean(boot.settings) && boot.settings.dry_run === false;
+      window.LG_MODE.set(real ? 'real' : 'simulacion');
+      // La base siempre sale del modo actual: ejemplos en simulación, vacío en real.
+      // Lo guardado en el servidor (app_state) se aplica encima en loadServerState().
+      PAYLOAD = real ? emptyPayload() : JSON.parse(JSON.stringify(DEFAULT_PAYLOAD));
+      persistPayload();
       state.boot = boot;
+      return loadServerState().catch(function () {}).then(function () { return boot; });
+    }).then(function (boot) {
+      if (!boot) return;
       var pill = document.getElementById('lgcrm-local-pill');
       if (pill) pill.style.display = '';
       App.renderShell();
@@ -8832,7 +8942,9 @@ var qrcode = function() {
       return '' +
         '<div class="page-head">' +
           '<div><h2>Centro de mando con IA</h2>' +
-          '<p>Telemetría en vivo · datos de demostración listos para ajustar</p></div>' +
+          '<p>' + (window.LG_MODE && window.LG_MODE.isReal()
+            ? 'Telemetría en vivo · datos reales del CRM'
+            : 'Telemetría en vivo · datos de demostración listos para ajustar') + '</p></div>' +
           '<div class="spacer"></div>' +
           '<div class="page-actions">' +
             '<button class="btn btn-ghost" data-act="go-inbox">' + App.icon('mark_email_unread') + 'Bandeja IA</button>' +
@@ -9132,7 +9244,11 @@ var qrcode = function() {
       if (!data) {
         return '<div class="empty">' + App.icon('domain') +
           '<div>No hay cuentas todavía.</div>' +
-          '<button class="btn btn-primary" style="margin-top:14px" data-act="open-new-deal">Crear oportunidad</button></div>';
+          '<div class="xs muted" style="margin-top:6px">Crea tu primera cuenta para ver su ficha 360°.</div>' +
+          '<div class="flex" style="gap:8px;justify-content:center;margin-top:14px">' +
+            '<button class="btn btn-primary" data-act="open-new-account">' + App.icon('add_business') + 'Nueva cuenta</button>' +
+            '<button class="btn btn-ghost" data-act="open-new-deal">' + App.icon('add') + 'Crear oportunidad</button>' +
+          '</div></div>';
       }
       var a = data.account;
       var st = data.stats;
@@ -9182,7 +9298,7 @@ var qrcode = function() {
               App.badge('Salud ' + a.salud + '/100', healthBadge, 'monitor_heart') +
             '</div>' +
             '<h2>' + App.esc(a.nombre) + '</h2>' +
-            '<p>' + App.esc(a.industria) + ' · ' + App.esc(a.tamano) + ' · ' + App.esc(a.ciudad) + ', ' + App.esc(a.estado) + '</p>' +
+            '<p>' + App.esc([a.industria, a.tamano, [a.ciudad, a.estado].filter(Boolean).join(', ')].filter(Boolean).join(' · ') || 'Cuenta sin datos de ubicación') + '</p>' +
           '</div>' +
           '<div class="spacer"></div>' +
           '<div class="page-actions">' +
@@ -9193,6 +9309,7 @@ var qrcode = function() {
               }).join('') +
             '</select>' +
             '<button class="btn btn-ghost" data-act="open-audience">' + App.icon('groups') + 'Audiencias</button>' +
+            '<button class="btn btn-ghost" data-act="open-new-account">' + App.icon('add_business') + 'Nueva cuenta</button>' +
             '<button class="btn btn-ghost" data-act="open-activity" data-id="' + App.esc(a.id) + '">' + App.icon('event') + 'Programar llamada</button>' +
             '<button class="btn btn-primary" data-act="account-proposal" data-id="' + App.esc(a.id) + '">' + App.icon('send') + 'Enviar propuesta</button>' +
           '</div>' +
@@ -9258,21 +9375,75 @@ var qrcode = function() {
   };
 
   function resolveAccount(params) {
-    var id = params && params.id;
-    if (!id) {
-      return App.api('accountsList').then(function (list) {
-        return list.length ? App.api('accountData', list[0].id) : null;
-      });
-    }
-    return App.api('accountData', id).catch(function () {
-      return App.api('accountsList').then(function (list) {
-        return list.length ? App.api('accountData', list[0].id) : null;
+    var wanted = params && params.id;
+    return App.api('accountsList').then(function (list) {
+      if (!list || !list.length) return null;
+      var target = null;
+      for (var i = 0; i < list.length; i++) {
+        if (!wanted || list[i].id === wanted) { target = list[i]; break; }
+      }
+      if (!target) target = list[0];
+      return App.api('accountData', target.id).then(function (detail) {
+        return detail || App.api('accountDetail', { id: target.id });
+      }).catch(function () {
+        return App.api('accountDetail', { id: target.id });
       });
     });
   }
 
   App.on('switch-account', function (el) {
     App.go('account', el.value);
+  });
+
+  App.on('open-new-account', function () {
+    App.drawer({
+      title: 'Nueva cuenta',
+      body:
+        '<form id="account-form" class="flex-col" style="gap:12px">' +
+          '<label class="field"><span>Nombre de la empresa</span>' +
+            '<input type="text" name="nombre" placeholder="Ej. Rancho El Roble" required></label>' +
+          '<div class="ship-two">' +
+            '<label class="field"><span>Industria</span>' +
+              '<input type="text" name="industria" placeholder="Ganadería"></label>' +
+            '<label class="field"><span>Tamaño</span>' +
+              '<input type="text" name="tamano" placeholder="50-200"></label>' +
+          '</div>' +
+          '<label class="field"><span>Contacto principal</span>' +
+            '<input type="text" name="contacto" placeholder="Nombre y apellido"></label>' +
+          '<div class="ship-two">' +
+            '<label class="field"><span>Teléfono</span>' +
+              '<input type="text" name="telefono" placeholder="+1 512 555 0100"></label>' +
+            '<label class="field"><span>ZIP</span>' +
+              '<input type="text" name="zip" maxlength="5" placeholder="78701"></label>' +
+          '</div>' +
+          '<div class="ship-two">' +
+            '<label class="field"><span>Ciudad</span>' +
+              '<input type="text" name="ciudad" placeholder="Austin"></label>' +
+            '<label class="field"><span>Estado (2 letras)</span>' +
+              '<input type="text" name="estado" maxlength="2" placeholder="TX"></label>' +
+          '</div>' +
+          '<div class="banner info">' + App.icon('info') +
+            '<span>Las cuentas que crees aquí son reales: se ven en modo real y en modo simulación.</span></div>' +
+        '</form>',
+      footer: '<button class="btn btn-ghost" data-act="close-drawer">Cancelar</button>' +
+        '<button class="btn btn-primary" data-act="create-account">Crear cuenta</button>'
+    });
+  });
+
+  App.on('create-account', function (el) {
+    var form = document.getElementById('account-form');
+    var values = App.formValues(form || document);
+    if (!String(values.nombre || '').trim()) { App.toast('Escribe el nombre de la empresa', 'warn'); return; }
+    el.disabled = true;
+    return App.api('createAccount', values).then(function (res) {
+      App.closeDrawer();
+      App.toast('Cuenta creada: ' + res.account.nombre, 'ok');
+      App.refresh();
+      App.go('account', res.account.id);
+    }).catch(function (err) {
+      el.disabled = false;
+      App.toast(err.message || 'No se pudo crear la cuenta', 'err');
+    });
   });
 
   App.on('account-tab', function (el) {
@@ -13337,8 +13508,9 @@ var qrcode = function() {
               '<div class="list-row"><span class="muted small grow">Icono de la app (favicon)<br>' +
                 '<span class="xs">' + (data.faviconUrl ? 'Configurado' : 'Se genera al abrir la app') + '</span></span>' +
                 '<button class="btn btn-ghost btn-sm" data-act="refresh-favicon">' + App.icon('restart_alt') + 'Regenerar</button></div>' +
-              '<div class="list-row"><span class="muted small grow">Datos de prueba</span>' +
-                '<button class="btn btn-ghost btn-sm" data-act="reset-demo">' + App.icon('restart_alt') + 'Recargar demo</button></div>' +
+              ((App.state.boot && App.state.boot.settings && App.state.boot.settings.dry_run === false) ? '' :
+                '<div class="list-row"><span class="muted small grow">Datos de prueba</span>' +
+                  '<button class="btn btn-ghost btn-sm" data-act="reset-demo">' + App.icon('restart_alt') + 'Recargar demo</button></div>') +
               '<div class="list-row"><span class="muted small grow">Borrar todo el contenido</span>' +
                 '<button class="btn btn-danger btn-sm" data-act="clear-data">' + App.icon('delete_forever') + 'Vaciar</button></div>' +
             '</div>' +
@@ -13360,13 +13532,11 @@ var qrcode = function() {
   }
 
   function applyOperationMode(dry) {
-    return App.api('saveSettings', { dry_run: dry }).then(function () {
-      return App.api('bootstrap').then(function (boot) {
-        App.state.boot = boot;
-        App.renderShell();
-        App.render();
-        App.toast(dry ? 'Modo simulación activo' : 'Modo real activo', 'ok');
-      });
+    return App.api('setOperationMode', { mode: dry ? 'simulacion' : 'real' }).then(function (res) {
+      App.toast(dry ? 'Modo simulación activo' : 'Modo real activo', 'ok');
+      // Recargar es lo más limpio: el modo cambia el conjunto de datos visible.
+      setTimeout(function () { location.reload(); }, 350);
+      return res;
     }).catch(function (err) {
       App.toast(err.message || 'No se pudo cambiar el modo', 'err');
     });
@@ -13375,13 +13545,18 @@ var qrcode = function() {
   App.on('set-mode', function (el) {
     var dry = el.getAttribute('data-mode') === 'simulacion';
     var st = (App.state.boot && App.state.boot.settings) || {};
-    if (dry || (st.meta_verify_token && st.meta_app_secret)) return applyOperationMode(dry);
+    if (dry) {
+      return App.confirm('Volver a modo simulación',
+        'Vuelven los datos de ejemplo (oportunidades, equipo, conversaciones y bandeja). Los registros reales de pedidos, cotizaciones y envíos no se tocan.',
+        'Cambiar', function () { return applyOperationMode(true); });
+    }
     var missing = [];
     if (!st.meta_verify_token) missing.push('Verify Token');
     if (!st.meta_app_secret) missing.push('App Secret');
-    App.confirm('Pasar a modo real',
-      'Falta configurar: ' + missing.join(' y ') + '. Puedes activar el modo real igual, pero Meta no podrá verificar ni firmar el webhook hasta que cargues esos datos.',
-      'Activar igual', function () { return applyOperationMode(false); });
+    var aviso = 'Al pasar a modo real se limpian los datos de ejemplo (oportunidades, equipo, conversaciones, bandeja y audiencias) y las cuentas de demostración se ocultan. ' +
+      'Pedidos, cotizaciones, envíos y cuentas que crees tú se conservan.';
+    if (missing.length) aviso += ' Falta configurar: ' + missing.join(' y ') + '.';
+    App.confirm('Pasar a modo real', aviso, 'Activar modo real', function () { return applyOperationMode(false); });
     return undefined;
   });
 

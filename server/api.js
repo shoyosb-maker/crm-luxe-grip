@@ -346,7 +346,9 @@ function brandSeed() {
 function bootstrap(payload, session) {
   const settings = publicSettings();
   const seed = brandSeed();
-  const accounts = Number(db.prepare('SELECT COUNT(*) AS n FROM accounts').get().n);
+  const accounts = settings.dry_run
+    ? Number(db.prepare('SELECT COUNT(*) AS n FROM accounts').get().n)
+    : Number(db.prepare('SELECT COUNT(*) AS n FROM accounts WHERE is_demo = 0').get().n);
   const orders = Number(db.prepare('SELECT COUNT(*) AS n FROM custom_orders').get().n);
   const quotes = Number(db.prepare('SELECT COUNT(*) AS n FROM quotes').get().n);
   const shipments = Number(db.prepare('SELECT COUNT(*) AS n FROM shipments').get().n);
@@ -380,8 +382,61 @@ function bootstrap(payload, session) {
 /* Cuentas                                                             */
 /* ------------------------------------------------------------------ */
 
+/* Ficha 360° de una cuenta real (sin datos de ejemplo). */
+function accountDetail(payload) {
+  const p = payload || {};
+  const id = String(p.id || p.accountId || '');
+  const row = db.prepare('SELECT * FROM accounts WHERE id = ?').get(id);
+  if (!row) throw new Error('Cuenta no encontrada');
+
+  const quotes = db.prepare('SELECT * FROM quotes WHERE account_id = ? OR cuenta = ? ORDER BY created_at DESC')
+    .all(row.id, row.nombre)
+    .map((q) => {
+      const view = quoteView(q);
+      return { id: view.id, numero: view.numero, estado: view.estado, total: view.total };
+    });
+
+  return {
+    ok: true,
+    account: {
+      id: row.id,
+      nombre: row.nombre,
+      dominio: '',
+      industria: row.industria || '',
+      tamano: row.tamano || '',
+      salud: Number(row.salud) || 0,
+      arr: Number(row.arr) || 0,
+      riesgo: row.riesgo || 'Medio',
+      owner: row.owner || '',
+      ciudad: row.ciudad || '',
+      estado: row.estado || '',
+      zip: row.zip || ''
+    },
+    stats: {
+      arr: Number(row.arr) || 0,
+      probability: 0,
+      sentiment: 'Sin datos',
+      signatureDate: '',
+      score: Number(row.salud) || 0
+    },
+    deals: [],
+    contacts: row.contacto
+      ? [{ nombre: row.contacto, cargo: '', rol_comite: 'Principal', email: '', postura: 'Neutral' }]
+      : [],
+    activities: [],
+    quotes,
+    copilot: '',
+    summary: row.contacto ? 'Contacto principal: ' + row.contacto + (row.telefono ? ' · ' + row.telefono : '') : ''
+  };
+}
+
 function accountsList() {
-  return db.prepare('SELECT * FROM accounts ORDER BY nombre COLLATE NOCASE').all()
+  // En modo real solo se ven las cuentas propias; en simulación, también las de ejemplo.
+  const real = publicSettings().dry_run === false;
+  const rows = real
+    ? db.prepare('SELECT * FROM accounts WHERE is_demo = 0 ORDER BY nombre COLLATE NOCASE').all()
+    : db.prepare('SELECT * FROM accounts ORDER BY nombre COLLATE NOCASE').all();
+  return rows
     .map((a) => ({
       id: a.id,
       nombre: a.nombre,
@@ -398,6 +453,48 @@ function accountsList() {
       riesgo: a.riesgo,
       owner: a.owner
     }));
+}
+
+/* Alta manual de una cuenta real (visible también en modo real). */
+function createAccount(payload) {
+  const p = payload || {};
+  const nombre = String(p.nombre || p.cuenta || '').trim();
+  if (nombre.length < 2) throw new Error('Escribe el nombre de la cuenta');
+
+  const zip = String(p.zip || '').replace(/[^0-9]/g, '').slice(0, 5);
+  const id = `CTE-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 90 + 10)}`;
+  db.prepare(`INSERT INTO accounts
+      (id, nombre, industria, tamano, direccion, ciudad, estado, zip, contacto, telefono,
+       salud, arr, riesgo, owner, created_at, is_demo)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 0)`)
+    .run(
+      id, nombre,
+      text(p.industria, 80), text(p.tamano, 40), text(p.direccion, 160),
+      text(p.ciudad, 80), text(p.estado, 10).toUpperCase(), zip,
+      text(p.contacto, 120), text(p.telefono, 40),
+      Math.min(100, Math.max(0, num(p.salud) || 60)),
+      text(p.riesgo, 40) || 'Medio', text(p.owner, 80) || 'Administrador', nowIso()
+    );
+
+  return {
+    ok: true,
+    account: {
+      id,
+      nombre,
+      industria: text(p.industria, 80),
+      tamano: text(p.tamano, 40),
+      direccion: text(p.direccion, 160),
+      ciudad: text(p.ciudad, 80),
+      estado: text(p.estado, 10).toUpperCase(),
+      zip,
+      contacto: text(p.contacto, 120),
+      telefono: text(p.telefono, 40),
+      salud: Math.min(100, Math.max(0, num(p.salud) || 60)),
+      arr: 0,
+      riesgo: text(p.riesgo, 40) || 'Medio',
+      owner: text(p.owner, 80) || 'Administrador'
+    }
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -1183,6 +1280,36 @@ function clearWebhookEvents() {
   return { ok: true };
 }
 
+/* ------------------------------------------------------------------ */
+/* Modo de operación: simulación (datos de ejemplo) / real (limpio)    */
+/* ------------------------------------------------------------------ */
+
+// Secciones de app_state que nacen de los datos de ejemplo. Al pasar a modo
+// real se vacían para que no queden oportunidades, chats ni equipo de demo.
+const DEMO_STATE_KEYS = [
+  'pipelineData', 'dashboardData', 'chatsData', 'inboxData', 'automationsData',
+  'analyticsData', 'teamData', 'memberProfiles', 'audienceData', 'citySales',
+  'globalSearch', 'integrationsData', 'catalog', 'chatThreads'
+];
+
+function setOperationMode(payload) {
+  const p = payload || {};
+  const mode = String(p.mode || '').trim();
+  if (mode !== 'real' && mode !== 'simulacion') throw new Error('Modo no válido');
+  const real = mode === 'real';
+
+  putSetting('dry_run', real ? 'false' : 'true');
+
+  let purged = 0;
+  if (real) {
+    const del = db.prepare('DELETE FROM app_state WHERE key = ?');
+    for (const key of DEMO_STATE_KEYS) purged += del.run(key).changes;
+  }
+
+  return { ok: true, mode, purged, settings: publicSettings() };
+}
+
+
 function clearData() {
   for (const row of db.prepare('SELECT * FROM order_files').all()) {
     unlinkQuiet(path.join(FILES_DIR, row.id + '.' + row.ext));
@@ -1236,6 +1363,9 @@ module.exports = {
   fileMeta,
   statesData,
   saveState,
+  createAccount,
+  accountDetail,
+  setOperationMode,
   webhookVerify,
   webhookReceive,
   webhookInfo,

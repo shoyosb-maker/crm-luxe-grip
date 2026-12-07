@@ -67,6 +67,17 @@ Webhook de Meta (público, sin sesión):
 En **modo simulación** (Ajustes → Modo de operación) los eventos se guardan marcados como
 prueba; en **modo real** se procesan en vivo. Los últimos eventos se ven en Integraciones.
 
+### Modos: simulación y real
+
+- **Simulación** (por defecto): la app muestra los datos de ejemplo (oportunidades, equipo,
+  conversaciones, bandeja, audiencias, catálogo) y las 15 cuentas del seed.
+- **Real**: no se muestran datos de ejemplo. Al activarlo se vacían las secciones de
+  `app_state` con datos de prueba y las cuentas del seed quedan ocultas
+  (`accounts.is_demo = 1`). Solo aparecen los registros propios: pedidos, cotizaciones,
+  envíos, cuentas creadas con **Cuentas 360 → Nueva cuenta** (`createAccount`), oportunidades
+  y cambios guardados desde ese momento.
+- Volver a simulación restaura los ejemplos; los registros reales siguen ahí.
+
 Autenticación (públicas):
 
 | Ruta | Qué hace |

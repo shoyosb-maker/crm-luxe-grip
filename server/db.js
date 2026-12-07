@@ -173,6 +173,17 @@ function readSeed(name, fallback) {
   }
 }
 
+/** Columna is_demo: separa las cuentas de ejemplo de las reales. */
+function ensureDemoColumn() {
+  const cols = db.prepare('PRAGMA table_info(accounts)').all();
+  if (cols.some((c) => c.name === 'is_demo')) return;
+  db.exec('ALTER TABLE accounts ADD COLUMN is_demo INTEGER NOT NULL DEFAULT 0');
+  // Las cuentas que ya existían vienen del seed: son de demostración.
+  db.exec('UPDATE accounts SET is_demo = 1');
+}
+
+ensureDemoColumn();
+
 /** Carga inicial: cuentas y ajustes solo si las tablas están vacías. */
 function seedIfEmpty() {
   const accounts = db.prepare('SELECT COUNT(*) AS n FROM accounts').get().n;
@@ -180,8 +191,8 @@ function seedIfEmpty() {
     const list = readSeed('accounts.json', []);
     const insert = db.prepare(`
       INSERT INTO accounts (id, nombre, industria, tamano, direccion, ciudad, estado, zip,
-                            contacto, telefono, salud, arr, riesgo, owner, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+                            contacto, telefono, salud, arr, riesgo, owner, created_at, is_demo)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`);
     const now = new Date().toISOString();
     for (const a of list) {
       insert.run(a.id, a.nombre, a.industria || '', a.tamano || '', a.direccion || '',
