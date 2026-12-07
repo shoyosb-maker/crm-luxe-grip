@@ -146,16 +146,16 @@ Los archivos se guardan en el servidor (`attachments` + `/var/lib/luxe-grip/file
 | Imagen | Se envía como imagen a OpenAI o Anthropic (visión); con DeepSeek avisa y ofrece alternativas. |
 | Audio | Se transcribe con Whisper (necesita una clave de **OpenAI** en Ajustes); sin esa clave el audio se guarda y el agente lo explica. |
 
-El audio también se puede **grabar** desde el micrófono (botón de micrófono) en el chat de IA
-y en Conversaciones.
+El audio se maneja con un **único botón de micrófono** en el chat de IA y en Conversaciones. Al pulsarlo
+se abre un menú con dos opciones y, mientras hay una activa, el mismo botón sirve para **detenerla**:
 
-#### Dictado por voz (sin claves)
+| Opción | Qué hace |
+| --- | --- |
+| **Dictar** (`keyboard_voice`) | Convierte la voz en texto dentro del cuadro del mensaje con el motor del propio navegador (Web Speech API). No necesita clave ni saldo, el audio no se guarda y solo se envía el texto. Funciona en Chrome y Edge. |
+| **Grabar audio** (`graphic_eq`) | Graba una nota de voz y la adjunta al mensaje (se guarda en el servidor y se envía con el mensaje). |
 
-Junto al micrófono hay un botón de **dictado** (`keyboard_voice`) en el chat de IA y en Conversaciones:
-convierte la voz en texto dentro del cuadro de mensaje usando el motor del propio navegador
-(Web Speech API). No necesita clave de IA, saldo ni servidor: el audio no se guarda y solo el texto
-se envía. Funciona en Chrome y Edge; Firefox y navegadores sin soporte muestran un aviso y queda
-disponible el micrófono para adjuntar la nota de voz.
+El menú se cierra al elegir una opción, al pulsar fuera y con `Escape`. Sin soporte de dictado el CRM
+avisa y queda la grabación como alternativa.
 
 > El modelo de DeepSeek **no escucha audio**: solo texto. La transcripción de audios ya subidos
 > (por ejemplo, notas de voz del cliente) sigue dependiendo de Whisper con clave de OpenAI.

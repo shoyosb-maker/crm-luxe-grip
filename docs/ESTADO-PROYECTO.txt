@@ -382,13 +382,15 @@ cambios ya persisten en el servidor.
       clave de OpenAI; si el proveedor no puede, lo explica. En
       Conversaciones el adjunto queda en el mensaje (imagen, reproductor o
       archivo) y se envía en modo simulación.
-  [x] Dictado por voz a texto en el chat de IA y en Conversaciones
-      (App.attachments.dictate): usa la Web Speech API del navegador, no
-      necesita clave ni saldo y el audio no se guarda; el texto aparece en
-      el cuadro del mensaje. Funciona en Chrome y Edge; sin soporte se
-      avisa y queda el micrófono para adjuntar la nota de voz. DeepSeek no
-      escucha audio: para transcribir audios ya subidos hace falta Whisper
-      con clave de OpenAI.
+  [x] Un solo botón de micrófono en el chat de IA y en Conversaciones que
+      abre un menú con dos opciones: Dictar (App.attachments.dictate, voz a
+      texto con la Web Speech API del navegador, sin clave ni saldo y sin
+      guardar el audio) o Grabar audio (nota de voz adjunta al mensaje). El
+      menú se cierra al elegir, al pulsar fuera y con Escape; mientras hay
+      una opción activa el mismo botón la detiene y cambia su título.
+      Funciona en Chrome y Edge; sin soporte se avisa y queda la grabación.
+      DeepSeek no escucha audio: para transcribir audios ya subidos hace
+      falta Whisper con clave de OpenAI.
   [x] Agente de IA con OpenAI, DeepSeek y Anthropic (server/ai.js):
       selección automática de modelo (rápido/avanzado), bucle de
       herramientas y botón flotante "IA" con chat en todas las pantallas.

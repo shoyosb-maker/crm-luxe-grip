@@ -331,6 +331,25 @@ button { font-family: inherit; }
 .attach-btn:hover { color: var(--primary); border-color: var(--primary); }
 .attach-btn.recording { color: var(--error); border-color: var(--error); animation: pulse-rec 1.2s infinite; }
 .attach-btn.dictating { color: var(--primary); border-color: var(--primary); background: var(--low); animation: pulse-rec 1.2s infinite; }
+/* Menú del botón de audio: dictar (voz a texto) o grabar nota de voz */
+.audio-wrap { position: relative; display: inline-flex; flex: none; }
+.audio-menu {
+  position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 80;
+  min-width: 218px; padding: 6px; border-radius: 13px;
+  background: var(--container); border: 1px solid var(--outline-variant);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, .45);
+  display: none;
+}
+.audio-menu.open { display: block; }
+.audio-menu button {
+  display: flex; align-items: flex-start; gap: 9px; width: 100%;
+  padding: 8px 9px; border: 0; border-radius: 9px; background: transparent;
+  color: var(--on-surface); cursor: pointer; font: inherit; text-align: left;
+}
+.audio-menu button:hover, .audio-menu button:focus-visible { background: var(--low); }
+.audio-menu .ms { font-size: 19px; color: var(--primary); flex: none; margin-top: 1px; }
+.audio-menu .am-title { display: block; font-size: 12.5px; font-weight: 600; line-height: 1.3; }
+.audio-menu .am-sub { display: block; font-size: 11px; color: var(--on-variant); line-height: 1.3; }
 @media (max-width: 480px) {
   .chat-compose, .ai-foot { gap: 6px; padding: 8px; }
   .attach-btn { width: 34px; min-width: 34px; height: 40px; }
@@ -3189,6 +3208,41 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
       return handle;
     },
 
+    /** Menú del botón de audio: dictar (voz a texto) o grabar nota de voz. */
+    audioMenu: function (prefix) {
+      var p = prefix || 'ai';
+      return '<div class="audio-wrap">' +
+        '<button class="attach-btn" id="' + p + '-audio" data-act="' + p + '-audio" type="button"' +
+          ' title="Audio: dictar o grabar" aria-haspopup="true" aria-expanded="false">' + App.icon('mic') + '</button>' +
+        '<div class="audio-menu" id="' + p + '-audio-menu" role="menu" aria-label="Opciones de audio">' +
+          '<button type="button" role="menuitem" data-act="' + p + '-dictate">' + App.icon('keyboard_voice') +
+            '<span><span class="am-title">Dictar</span><span class="am-sub">Tu voz se escribe en el mensaje</span></span></button>' +
+          '<button type="button" role="menuitem" data-act="' + p + '-record">' + App.icon('graphic_eq') +
+            '<span><span class="am-title">Grabar audio</span><span class="am-sub">Se adjunta como nota de voz</span></span></button>' +
+        '</div>' +
+      '</div>';
+    },
+
+    closeAudioMenu: function () {
+      Array.prototype.forEach.call(document.querySelectorAll('.audio-menu.open'), function (m) {
+        m.classList.remove('open');
+        var btn = document.getElementById(String(m.id).replace(/-menu$/, ''));
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+      });
+    },
+
+    toggleAudioMenu: function (prefix) {
+      var menu = document.getElementById(prefix + '-audio-menu');
+      var btn = document.getElementById(prefix + '-audio');
+      if (!menu) return false;
+      var abrir = !menu.classList.contains('open');
+      App.attachments.closeAudioMenu();
+      if (!abrir) return false;
+      menu.classList.add('open');
+      if (btn) btn.setAttribute('aria-expanded', 'true');
+      return true;
+    },
+
     /** Chip pequeño con el adjunto y botón para quitarlo. */
     chip: function (att, removable, idx, act) {
       if (!att) return '';
@@ -3219,6 +3273,15 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
       return '/api/files/' + encodeURIComponent(att.id);
     }
   };
+
+  // El menú de audio se cierra al pulsar fuera o con Escape.
+  document.addEventListener('click', function (ev) {
+    if (ev.target && ev.target.closest && ev.target.closest('.audio-wrap')) return;
+    App.attachments.closeAudioMenu();
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape') App.attachments.closeAudioMenu();
+  });
 
   App.formValues = function (form) {    var out = {};
     if (!form) return out;
@@ -10345,8 +10408,7 @@ var qrcode = function() {
     var compose = '<div class="attach-bar" id="chat-attach">' + chatAttachBar() + '</div>' +
       '<div class="chat-compose">' +
         '<button class="attach-btn" data-act="chat-attach-pick" type="button" title="Adjuntar imagen, audio o documento">' + App.icon('attach_file') + '</button>' +
-        '<button class="attach-btn" id="chat-mic" data-act="chat-record" type="button" title="Grabar audio">' + App.icon('mic') + '</button>' +
-        '<button class="attach-btn" id="chat-dictate" data-act="chat-dictate" type="button" title="Dictar: tu voz se escribe en el mensaje">' + App.icon('keyboard_voice') + '</button>' +
+        App.attachments.audioMenu('chat') +
         '<textarea id="chat-text" placeholder="Escribe la respuesta…" title="Enter envía · Shift+Enter salto de línea"></textarea>' +
         '<button class="btn btn-primary" data-act="chat-send" aria-label="Enviar" title="Enviar">' + App.icon('send') + '<span class="send-label">Enviar</span></button>' +
       '</div>';
@@ -10544,13 +10606,21 @@ var qrcode = function() {
   });
 
   var chatRecorder = null;
+  App.on('chat-audio', function () {
+    var btn = document.getElementById('chat-audio');
+    if (chatDictado) { chatDictado.stop(); chatDictado = null; if (btn) { btn.classList.remove('dictating'); btn.title = 'Audio: dictar o grabar'; } return; }
+    if (chatRecorder) { chatRecorder.stop(); return; }
+    App.attachments.toggleAudioMenu('chat');
+  });
+
   App.on('chat-record', function () {
     if (!view.selected) { App.toast('Elige una conversación primero', 'warn'); return; }
-    var btn = document.getElementById('chat-mic');
+    App.attachments.closeAudioMenu();
+    var btn = document.getElementById('chat-audio');
     if (chatRecorder) { chatRecorder.stop(); return; }
     var rec = App.attachments.record();
     chatRecorder = rec;
-    if (btn) btn.classList.add('recording');
+    if (btn) { btn.classList.add('recording'); btn.title = 'Detener grabación'; }
     App.toast('Grabando audio… pulsa el micrófono otra vez para detener', 'info');
     rec.promise.then(function (file) {
       return App.attachments.upload(file, { scope: 'chat', refId: view.selected });
@@ -10563,20 +10633,24 @@ var qrcode = function() {
       App.toast(err.message || err, 'err');
     }).finally(function () {
       chatRecorder = null;
-      if (btn) btn.classList.remove('recording');
+      if (btn) { btn.classList.remove('recording'); btn.title = 'Audio: dictar o grabar'; }
     });
   });
 
   var chatDictado = null;
   App.on('chat-dictate', function () {
     if (!view.selected) { App.toast('Elige una conversación primero', 'warn'); return; }
-    var btn = document.getElementById('chat-dictate');
+    App.attachments.closeAudioMenu();
+    var btn = document.getElementById('chat-audio');
     var box = document.getElementById('chat-text');
-    if (chatDictado) { chatDictado.stop(); chatDictado = null; if (btn) btn.classList.remove('dictating'); return; }
+    if (chatDictado) { chatDictado.stop(); chatDictado = null; if (btn) { btn.classList.remove('dictating'); btn.title = 'Audio: dictar o grabar'; } return; }
     var h = App.attachments.dictate({
       target: box,
       onState: function (activo) {
-        if (btn) btn.classList.toggle('dictating', !!activo);
+        if (btn) {
+          btn.classList.toggle('dictating', !!activo);
+          btn.title = activo ? 'Detener dictado' : 'Audio: dictar o grabar';
+        }
         if (!activo) chatDictado = null;
       },
       onError: function (msg) { App.toast(msg, 'warn'); }
@@ -10586,8 +10660,8 @@ var qrcode = function() {
       return;
     }
     chatDictado = h;
-    if (btn) btn.classList.add('dictating');
-    App.toast('Dictando… pulsa el botón otra vez para detener', 'info');
+    if (btn) { btn.classList.add('dictating'); btn.title = 'Detener dictado'; }
+    App.toast('Dictando… pulsa el micrófono otra vez para detener', 'info');
   });
 
   App.on('chat-estado', function (el) {
@@ -14383,8 +14457,7 @@ var qrcode = function() {
         '<div class="attach-bar" id="ai-attach"></div>' +
         '<form class="ai-foot" id="ai-form">' +
           '<button class="attach-btn" data-act="ai-attach-pick" type="button" title="Adjuntar imagen, audio o documento">' + icon('attach_file') + '</button>' +
-          '<button class="attach-btn" id="ai-mic" data-act="ai-record" type="button" title="Grabar audio">' + icon('mic') + '</button>' +
-          '<button class="attach-btn" id="ai-dictate" data-act="ai-dictate" type="button" title="Dictar: tu voz se escribe en el mensaje">' + icon('keyboard_voice') + '</button>' +
+          App.attachments.audioMenu('ai') +
           '<textarea id="ai-input" rows="1" placeholder="Pídeme algo o adjunta un archivo…"></textarea>' +
           '<button class="ai-send" id="ai-send" type="submit" title="Enviar">' + icon('send') + '</button>' +
         '</form>' +
@@ -14594,12 +14667,26 @@ var qrcode = function() {
   });
 
   var recorder = null;
+  App.on('ai-audio', function () {
+    var btn = document.getElementById('ai-audio');
+    if (dictado) {
+      dictado.stop();
+      dictado = null;
+      if (btn) { btn.classList.remove('dictating'); btn.title = 'Audio: dictar o grabar'; }
+      setSub('Listo para ayudarte');
+      return;
+    }
+    if (recorder) { recorder.stop(); return; }
+    App.attachments.toggleAudioMenu('ai');
+  });
+
   App.on('ai-record', function () {
-    var btn = document.getElementById('ai-mic');
+    App.attachments.closeAudioMenu();
+    var btn = document.getElementById('ai-audio');
     if (recorder) { recorder.stop(); return; }
     var rec = App.attachments.record();
     recorder = rec;
-    if (btn) btn.classList.add('recording');
+    if (btn) { btn.classList.add('recording'); btn.title = 'Detener grabación'; }
     setSub('Grabando audio…');
     rec.promise.then(function (file) {
       return App.attachments.upload(file, { scope: 'ai' });
@@ -14613,25 +14700,29 @@ var qrcode = function() {
       toast(err.message || err, 'err');
     }).finally(function () {
       recorder = null;
-      if (btn) btn.classList.remove('recording');
+      if (btn) { btn.classList.remove('recording'); btn.title = 'Audio: dictar o grabar'; }
     });
   });
 
   var dictado = null;
   App.on('ai-dictate', function () {
-    var btn = document.getElementById('ai-dictate');
+    App.attachments.closeAudioMenu();
+    var btn = document.getElementById('ai-audio');
     var input = document.getElementById('ai-input');
     if (dictado) {
       dictado.stop();
       dictado = null;
-      if (btn) btn.classList.remove('dictating');
+      if (btn) { btn.classList.remove('dictating'); btn.title = 'Audio: dictar o grabar'; }
       setSub('Listo para ayudarte');
       return;
     }
     var h = App.attachments.dictate({
       target: input,
       onState: function (activo) {
-        if (btn) btn.classList.toggle('dictating', !!activo);
+        if (btn) {
+          btn.classList.toggle('dictating', !!activo);
+          btn.title = activo ? 'Detener dictado' : 'Audio: dictar o grabar';
+        }
         if (!activo) { dictado = null; setSub('Listo para ayudarte'); }
       },
       onError: function (msg) { toast(msg, 'warn'); }
@@ -14641,7 +14732,7 @@ var qrcode = function() {
       return;
     }
     dictado = h;
-    if (btn) btn.classList.add('dictating');
+    if (btn) { btn.classList.add('dictating'); btn.title = 'Detener dictado'; }
     setSub('Dictando…');
   });
 
