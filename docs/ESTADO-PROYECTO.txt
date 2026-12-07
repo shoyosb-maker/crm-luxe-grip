@@ -127,6 +127,10 @@ cambios ya persisten en el servidor.
       Límite 12 MB por archivo. Descarga y vista previa autenticadas.
   [x] Login de super usuario (admin) con cookie firmada HttpOnly,
       SameSite=Strict y Secure sobre HTTPS; 8 intentos por IP cada 5 min.
+  [x] AUTH_SECRET persistente en el drop-in de systemd; las sesiones
+      sobreviven reinicios y despliegues (probado).
+  [ ] Cambiar la contraseña 123 por una larga antes de usar datos reales:
+      el repositorio es público y la contraseña inicial está documentada.
   [x] Toda la API y los archivos exigen sesión; /api/health sigue público.
   [x] Estado compartido de pipeline, chats, catálogo, equipo, bandeja,
       automatizaciones e integraciones en app_state.
