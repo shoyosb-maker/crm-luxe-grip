@@ -1,0 +1,234 @@
+'use strict';
+
+/**
+ * Capa de IA: proveedores (OpenAI, DeepSeek, Anthropic), elección automática
+ * de modelo y bucle de agente con herramientas.
+ *
+ * Las claves viven en la tabla settings de SQLite; nunca en el repositorio.
+ */
+
+const TIMEOUT_MS = 45000;
+const MAX_STEPS = 5;
+
+const PROVIDERS = {
+  deepseek: {
+    label: 'DeepSeek',
+    kind: 'openai',
+    url: 'https://api.deepseek.com/chat/completions',
+    keySetting: 'ai_key_deepseek',
+    fast: 'deepseek-chat',
+    smart: 'deepseek-chat',
+    note: 'deepseek-reasoner no admite herramientas; el agente usa deepseek-chat.'
+  },
+  openai: {
+    label: 'OpenAI',
+    kind: 'openai',
+    url: 'https://api.openai.com/v1/chat/completions',
+    keySetting: 'ai_key_openai',
+    fast: 'gpt-4o-mini',
+    smart: 'gpt-4o',
+    note: 'gpt-4o-mini para respuestas rápidas y gpt-4o para análisis.'
+  },
+  anthropic: {
+    label: 'Anthropic',
+    kind: 'anthropic',
+    url: 'https://api.anthropic.com/v1/messages',
+    keySetting: 'ai_key_anthropic',
+    fast: 'claude-3-5-haiku-latest',
+    smart: 'claude-3-5-sonnet-latest',
+    note: 'Haiku para lo rápido y Sonnet para análisis o tareas largas.'
+  }
+};
+
+const SMART_HINTS = /analiz|análisis|informe|reporte|estrategia|plan\b|planea|compara|por ?qu[eé]|explica|recomienda|prioriza|optimiza|predice|escenario|presupuesto|diagn[oó]stico|audita|revisa todo|resume/i;
+
+/** Elige el nivel de modelo según la tarea (consumo de API controlado). */
+function pickTier(text) {
+  const prompt = String(text || '');
+  if (prompt.length > 220) return 'smart';
+  if (SMART_HINTS.test(prompt)) return 'smart';
+  if ((prompt.match(/\?/g) || []).length > 1) return 'smart';
+  if (/y luego|despu[eé]s de eso|paso a paso|varios pasos/i.test(prompt)) return 'smart';
+  return 'fast';
+}
+
+function providerInfo(provider) {
+  return PROVIDERS[provider] || PROVIDERS.deepseek;
+}
+
+function modelFor(provider, tier, overrides) {
+  const info = providerInfo(provider);
+  const o = overrides || {};
+  if (tier === 'smart' && o.smart) return o.smart;
+  if (tier === 'fast' && o.fast) return o.fast;
+  return tier === 'smart' ? info.smart : info.fast;
+}
+
+function endpoint(provider) {
+  return providerInfo(provider).url;
+}
+
+async function postJson(url, headers, body) {
+  let res;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_MS)
+    });
+  } catch (err) {
+    const msg = String((err && err.message) || err);
+    if (/timeout|abort/i.test(msg)) throw new Error('La IA tardó demasiado en responder. Intenta de nuevo.');
+    throw new Error('No se pudo conectar con el proveedor de IA: ' + msg);
+  }
+
+  const raw = await res.text();
+  let data = null;
+  try { data = raw ? JSON.parse(raw) : null; } catch (err) { data = null; }
+
+  if (!res.ok) {
+    const detail = (data && (data.error && (data.error.message || data.error.type))) || raw.slice(0, 200);
+    if (res.status === 401 || res.status === 403) throw new Error('La API key de la IA no es válida o no tiene permisos (' + res.status + ').');
+    if (res.status === 402) throw new Error('La cuenta de IA no tiene saldo disponible (402).');
+    if (res.status === 429) throw new Error('Límite de uso de la IA alcanzado (429). Espera un momento.');
+    throw new Error('Error ' + res.status + ' del proveedor de IA: ' + detail);
+  }
+  if (!data) throw new Error('El proveedor de IA devolvió una respuesta no válida.');
+  return data;
+}
+
+/* ------------------------------------------------------------------ */
+/* Formatos por proveedor                                             */
+/* ------------------------------------------------------------------ */
+
+function toOpenAiTools(tools) {
+  return (tools || []).map((t) => ({
+    type: 'function',
+    function: { name: t.name, description: t.description, parameters: t.parameters || { type: 'object', properties: {} } }
+  }));
+}
+
+function toAnthropicTools(tools) {
+  return (tools || []).map((t) => ({
+    name: t.name,
+    description: t.description,
+    input_schema: t.parameters || { type: 'object', properties: {} }
+  }));
+}
+
+/** Una llamada al modelo. Devuelve texto, herramientas pedidas y el mensaje nativo. */
+async function callModel({ provider, apiKey, model, system, messages, tools }) {
+  const info = providerInfo(provider);
+  const apiTools = tools && tools.length ? tools : [];
+
+  if (info.kind === 'anthropic') {
+    const body = {
+      model,
+      max_tokens: 1200,
+      system,
+      messages,
+      temperature: 0.3
+    };
+    if (apiTools.length) body.tools = toAnthropicTools(apiTools);
+    const data = await postJson(info.url, {
+      'Content-Type': 'application/json',
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01'
+    }, body);
+
+    const blocks = Array.isArray(data.content) ? data.content : [];
+    const text = blocks.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
+    const toolCalls = blocks.filter((b) => b.type === 'tool_use')
+      .map((b) => ({ id: b.id, name: b.name, args: b.input || {} }));
+    return {
+      text,
+      toolCalls,
+      assistant: { role: 'assistant', content: blocks },
+      usage: data.usage || null
+    };
+  }
+
+  const body = { model, messages: [{ role: 'system', content: system }].concat(messages), temperature: 0.3 };
+  if (apiTools.length) {
+    body.tools = toOpenAiTools(apiTools);
+    body.tool_choice = 'auto';
+  }
+  const data = await postJson(info.url, {
+    'Content-Type': 'application/json',
+    Authorization: 'Bearer ' + apiKey
+  }, body);
+
+  const choice = (data.choices && data.choices[0]) || {};
+  const message = choice.message || {};
+  const toolCalls = (message.tool_calls || []).map((c) => {
+    let args = {};
+    try { args = c.function && c.function.arguments ? JSON.parse(c.function.arguments) : {}; } catch (err) { args = {}; }
+    return { id: c.id, name: c.function && c.function.name, args };
+  });
+  return {
+    text: String(message.content || '').trim(),
+    toolCalls,
+    assistant: { role: 'assistant', content: message.content || '', tool_calls: message.tool_calls || undefined },
+    usage: data.usage || null
+  };
+}
+
+/**
+ * Bucle de agente: habla con el modelo y ejecuta las herramientas que pida.
+ * `executeTool(name, args)` devuelve un objeto serializable.
+ */
+async function runAgent({ provider, apiKey, model, system, history, tools, executeTool }) {
+  const info = providerInfo(provider);
+  const steps = [];
+  let messages = history.map((m) => ({ role: m.role, content: m.content }));
+  let text = '';
+  let usage = { prompt: 0, completion: 0 };
+
+  for (let step = 0; step < MAX_STEPS; step++) {
+    const result = await callModel({ provider, apiKey, model, system, messages, tools });
+    if (result.usage) {
+      usage.prompt += Number(result.usage.prompt_tokens || result.usage.input_tokens || 0);
+      usage.completion += Number(result.usage.completion_tokens || result.usage.output_tokens || 0);
+    }
+    if (!result.toolCalls.length) {
+      text = result.text;
+      break;
+    }
+
+    if (info.kind === 'anthropic') {
+      messages.push({ role: 'assistant', content: result.assistant.content });
+      const toolResults = [];
+      for (const call of result.toolCalls) {
+        const output = await executeTool(call.name, call.args);
+        steps.push({ name: call.name, args: call.args, result: output });
+        toolResults.push({
+          type: 'tool_result',
+          tool_use_id: call.id,
+          content: JSON.stringify(output).slice(0, 6000)
+        });
+      }
+      messages.push({ role: 'user', content: toolResults });
+    } else {
+      messages.push(result.assistant);
+      for (const call of result.toolCalls) {
+        const output = await executeTool(call.name, call.args);
+        steps.push({ name: call.name, args: call.args, result: output });
+        messages.push({
+          role: 'tool',
+          tool_call_id: call.id,
+          content: JSON.stringify(output).slice(0, 6000)
+        });
+      }
+    }
+
+    if (step === MAX_STEPS - 1) text = result.text || 'Ejecuté varias acciones, pero no alcancé a resumirlas.';
+  }
+
+  if (!text && steps.length) {
+    text = 'Listo: ' + steps.map((s) => s.name).join(', ') + '.';
+  }
+  return { text: text || 'Sin respuesta del modelo.', steps, usage };
+}
+
+module.exports = { PROVIDERS, providerInfo, pickTier, modelFor, endpoint, runAgent, callModel };

@@ -350,6 +350,13 @@ cambios ya persisten en el servidor.
       cuentas semilla se ocultan (accounts.is_demo = 1); solo quedan los
       registros propios. Se pueden crear cuentas reales en Cuentas 360 →
       Nueva cuenta (RPC createAccount).
+  [x] Agente de IA con OpenAI, DeepSeek y Anthropic (server/ai.js):
+      selección automática de modelo (rápido/avanzado), bucle de
+      herramientas y botón flotante "IA" con chat en todas las pantallas.
+      Herramientas: resumen del negocio, pedidos, cotizaciones, cuentas,
+      análisis de ventas, estados de pedido, borradores de correo y envío de
+      WhatsApp (texto o audio) por Cloud API. Las claves se guardan en la
+      tabla settings del servidor, nunca en el repositorio.
   [ ] Envío de correos: cola, plantillas y límites diarios.
   [ ] Exportar/importar datos (CSV/JSON) desde Ajustes.
   [ ] Bitácora de auditoría (quién cambió qué y cuándo).

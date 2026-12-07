@@ -248,7 +248,7 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
-    const result = fn(payload, session);
+    const result = await fn(payload, session);
     console.log(`${method} ok ${Date.now() - started}ms`);
     return json(res, 200, { result });
   } catch (err) {

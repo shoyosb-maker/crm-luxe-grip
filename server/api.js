@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { db, DB_PATH } = require('./db');
+const ai = require('./ai');
 
 const VERSION = '1.0.0';
 const WAREHOUSE = 'Hub Central';
@@ -321,7 +322,16 @@ function publicSettings() {
     ship_from_line1: s.ship_from_line1 || '',
     ship_from_city: s.ship_from_city || '',
     ship_from_phone: s.ship_from_phone || '',
-    ship_from_email: s.ship_from_email || ''
+    ship_from_email: s.ship_from_email || '',
+    ai_provider: s.ai_provider || 'deepseek',
+    ai_api_key: s['ai_key_' + (s.ai_provider || 'deepseek')] || '',
+    ai_keys: {
+      deepseek: Boolean(s.ai_key_deepseek),
+      openai: Boolean(s.ai_key_openai),
+      anthropic: Boolean(s.ai_key_anthropic)
+    },
+    ai_model_fast: s.ai_model_fast || '',
+    ai_model_smart: s.ai_model_smart || ''
   };
 }
 
@@ -1046,15 +1056,27 @@ const SETTING_KEYS = new Set([
   'daily_cap', 'batch_size', 'inbox_label', 'sender_name', 'meta_q4', 'default_zip', 'usps_api_key',
   'meta_app_id', 'meta_verify_token', 'meta_app_secret', 'meta_page_id', 'meta_page_token',
   'ig_account_id', 'ig_token', 'wa_phone_id', 'wa_token', 'ship_from_name', 'ship_from_line1',
-  'ship_from_city', 'ship_from_phone', 'ship_from_email'
+  'ship_from_city', 'ship_from_phone', 'ship_from_email',
+  'ai_provider', 'ai_api_key', 'ai_key_deepseek', 'ai_key_openai', 'ai_key_anthropic',
+  'ai_model_fast', 'ai_model_smart'
 ]);
 
 function saveSettings(payload) {
   const p = payload || {};
   const upsert = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
   let saved = 0;
+
+  // La clave de IA se guarda en la ranura del proveedor elegido.
+  if (p.ai_api_key !== undefined && p.ai_provider) {
+    const provider = ['deepseek', 'openai', 'anthropic'].includes(String(p.ai_provider))
+      ? String(p.ai_provider) : 'deepseek';
+    const slot = ai.providerInfo(provider).keySetting;
+    upsert.run(slot, text(p.ai_api_key, 300));
+    saved += 1;
+  }
+
   for (const [key, value] of Object.entries(p)) {
-    if (!SETTING_KEYS.has(key)) continue;
+    if (!SETTING_KEYS.has(key) || key === 'ai_api_key') continue;
     let stored;
     if (key === 'dry_run') stored = value === true || String(value).toLowerCase() === 'true' ? 'true' : 'false';
     else if (key === 'daily_cap' || key === 'batch_size' || key === 'meta_q4') stored = String(num(value));
@@ -1309,6 +1331,381 @@ function setOperationMode(payload) {
   return { ok: true, mode, purged, settings: publicSettings() };
 }
 
+/* ------------------------------------------------------------------ */
+/* Agente de IA (OpenAI, DeepSeek, Anthropic)                          */
+/* ------------------------------------------------------------------ */
+
+const AI_TOOLS = [
+  {
+    name: 'resumen_negocio',
+    description: 'Resumen real del CRM: pedidos por estado, cotizaciones, envíos, cuentas y valor vendido.',
+    parameters: { type: 'object', properties: {} }
+  },
+  {
+    name: 'listar_pedidos',
+    description: 'Lista los pedidos personalizados (producción/inventario) con estado, material, cantidad y fecha compromiso.',
+    parameters: {
+      type: 'object',
+      properties: {
+        estado: { type: 'string', description: 'Recibido, Diseño, Aprobado, En producción, Listo, Enviado o Cancelado' },
+        limite: { type: 'number', description: 'Máximo de pedidos a devolver (por defecto 15)' }
+      }
+    }
+  },
+  {
+    name: 'actualizar_estado_pedido',
+    description: 'Cambia el estado de un pedido, por ejemplo de Recibido a En producción o a Listo.',
+    parameters: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Id del pedido (por ejemplo 3 o PED-...)' },
+        estado: { type: 'string', description: 'Nuevo estado' }
+      },
+      required: ['id', 'estado']
+    }
+  },
+  {
+    name: 'listar_cotizaciones',
+    description: 'Lista las cotizaciones con cliente, estado y total.',
+    parameters: { type: 'object', properties: {} }
+  },
+  {
+    name: 'listar_cuentas',
+    description: 'Lista las cuentas (clientes) con industria, ciudad, estado y salud.',
+    parameters: { type: 'object', properties: {} }
+  },
+  {
+    name: 'analisis_ventas',
+    description: 'Analiza las ventas agrupadas por estado (zona) o por mes.',
+    parameters: {
+      type: 'object',
+      properties: { agrupar_por: { type: 'string', enum: ['estado', 'mes'] } }
+    }
+  },
+  {
+    name: 'crear_borrador_correo',
+    description: 'Crea un borrador de correo en la Bandeja IA (no lo envía).',
+    parameters: {
+      type: 'object',
+      properties: {
+        para: { type: 'string', description: 'Correo del destinatario' },
+        contacto: { type: 'string', description: 'Nombre del destinatario' },
+        asunto: { type: 'string' },
+        cuerpo: { type: 'string' }
+      },
+      required: ['para', 'asunto', 'cuerpo']
+    }
+  },
+  {
+    name: 'enviar_whatsapp',
+    description: 'Envía un mensaje de texto por WhatsApp Cloud API al número indicado (con código de país).',
+    parameters: {
+      type: 'object',
+      properties: {
+        telefono: { type: 'string', description: 'Número con código de país, por ejemplo 15125550161' },
+        mensaje: { type: 'string' }
+      },
+      required: ['telefono', 'mensaje']
+    }
+  },
+  {
+    name: 'enviar_whatsapp_audio',
+    description: 'Envía una nota de voz por WhatsApp Cloud API usando un enlace público al audio (mp3/ogg).',
+    parameters: {
+      type: 'object',
+      properties: {
+        telefono: { type: 'string' },
+        audio_url: { type: 'string', description: 'URL pública del archivo de audio' }
+      },
+      required: ['telefono', 'audio_url']
+    }
+  }
+];
+
+const AI_SYSTEM = [
+  'Eres el agente de Luxe Grip CRM (marca de hebillas y accesorios de piel en EE. UU.).',
+  'Respondes en español, breve y directo, con datos reales del CRM.',
+  'Puedes usar herramientas para consultar o modificar el CRM: pedidos, cotizaciones, cuentas, análisis de ventas, borradores de correo y envíos de WhatsApp.',
+  'Reglas:',
+  '1) Nunca inventes datos: si falta información, usa una herramienta o dilo.',
+  '2) Antes de enviar un WhatsApp pregunta o confirma el número y el texto, salvo que el usuario ya lo haya pedido de forma explícita.',
+  '3) Un borrador de correo no se envía solo; avísalo.',
+  '4) Si una herramienta devuelve error (por ejemplo WhatsApp sin configurar), explica qué falta y cómo resolverlo.',
+  '5) Al terminar, resume en 1-3 líneas qué hiciste y qué datos usaste.'
+].join(' ');
+
+function readStateSection(key) {
+  const row = db.prepare('SELECT value FROM app_state WHERE key = ?').get(key);
+  if (!row) return null;
+  try { return JSON.parse(row.value); } catch (err) { return null; }
+}
+
+function writeStateSection(key, value) {
+  db.prepare(`INSERT INTO app_state (key, value, updated_at) VALUES (?, ?, ?)
+              ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`)
+    .run(key, JSON.stringify(value), nowIso());
+}
+
+function aiConfigRaw() {
+  const s = rawSettings();
+  const provider = ['deepseek', 'openai', 'anthropic'].includes(s.ai_provider) ? s.ai_provider : 'deepseek';
+  const info = ai.providerInfo(provider);
+  return {
+    provider,
+    info,
+    apiKey: String(s[info.keySetting] || ''),
+    keysSet: {
+      deepseek: Boolean(s.ai_key_deepseek),
+      openai: Boolean(s.ai_key_openai),
+      anthropic: Boolean(s.ai_key_anthropic)
+    },
+    models: { fast: String(s.ai_model_fast || ''), smart: String(s.ai_model_smart || '') }
+  };
+}
+
+function aiConfig() {
+  const cfg = aiConfigRaw();
+  return {
+    provider: cfg.provider,
+    label: cfg.info.label,
+    hasKey: Boolean(cfg.apiKey),
+    keysSet: cfg.keysSet,
+    models: {
+      fast: ai.modelFor(cfg.provider, 'fast', cfg.models),
+      smart: ai.modelFor(cfg.provider, 'smart', cfg.models)
+    },
+    note: cfg.info.note,
+    providers: Object.keys(ai.PROVIDERS).map((key) => ({
+      key,
+      label: ai.PROVIDERS[key].label,
+      note: ai.PROVIDERS[key].note
+    })),
+    tools: AI_TOOLS.map((t) => t.name)
+  };
+}
+
+function orderSnapshot(row) {
+  const view = orderView(row);
+  return {
+    id: view.id,
+    numero: view.numero,
+    cliente: view.cuenta || view.contacto || '',
+    producto: view.producto,
+    material: view.material,
+    cantidad: view.cantidad,
+    estado: view.estado,
+    prioridad: view.prioridad,
+    fecha_compromiso: view.fecha_compromiso,
+    dias_para_entrega: view.dias_para_entrega,
+    valor: view.total
+  };
+}
+
+async function enviarWhatsApp(args) {
+  const s = publicSettings();
+  const phoneId = String(s.wa_phone_id || '');
+  const token = String(s.wa_token || '');
+  if (!phoneId || !token) {
+    return {
+      ok: false,
+      error: 'WhatsApp no está configurado. Carga el Phone Number ID y el Access Token en Ajustes → Mensajería Meta.'
+    };
+  }
+  const to = String((args && args.telefono) || '').replace(/[^0-9]/g, '');
+  if (to.length < 8) return { ok: false, error: 'Teléfono inválido: usa el número con código de país.' };
+
+  const audioUrl = args && args.audio_url ? String(args.audio_url) : '';
+  const mensaje = args && args.mensaje ? String(args.mensaje) : '';
+  if (!audioUrl && !mensaje.trim()) return { ok: false, error: 'Falta el mensaje o el audio.' };
+
+  const body = audioUrl
+    ? { messaging_product: 'whatsapp', to, type: 'audio', audio: { link: audioUrl } }
+    : { messaging_product: 'whatsapp', to, type: 'text', text: { body: mensaje.slice(0, 4000) } };
+
+  let res;
+  try {
+    res = await fetch(`https://graph.facebook.com/v20.0/${encodeURIComponent(phoneId)}/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(30000)
+    });
+  } catch (err) {
+    return { ok: false, error: 'No se pudo conectar con WhatsApp: ' + String((err && err.message) || err) };
+  }
+  const raw = await res.text();
+  let data = null;
+  try { data = raw ? JSON.parse(raw) : null; } catch (err) { data = null; }
+  if (!res.ok) {
+    const detalle = (data && data.error && data.error.message) || raw.slice(0, 200);
+    return { ok: false, status: res.status, error: 'WhatsApp rechazó el envío: ' + detalle };
+  }
+  return {
+    ok: true,
+    tipo: audioUrl ? 'audio' : 'texto',
+    telefono: to,
+    mensaje_id: data && data.messages && data.messages[0] ? data.messages[0].id : ''
+  };
+}
+
+async function executeAiTool(name, args) {
+  const a = args || {};
+  switch (name) {
+    case 'resumen_negocio': {
+      const orders = db.prepare('SELECT * FROM custom_orders').all().map(orderSnapshot);
+      const byState = {};
+      orders.forEach((o) => { byState[o.estado] = (byState[o.estado] || 0) + 1; });
+      const quotes = db.prepare('SELECT * FROM quotes').all().map(quoteView);
+      const shipments = db.prepare('SELECT * FROM shipments').all();
+      const accounts = accountsList();
+      return {
+        ok: true,
+        pedidos: { total: orders.length, por_estado: byState, valor: round2(orders.reduce((s, o) => s + o.valor, 0)) },
+        cotizaciones: { total: quotes.length, valor: round2(quotes.reduce((s, q) => s + q.total, 0)) },
+        envios: { total: shipments.length },
+        cuentas: accounts.length,
+        modo: publicSettings().dry_run ? 'simulacion' : 'real'
+      };
+    }
+    case 'listar_pedidos': {
+      const limite = Math.min(40, Math.max(1, num(a.limite) || 15));
+      const rows = db.prepare('SELECT * FROM custom_orders ORDER BY id DESC').all()
+        .map(orderSnapshot)
+        .filter((o) => !a.estado || String(o.estado).toLowerCase() === String(a.estado).toLowerCase())
+        .slice(0, limite);
+      return { ok: true, total: rows.length, pedidos: rows };
+    }
+    case 'actualizar_estado_pedido': {
+      const res = updateCustomOrder({ id: a.id, estado: a.estado });
+      return { ok: true, pedido: orderSnapshot(db.prepare('SELECT * FROM custom_orders WHERE id = ?').get(String(a.id))), detalle: res && res.ok ? 'actualizado' : 'actualizado' };
+    }
+    case 'listar_cotizaciones': {
+      const rows = db.prepare('SELECT * FROM quotes ORDER BY created_at DESC LIMIT 20').all().map((q) => {
+        const v = quoteView(q);
+        return { id: v.id, numero: v.numero, cuenta: v.cuenta, estado: v.estado, total: v.total };
+      });
+      return { ok: true, total: rows.length, cotizaciones: rows };
+    }
+    case 'listar_cuentas': {
+      const rows = accountsList().slice(0, 30).map((c) => ({
+        id: c.id, nombre: c.nombre, industria: c.industria, ciudad: c.ciudad,
+        estado: c.estado, salud: c.salud, contacto: c.contacto
+      }));
+      return { ok: true, total: rows.length, cuentas: rows };
+    }
+    case 'analisis_ventas': {
+      const por = String(a.agrupar_por || 'estado');
+      const shipments = db.prepare('SELECT * FROM shipments').all();
+      const groups = {};
+      shipments.forEach((s) => {
+        const key = por === 'mes'
+          ? String(s.created_at || '').slice(0, 7)
+          : (s.estado_geo || s.estado || 'Sin estado');
+        if (!groups[key]) groups[key] = { grupo: key, envios: 0, valor: 0 };
+        groups[key].envios += 1;
+        groups[key].valor = round2(groups[key].valor + (num(s.valor) || 0));
+      });
+      const list = Object.keys(groups).map((k) => groups[k]).sort((x, y) => y.valor - x.valor);
+      return {
+        ok: true,
+        agrupado_por: por,
+        total_envios: shipments.length,
+        total_valor: round2(list.reduce((s2, g) => s2 + g.valor, 0)),
+        grupos: list
+      };
+    }
+    case 'crear_borrador_correo': {
+      const inbox = readStateSection('inboxData') || { emails: [], stats: {} };
+      inbox.emails = Array.isArray(inbox.emails) ? inbox.emails : [];
+      const id = 'EMA-IA-' + Date.now().toString(36).toUpperCase();
+      inbox.emails.unshift({
+        id,
+        contacto: text(a.contacto, 120) || text(a.para, 120),
+        email: text(a.para, 160),
+        cuenta: '',
+        accountId: '',
+        asunto: text(a.asunto, 200),
+        cuerpo: text(a.cuerpo, 4000),
+        tono: 'IA',
+        estado: 'borrador',
+        secuencia: 'Agente IA',
+        fecha: nowIso()
+      });
+      inbox.stats = Object.assign({ pending: 0, queued: 0, sentToday: 0, errors: 0 }, inbox.stats || {});
+      inbox.stats.pending = inbox.emails.filter((e) => e.estado === 'borrador').length;
+      writeStateSection('inboxData', inbox);
+      return { ok: true, borrador: id, para: text(a.para, 160), asunto: text(a.asunto, 200), aviso: 'Es un borrador: no se ha enviado.' };
+    }
+    case 'enviar_whatsapp':
+      return enviarWhatsApp({ telefono: a.telefono, mensaje: a.mensaje });
+    case 'enviar_whatsapp_audio':
+      return enviarWhatsApp({ telefono: a.telefono, audio_url: a.audio_url });
+    default:
+      return { ok: false, error: 'Herramienta desconocida: ' + name };
+  }
+}
+
+async function aiAgent(payload) {
+  const p = payload || {};
+  const history = Array.isArray(p.history) ? p.history : [];
+  const limpio = history
+    .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && m.content)
+    .slice(-16)
+    .map((m) => ({ role: m.role, content: String(m.content).slice(0, 4000) }));
+  if (!limpio.length) throw new Error('Escribe un mensaje para la IA');
+
+  const cfg = aiConfigRaw();
+  if (!cfg.apiKey) {
+    throw new Error('Falta la API key de IA. Cárgala en Ajustes → Inteligencia artificial (' + cfg.info.label + ').');
+  }
+
+  const ultimo = limpio[limpio.length - 1].content;
+  const tier = ai.pickTier(ultimo);
+  const model = ai.modelFor(cfg.provider, tier, cfg.models);
+
+  const result = await ai.runAgent({
+    provider: cfg.provider,
+    apiKey: cfg.apiKey,
+    model,
+    system: AI_SYSTEM,
+    history: limpio,
+    tools: AI_TOOLS,
+    executeTool: executeAiTool
+  });
+
+  return {
+    ok: true,
+    reply: result.text,
+    provider: cfg.provider,
+    providerLabel: cfg.info.label,
+    model,
+    tier,
+    steps: result.steps.map((s) => ({
+      name: s.name,
+      ok: !(s.result && s.result.ok === false),
+      detalle: s.result && s.result.error ? s.result.error : ''
+    })),
+    usage: result.usage
+  };
+}
+
+async function aiTest(payload) {
+  const p = payload || {};
+  const cfg = aiConfigRaw();
+  if (!cfg.apiKey) throw new Error('Falta la API key de IA para ' + cfg.info.label);
+  const model = ai.modelFor(cfg.provider, 'fast', cfg.models);
+  const res = await ai.callModel({
+    provider: cfg.provider,
+    apiKey: cfg.apiKey,
+    model,
+    system: 'Responde en español, en una sola frase corta.',
+    messages: [{ role: 'user', content: String(p.prompt || 'Confirma en una frase que la conexión funciona y di qué modelo eres.') }],
+    tools: []
+  });
+  return { ok: true, provider: cfg.provider, providerLabel: cfg.info.label, model, reply: res.text };
+}
+
+
 
 function clearData() {
   for (const row of db.prepare('SELECT * FROM order_files').all()) {
@@ -1366,6 +1763,9 @@ module.exports = {
   createAccount,
   accountDetail,
   setOperationMode,
+  aiConfig,
+  aiAgent,
+  aiTest,
   webhookVerify,
   webhookReceive,
   webhookInfo,

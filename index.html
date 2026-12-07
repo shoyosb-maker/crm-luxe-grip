@@ -1576,6 +1576,92 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
   .vp-seller-amount .mono.small { font-size: 11px; }
   .visor-panel.tl .vp-stat-k { font-size: 8px; letter-spacing: .1em; }
 }
+
+/* ---------------------------------------------------------------- */
+/* Agente de IA: botón flotante y chat                               */
+/* ---------------------------------------------------------------- */
+.ai-fab {
+  position: fixed; right: 20px; bottom: 20px; z-index: 60;
+  display: none; align-items: center; gap: 8px;
+  padding: 12px 18px; border: 1px solid rgba(255, 255, 255, .16); border-radius: 999px;
+  background: linear-gradient(135deg, #F5A524, #E28A0B); color: #14181F; cursor: pointer;
+  font-family: var(--font-body); font-size: 13px; font-weight: 700;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .35);
+}
+.ai-fab .ms { font-size: 20px; }
+.ai-fab.show { display: inline-flex; }
+.ai-fab:hover { filter: brightness(1.06); }
+
+.ai-chat {
+  position: fixed; right: 20px; bottom: 84px; z-index: 61;
+  width: 390px; max-width: calc(100% - 24px);
+  height: min(620px, calc(100vh - 140px));
+  display: none; flex-direction: column; overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, .12); border-radius: 20px;
+  background: linear-gradient(180deg, rgba(24, 28, 36, .98), rgba(13, 16, 22, .99));
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 255, 255, .07);
+}
+.ai-chat.open { display: flex; }
+.ai-head {
+  display: flex; align-items: center; gap: 10px; padding: 12px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, .08);
+}
+.ai-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 4px rgba(245, 158, 11, .16); }
+.ai-head b { font-size: 13px; color: #F7F2E9; }
+.ai-sub { font-size: 10.5px; color: var(--on-variant); }
+.ai-icon-btn {
+  width: 28px; height: 28px; display: grid; place-items: center; flex: none;
+  border: 0; border-radius: 50%; background: rgba(120, 130, 150, .18);
+  color: rgba(233, 238, 245, .85); cursor: pointer;
+}
+.ai-icon-btn:hover { background: rgba(150, 160, 180, .3); color: #FFF; }
+.ai-body { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.ai-msg { display: flex; flex-direction: column; gap: 6px; max-width: 92%; }
+.ai-msg.me { align-self: flex-end; align-items: flex-end; }
+.ai-bubble {
+  padding: 10px 12px; border-radius: 14px; font-size: 12.5px; line-height: 1.55;
+  background: rgba(255, 255, 255, .05); color: var(--on-surface); white-space: pre-wrap;
+  border: 1px solid rgba(255, 255, 255, .06);
+}
+.ai-msg.me .ai-bubble { background: rgba(245, 158, 11, .16); border-color: rgba(245, 158, 11, .3); color: #F7F2E9; }
+.ai-meta { font-size: 9.5px; color: var(--on-variant); }
+.ai-steps { display: flex; flex-wrap: wrap; gap: 4px; }
+.ai-step {
+  font-size: 9.5px; padding: 3px 8px; border-radius: 99px;
+  background: rgba(86, 229, 169, .1); border: 1px solid rgba(86, 229, 169, .28); color: #56E5A9;
+}
+.ai-step.bad { background: rgba(255, 180, 171, .1); border-color: rgba(255, 180, 171, .3); color: #FFB4AB; }
+.ai-suggests { display: flex; flex-wrap: wrap; gap: 6px; }
+.ai-suggest {
+  font-size: 11px; padding: 6px 10px; border-radius: 99px; cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, .14); background: transparent; color: var(--on-surface);
+}
+.ai-suggest:hover { background: rgba(255, 255, 255, .06); }
+.ai-foot { display: flex; align-items: flex-end; gap: 8px; padding: 10px; border-top: 1px solid rgba(255, 255, 255, .08); }
+.ai-foot textarea {
+  flex: 1; resize: none; height: 42px; min-height: 42px; max-height: 110px;
+  padding: 11px 12px; border-radius: 14px;
+  border: 1px solid var(--outline-variant); background: var(--container); color: var(--on-surface);
+  font-family: var(--font-body); font-size: 12.5px; line-height: 1.4; outline: none;
+}
+.ai-foot textarea:focus { border-color: var(--primary); }
+.ai-send {
+  width: 40px; height: 40px; flex: none; display: grid; place-items: center;
+  border: 0; border-radius: 50%; cursor: pointer;
+  background: linear-gradient(135deg, #F5A524, #E28A0B); color: #14181F;
+}
+.ai-send[disabled] { opacity: .5; cursor: wait; }
+.ai-typing { font-size: 11.5px; color: var(--on-variant); display: flex; align-items: center; gap: 6px; }
+.ai-typing .ms { animation: aiSpin 1.1s linear infinite; font-size: 16px; }
+@keyframes aiSpin { to { transform: rotate(360deg); } }
+
+@media (max-width: 860px) {
+  .ai-fab { right: 12px; bottom: 76px; padding: 10px 16px; }
+  .ai-chat {
+    right: 8px; left: 8px; bottom: 8px; width: auto; max-width: none;
+    height: min(78dvh, calc(100dvh - 76px)); border-radius: 18px;
+  }
+}
 </style>
 </head><body>
 <div id="app"><div class="empty" style="padding-top:120px">Cargando…</div></div>
@@ -2551,7 +2637,8 @@ var SERVER_METHODS = {
   createShipment: 1, shipmentData: 1, clearData: 1,
   statesData: 1, saveState: 1, uploadOrderFile: 1, deleteOrderFile: 1,
   webhookInfo: 1, webhookSelfTest: 1, clearWebhookEvents: 1,
-  setOperationMode: 1, createAccount: 1, accountDetail: 1
+  setOperationMode: 1, createAccount: 1, accountDetail: 1,
+  aiConfig: 1, aiAgent: 1, aiTest: 1
 };
 var SERVER_STATE = { online: null };
 
@@ -13487,6 +13574,36 @@ var qrcode = function() {
             '</div>' +
 
             '<div class="card">' +
+              '<div class="card-head" style="margin-bottom:12px"><div><h3 class="card-title">Inteligencia artificial</h3>' +
+                '<p class="card-sub">Agente con OpenAI, DeepSeek o Anthropic</p></div>' +
+                (s.ai_api_key ? App.badge('Conectada', 'success', 'auto_awesome') : App.badge('Sin clave', 'warn', 'key_off')) + '</div>' +
+              '<div class="ship-two">' +
+                '<label class="field"><span>Proveedor</span>' +
+                  '<select name="ai_provider" data-act="ai-provider">' +
+                    [['deepseek', 'DeepSeek'], ['openai', 'OpenAI'], ['anthropic', 'Anthropic']].map(function (p) {
+                      return '<option value="' + p[0] + '"' + (s.ai_provider === p[0] ? ' selected' : '') + '>' + p[1] +
+                        ((s.ai_keys && s.ai_keys[p[0]]) ? ' · con clave' : '') + '</option>';
+                    }).join('') +
+                  '</select></label>' +
+                '<label class="field"><span>Modelo rápido (opcional)</span>' +
+                  '<input type="text" name="ai_model_fast" value="' + App.esc(s.ai_model_fast || '') + '" placeholder="auto"></label>' +
+              '</div>' +
+              '<label class="field" style="margin-top:12px"><span>API key</span>' +
+                '<input type="password" name="ai_api_key" id="ai-key" value="" autocomplete="off" placeholder="' +
+                  (s.ai_api_key ? '•••••• guardada (deja vacío para conservarla)' : 'sk-...') + '"></label>' +
+              '<div class="xs muted" style="margin-top:6px">La clave se guarda en el servidor, no en el navegador. Cada proveedor conserva la suya.</div>' +
+              '<div style="margin-top:12px">' +
+                field('Modelo avanzado (opcional)', 'ai_model_smart', s.ai_model_smart, 'text', 'placeholder="auto"') + '</div>' +
+              '<div class="banner info" style="margin-top:12px;align-items:flex-start">' + App.icon('auto_awesome') +
+                '<div>El agente elige modelo <b>rápido</b> o <b>avanzado</b> según la tarea para cuidar el consumo. ' +
+                'En DeepSeek se usa <b>deepseek-chat</b> porque el modelo de razonamiento no admite herramientas.</div></div>' +
+              '<div class="flex" style="gap:8px;margin-top:10px">' +
+                '<button type="button" class="btn btn-primary btn-sm" data-act="ai-test">' + App.icon('bolt') + 'Probar IA</button>' +
+                '<button type="button" class="btn btn-ghost btn-sm" data-act="ai-chat-open">' + App.icon('forum') + 'Abrir chat de IA</button>' +
+              '</div>' +
+            '</div>' +
+
+            '<div class="card">' +
               '<div class="card-head" style="margin-bottom:12px"><div><h3 class="card-title">Procesos automáticos</h3>' +
                 '<p class="card-sub">Cola de envío cada 5 min · sincronización cada 15 min</p></div>' +
                 App.badge(t.queue && t.sync ? 'Activos' : 'Inactivos', t.queue && t.sync ? 'success' : 'warn') + '</div>' +
@@ -13607,6 +13724,8 @@ var qrcode = function() {
 
   App.on('save-settings', function (el) {
     var values = App.formValues(document.getElementById('settings-form'));
+    // Una clave de IA vacía significa "no cambiar la que ya está guardada".
+    if (values.ai_api_key !== undefined && !String(values.ai_api_key).trim()) delete values.ai_api_key;
     el.disabled = true;
     return App.api('saveSettings', values).then(function (res) {
       App.toast('Ajustes guardados', 'ok');
@@ -13673,4 +13792,206 @@ var qrcode = function() {
 <script>App.boot();</script>
 
 <div id="lgcrm-local-pill" title="Comprobando la conexión con el servidor del CRM." style="position:fixed;left:50%;bottom:14px;transform:translateX(-50%);pointer-events:none;z-index:9999;display:flex;align-items:center;gap:7px;padding:7px 12px;border-radius:999px;background:rgba(25,28,34,.94);border:1px solid #2E3037;color:#A9ABB3;font:12px/1 Instrument Sans,system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.4);backdrop-filter:blur(8px)"><span style="width:7px;height:7px;border-radius:50%;background:#56E5A9;display:inline-block"></span>Comprobando servidor…</div>
+<script>
+/* ------------------------------------------------------------------ */
+/* Agente de IA: botón flotante + chat con el CRM                      */
+/* ------------------------------------------------------------------ */
+(function () {
+  'use strict';
+  var App = window.App;
+  if (!App) return;
+
+  var STORE = 'lgcrm.ai.history.v1';
+  var MAX = 40;
+  var history = [];
+  try { history = JSON.parse(localStorage.getItem(STORE) || '[]') || []; } catch (e) { history = []; }
+  var busy = false;
+  var mounted = false;
+
+  function icon(name) { return '<span class="ms" aria-hidden="true">' + name + '</span>'; }
+  function esc(v) { return App.esc ? App.esc(v) : String(v === undefined || v === null ? '' : v); }
+  function save() { try { localStorage.setItem(STORE, JSON.stringify(history.slice(-MAX))); } catch (e) {} }
+
+  function mount() {
+    if (mounted) return;
+    mounted = true;
+    var tmp = document.createElement('div');
+    tmp.innerHTML =
+      '<button class="ai-fab" id="ai-fab" data-act="ai-chat-toggle" title="Asistente IA">' + icon('auto_awesome') + '<span>IA</span></button>' +
+      '<section class="ai-chat" id="ai-chat" aria-label="Asistente IA">' +
+        '<header class="ai-head">' +
+          '<span class="ai-dot"></span>' +
+          '<div class="grow"><b>Asistente Luxe Grip</b><div class="ai-sub" id="ai-sub">Listo para ayudarte</div></div>' +
+          '<button class="ai-icon-btn" data-act="ai-chat-clear" title="Limpiar chat">' + icon('delete_sweep') + '</button>' +
+          '<button class="ai-icon-btn" data-act="ai-chat-close" title="Cerrar">' + icon('close') + '</button>' +
+        '</header>' +
+        '<div class="ai-body" id="ai-body"></div>' +
+        '<form class="ai-foot" id="ai-form">' +
+          '<textarea id="ai-input" rows="1" placeholder="Pídeme algo: analiza ventas, revisa el inventario, redacta un correo o envía un WhatsApp…"></textarea>' +
+          '<button class="ai-send" id="ai-send" type="submit" title="Enviar">' + icon('send') + '</button>' +
+        '</form>' +
+      '</section>';
+    while (tmp.firstChild) document.body.appendChild(tmp.firstChild);
+
+    var form = document.getElementById('ai-form');
+    var input = document.getElementById('ai-input');
+    form.addEventListener('submit', function (ev) { ev.preventDefault(); send(input.value); input.value = ''; input.style.height = 'auto'; });
+    input.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); form.requestSubmit ? form.requestSubmit() : form.dispatchEvent(new Event('submit', { cancelable: true })); }
+    });
+    input.addEventListener('input', function () {
+      input.style.height = 'auto';
+      input.style.height = Math.min(110, input.scrollHeight) + 'px';
+    });
+    render();
+  }
+
+  function bubble(m) {
+    var steps = (m.meta && m.meta.steps) || [];
+    var chips = steps.length
+      ? '<div class="ai-steps">' + steps.map(function (s) {
+          return '<span class="ai-step' + (s.ok ? '' : ' bad') + '">' + esc(s.name.replace(/_/g, ' ')) + (s.ok ? ' ✓' : ' !') + '</span>';
+        }).join('') + '</div>'
+      : '';
+    var meta = m.meta && (m.meta.model || m.meta.provider)
+      ? '<div class="ai-meta">' + esc((m.meta.provider || '') + (m.meta.model ? ' · ' + m.meta.model : '') + (m.meta.tier ? ' · ' + m.meta.tier : '')) + '</div>'
+      : '';
+    return '<div class="ai-msg' + (m.role === 'user' ? ' me' : '') + '">' +
+      '<div class="ai-bubble">' + fmt(m.content) + '</div>' + chips + meta + '</div>';
+  }
+
+  /** Markdown mínimo: negritas y viñetas (sin inyectar HTML del modelo). */
+  function fmt(text) {
+    var out = esc(text);
+    out = out.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+    out = out.replace(/^\s*[-*]\s+/gm, '• ');
+    return out;
+  }
+
+  function welcome() {
+    var sugerencias = [
+      'Resumen del negocio',
+      'Analiza las ventas por estado',
+      'Revisa los pedidos en producción',
+      'Redacta un correo de seguimiento'
+    ];
+    return '<div class="ai-msg"><div class="ai-bubble">Hola. Soy el asistente del CRM: puedo consultar pedidos, cotizaciones y cuentas, analizar ventas, crear borradores de correo y enviar WhatsApp. ¿Qué hacemos?</div></div>' +
+      '<div class="ai-suggests">' + sugerencias.map(function (s) {
+        return '<button class="ai-suggest" data-act="ai-suggest" data-text="' + esc(s) + '">' + esc(s) + '</button>';
+      }).join('') + '</div>';
+  }
+
+  function render() {
+    var body = document.getElementById('ai-body');
+    if (!body) return;
+    var scrolled = body.scrollTop + body.clientHeight >= body.scrollHeight - 40;
+    body.innerHTML = (history.length ? history.map(bubble).join('') : welcome()) +
+      (busy ? '<div class="ai-typing">' + icon('progress_activity') + 'Pensando y ejecutando…</div>' : '');
+    if (scrolled || busy) body.scrollTop = body.scrollHeight;
+  }
+
+  function setSub(text) {
+    var el = document.getElementById('ai-sub');
+    if (el) el.textContent = text;
+  }
+
+  function open() {
+    mount();
+    document.getElementById('ai-chat').classList.add('open');
+    var input = document.getElementById('ai-input');
+    if (input) setTimeout(function () { input.focus(); }, 120);
+    render();
+  }
+  function close() {
+    var el = document.getElementById('ai-chat');
+    if (el) el.classList.remove('open');
+  }
+
+  function send(text) {
+    if (busy) return;
+    var msg = String(text || '').trim();
+    if (!msg) return;
+    history.push({ role: 'user', content: msg });
+    busy = true;
+    save();
+    render();
+    var payload = {
+      history: history.slice(-16).map(function (m) { return { role: m.role, content: m.content }; })
+    };
+    App.api('aiAgent', payload).then(function (res) {
+      busy = false;
+      history.push({
+        role: 'assistant',
+        content: res.reply,
+        meta: { provider: res.providerLabel || res.provider, model: res.model, tier: res.tier, steps: res.steps || [] }
+      });
+      save();
+      render();
+      setSub((res.providerLabel || res.provider) + ' · ' + res.model + ' · ' + res.tier);
+    }).catch(function (err) {
+      busy = false;
+      history.push({ role: 'assistant', content: '⚠️ ' + ((err && err.message) || 'No se pudo contactar con la IA'), meta: { error: true } });
+      save();
+      render();
+    });
+  }
+
+  App.on('ai-chat-toggle', function () {
+    var panel = document.getElementById('ai-chat');
+    if (!panel) { open(); return; }
+    if (panel.classList.contains('open')) close(); else open();
+  });
+  App.on('ai-chat-close', close);
+  App.on('ai-chat-open', open);
+  App.on('ai-chat-clear', function () {
+    history = [];
+    save();
+    setSub('Listo para ayudarte');
+    render();
+  });
+  App.on('ai-suggest', function (el) { send(el.getAttribute('data-text')); });
+
+  App.on('ai-test', function (el) {
+    el.disabled = true;
+    return App.api('aiTest').then(function (res) {
+      el.disabled = false;
+      App.modal({
+        title: 'Prueba de IA',
+        size: 'sm',
+        body: '<div class="banner good">' + icon('check_circle') +
+            '<div>Conexión correcta con <b>' + esc(res.providerLabel || res.provider) + '</b>' +
+            '<div class="xs muted" style="margin-top:2px">Modelo: ' + esc(res.model) + '</div></div></div>' +
+          '<div class="ai-bubble" style="margin-top:10px">' + esc(res.reply) + '</div>',
+        footer: '<button class="btn btn-primary" data-act="close-modal">Cerrar</button>'
+      });
+    }).catch(function (err) {
+      el.disabled = false;
+      App.toast(err.message || 'No se pudo probar la IA', 'err', 7000);
+    });
+  });
+
+  document.addEventListener('change', function (ev) {
+    var t = ev.target;
+    if (!t || !t.getAttribute || t.getAttribute('data-act') !== 'ai-provider') return;
+    var key = document.getElementById('ai-key');
+    var boot = (App.state && App.state.boot) || {};
+    var keys = (boot.settings && boot.settings.ai_keys) || {};
+    if (key) {
+      key.value = '';
+      key.placeholder = keys[t.value] ? '•••••• guardada (deja vacío para conservarla)' : 'sk-...';
+    }
+  });
+
+  // El botón solo aparece con la sesión iniciada (cuando existe el armazón).
+  mount();
+  setInterval(function () {
+    var fab = document.getElementById('ai-fab');
+    if (!fab) return;
+    var logged = !!document.querySelector('.app-shell');
+    fab.classList.toggle('show', logged);
+    if (!logged) close();
+  }, 1200);
+  render();
+})();
+</script>
 </body></html>

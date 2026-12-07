@@ -78,6 +78,21 @@ prueba; en **modo real** se procesan en vivo. Los últimos eventos se ven en Int
   y cambios guardados desde ese momento.
 - Volver a simulación restaura los ejemplos; los registros reales siguen ahí.
 
+### Agente de IA
+
+- Proveedores: **OpenAI**, **DeepSeek** y **Anthropic** (Ajustes → Inteligencia artificial).
+  Cada proveedor guarda su propia API key en la tabla `settings` (nunca en el repositorio).
+- El modelo se elige **automáticamente** (`ai.pickTier`): tareas cortas → modelo rápido;
+  análisis, planes o varias preguntas → modelo avanzado. Se puede forzar con
+  `ai_model_fast` / `ai_model_smart`.
+- Botón flotante **IA** en todas las pantallas: chat con historial local que llama a
+  `aiAgent`. El agente ejecuta herramientas reales:
+  `resumen_negocio`, `listar_pedidos`, `actualizar_estado_pedido`, `listar_cotizaciones`,
+  `listar_cuentas`, `analisis_ventas`, `crear_borrador_correo` (Bandeja IA),
+  `enviar_whatsapp` y `enviar_whatsapp_audio` (Cloud API; requiere Phone Number ID y token).
+- RPC: `aiConfig`, `aiTest`, `aiAgent`. Las llamadas salen del servidor (la clave no llega
+  al navegador) con timeout de 45 s y hasta 5 pasos de herramientas.
+
 Autenticación (públicas):
 
 | Ruta | Qué hace |
