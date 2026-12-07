@@ -182,6 +182,11 @@ cambios ya persisten en el servidor.
   [x] Pipeline ya crea y mueve oportunidades reales (persistidas).
   [x] Centro de mando: tarjeta "Diseños de pedidos" con los últimos
       archivos, vista previa y descarga.
+  [x] Móvil (320–860 px): cabecera compacta, sin scroll horizontal en
+      ninguna pantalla; "Equipo y metas" pasa a una pila vertical con las
+      metas en rejilla 2x2, el equipo legible y el mapa con controles en
+      cuadrícula. El botón Datos/Mapa alterna entre tarjetas y mapa.
+      Probado de 320 a 1440 px.
   [x] Inventario: alta de pedido con varios archivos (SVG, PDF, AI, EPS),
       pestaña Bocetos con miniatura, "Ver" y "Descargar", y ficha con la
       lista de archivos para ver, descargar o eliminar.

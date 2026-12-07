@@ -334,11 +334,12 @@ button { font-family: inherit; }
 .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 
 .grid { display: grid; gap: 14px; }
+.grid > * { min-width: 0; }
 .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.grid-2-1 { grid-template-columns: 1.55fr 1fr; }
-.grid-1-2 { grid-template-columns: 1fr 1.6fr; }
+.grid-2-1 { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); }
+.grid-1-2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); }
 
 .kpi { position: relative; overflow: hidden; }
 .kpi .kicker { display: flex; align-items: center; gap: 7px; color: var(--on-variant); font-size: 11.5px; margin-bottom: 10px; }
@@ -1310,6 +1311,123 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
 .boceto-card img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--high); border-bottom: 1px solid var(--outline-variant); }
 .boceto-body { padding: 10px 12px 12px; }
 @media (max-width: 720px) { .boceto-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } }
+</style>
+
+<style>
+/* ------------------------------------------------------------------ */
+/* Móvil: cabecera compacta y Equipo y metas en una pila vertical      */
+/* ------------------------------------------------------------------ */
+
+@media (max-width: 720px) {
+  .topbar { padding: 0 10px; gap: 6px; }
+  .topbar-title { flex: 1 1 auto; min-width: 0; }
+  .topbar h1 {
+    font-size: 15px; line-height: 1.15;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .topbar .crumb { display: none; }
+  .topbar-spacer { display: none; }
+  .quota-chip { padding: 5px 9px; font-size: 11px; gap: 6px; }
+  .quota-label { display: none; }
+  .sim-badge { display: none; }
+  .content { padding: 14px 12px 28px; }
+  #lgcrm-local-pill { display: none !important; }
+  .page-head { gap: 10px; margin-bottom: 16px; }
+  .page-head h2 { font-size: 21px; }
+  .page-head p { font-size: 12px; }
+  .page-actions { width: 100%; }
+  .page-actions .btn { flex: 1 1 auto; justify-content: center; }
+  .card-head { flex-wrap: wrap; }
+  .chart-head { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .tabbar { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .tabbar::-webkit-scrollbar { display: none; }
+  .tabbar button { flex: 0 0 auto; white-space: nowrap; }
+}
+
+@media (max-width: 860px) {
+  .app-shell.visor-mode .content {
+    height: auto; overflow: visible; padding: 12px 12px 28px;
+  }
+  .inbox { grid-template-columns: minmax(0, 1fr); }
+  .inbox > * { min-width: 0; }
+  #lgcrm-local-pill { display: none !important; }
+  .visor {
+    display: flex; flex-direction: column; gap: 12px;
+    height: auto; min-height: 0; overflow: visible;
+    background: transparent; padding-bottom: 8px;
+  }
+  .visor-panel {
+    position: relative; width: 100%;
+    max-height: none; border-radius: 18px;
+  }
+  .visor-panel.tl,
+  .visor-panel.tr,
+  .visor-panel.bl,
+  .visor-panel.br { top: auto; left: auto; right: auto; bottom: auto; }
+  .visor-panel.tl { order: 1; }
+  .visor-panel.tr { order: 2; }
+  .visor-toolbar { order: 3; }
+  .visor-stage { order: 4; }
+  .visor-panel.bl { order: 5; }
+  .visor-panel.br { order: 6; }
+  .visor-legend { order: 7; }
+
+  .visor-toolbar {
+    position: relative; top: auto; left: auto; transform: none;
+    width: 100%; max-width: none; flex-wrap: wrap; justify-content: center;
+    white-space: normal; border-radius: 16px; padding: 10px 10px 8px; gap: 6px;
+  }
+  .visor-toolbar .vt-title {
+    width: 100%; justify-content: center; font-size: 10px; margin-bottom: 2px;
+  }
+  .visor-toolbar .vt-sep { display: none; }
+  .visor-toolbar .btn { flex: 1 1 120px; justify-content: center; }
+
+  .visor-stage {
+    position: relative; inset: auto; height: 280px; border-radius: 18px;
+    overflow: hidden; border: 1px solid var(--outline-variant); background: var(--lowest);
+  }
+  .visor-panel .vp-head { padding: 12px 14px; }
+  .visor-panel .vp-body { overflow: visible; padding: 12px 14px 14px; }
+  .visor-panel .vp-stat { padding: 8px 0; }
+  .visor-panel .vp-stat-v { font-size: 15px; }
+
+  .visor-panel.tl .vp-body {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px;
+  }
+  .visor-panel.tl .vp-stat:first-child { grid-column: 1 / -1; }
+
+  .visor-legend {
+    position: static; transform: none; left: auto; bottom: auto;
+    width: 100%; justify-content: center; flex-wrap: wrap;
+    white-space: normal; border-radius: 14px; padding: 8px 12px;
+  }
+  .visor-legend .xs:last-child { display: none; }
+
+  /* "Datos" en móvil: oculta el mapa y deja solo las tarjetas.
+     La barra se queda para poder volver al mapa. */
+  .visor--clean .visor-panel { opacity: 1; pointer-events: auto; transform: none; }
+  .visor--clean .visor-stage,
+  .visor--clean .visor-legend { display: none; }
+
+  .vp-row { padding: 10px; }
+  .vp-row-main b { font-size: 13px; }
+  .vp-row-main span { font-size: 10.5px; }
+}
+
+.visor--clean .visor-toolbar [data-act="map-reset"],
+.visor--clean .visor-toolbar [data-act="visor-full"] { display: none; }
+
+/* En pantallas muy estrechas, el dinero del vendedor pasa a su propia línea */
+@media (max-width: 380px) {
+  .vp-seller-top { flex-wrap: wrap; }
+  .vp-seller-amount {
+    width: 100%; text-align: left; margin-top: 1px; padding-left: 37px;
+    display: flex; align-items: baseline; gap: 4px;
+  }
+  .vp-seller-amount .mono.small { font-size: 11px; }
+  .visor-panel.tl .vp-stat-k { font-size: 8px; letter-spacing: .1em; }
+}
 </style>
 </head><body>
 <div id="app"><div class="empty" style="padding-top:120px">Cargando…</div></div>
@@ -2635,7 +2753,8 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
     var cls = q.remaining <= 0 ? 'danger' : q.remaining <= 20 ? 'warn' : '';
     return '<span class="quota-chip ' + cls + '" title="Límite diario: ' + q.limit +
       ' destinatarios · tope operativo ' + q.cap + '">' +
-      '<span class="dot"></span><strong>' + q.used + '/' + q.cap + '</strong> enviados hoy</span>';
+      '<span class="dot"></span><strong>' + q.used + '/' + q.cap + '</strong>' +
+      '<span class="quota-label"> enviados hoy</span></span>';
   }
 
   App.renderShell = function () {
@@ -2676,7 +2795,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
         '<div class="main">' +
           '<header class="topbar">' +
             '<button class="btn btn-ghost btn-icon mobile-toggle" data-act="toggle-sidebar" aria-label="Abrir menú" aria-expanded="false">' + icon('menu') + '</button>' +
-            '<div style="min-width:0">' +
+            '<div class="topbar-title">' +
               '<h1 id="topbar-title">Centro de mando</h1>' +
               '<div class="crumb" id="topbar-sub">Centro de mando con IA</div>' +
             '</div>' +
@@ -2684,7 +2803,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
             '<button class="btn btn-ghost btn-sm guide-btn" id="guide-btn" data-act="open-guide" title="Guía de esta pantalla">' +
               icon('menu_book') + '<span class="guide-btn-txt">Guía</span></button>' +
             (boot.settings && boot.settings.dry_run
-              ? '<span class="badge warn" title="Los envíos se registran pero no salen">' + icon('science') + 'Modo simulación</span>'
+              ? '<span class="badge warn sim-badge" title="Los envíos se registran pero no salen">' + icon('science') + 'Modo simulación</span>'
               : '') +
             quotaHtml(boot) +
           '</header>' +
@@ -8543,7 +8662,7 @@ var qrcode = function() {
         '<div class="grid grid-4" style="margin-bottom:16px">' + kpis + '</div>' +
         '<div class="grid grid-2-1" style="margin-bottom:16px">' +
           '<div class="card">' +
-            '<div class="card-head">' +
+            '<div class="card-head chart-head">' +
               '<div><h3 class="card-title">Pronóstico predictivo de ingresos</h3>' +
               '<p class="card-sub">Comparativa entre ingresos cerrados y proyección a 90 días</p></div>' +
               '<div class="flex" style="gap:12px">' +
@@ -10270,11 +10389,11 @@ var qrcode = function() {
         var variant = s.pct >= 100 ? 'success' : s.pct >= 75 ? 'warn' : 'danger';
         return '<button class="vp-row" data-act="team-member" data-id="' + App.esc(s.id) + '">' +
           '<div class="grow" style="min-width:0">' +
-            '<div class="flex between" style="margin-bottom:7px;gap:8px">' +
+            '<div class="flex between vp-seller-top" style="margin-bottom:7px;gap:8px">' +
               '<div class="flex" style="gap:9px;min-width:0">' + App.avatar(s.nombre, 'sm') +
                 '<div style="min-width:0"><div class="small strong truncate">' + App.esc(s.nombre) + '</div>' +
                 '<div class="xs muted truncate">' + App.esc(s.rol) + '</div></div></div>' +
-              '<div class="right nowrap"><span class="mono small">' + App.money(s.logrado) + '</span>' +
+              '<div class="right nowrap vp-seller-amount"><span class="mono small">' + App.money(s.logrado) + '</span>' +
                 '<span class="xs muted"> / ' + App.money(s.meta) + '</span></div>' +
             '</div>' +
             '<div class="flex" style="gap:10px">' +
@@ -10382,7 +10501,14 @@ var qrcode = function() {
 
   App.on('visor-data', function () {
     var visor = document.getElementById('visor');
-    if (visor) visor.classList.toggle('visor--clean');
+    if (!visor) return;
+    var clean = visor.classList.toggle('visor--clean');
+    var btn = visor.querySelector('[data-act="visor-data"]');
+    if (btn) {
+      btn.innerHTML = clean
+        ? App.icon('map') + 'Mapa'
+        : App.icon('dashboard') + 'Datos';
+    }
   });
 
   App.on('visor-full', function () {
@@ -12758,11 +12884,11 @@ var qrcode = function() {
 
             '<div class="card">' +
               '<div class="card-head" style="margin-bottom:12px"><div><h3 class="card-title">Acceso</h3>' +
-                '<p class="card-sub">Modo local: sin login; los correos quedan como referencia</p></div>' +
-                App.badge('Sin login', 'secondary') + '</div>' +
+                '<p class="card-sub">Super usuario con sesión firmada; la lista de correos queda como referencia</p></div>' +
+                App.badge('Protegido', 'success') + '</div>' +
               '<label class="field"><span>Correos autorizados (separados por coma)</span>' +
                 '<textarea name="allowed_emails" rows="3" placeholder="persona1@dominio.com, persona2@dominio.com">' + App.esc(s.allowed_emails) + '</textarea></label>' +
-              '<div class="xs muted" style="margin-top:6px">En modo local no se valida el acceso; la lista se conserva para la fase Apps Script.</div>' +
+              '<div class="xs muted" style="margin-top:6px">El acceso se valida con usuario y contraseña. Esta lista se conserva para la fase de correo.</div>' +
             '</div>' +
 
             '<div class="card">' +
