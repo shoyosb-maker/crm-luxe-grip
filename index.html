@@ -15040,13 +15040,15 @@ var qrcode = function() {
       var aiData = res[2] || null;
       data.ai = aiData;
       var aiConectados = Object.keys(s.ai_keys || {}).filter(function (k) { return s.ai_keys[k]; }).length;
-      function aiProviderOptions(selected, st, info) {
+      function aiProviderOptions(selected, st, info, solo) {
         var list = (info && info.providers) || [];
         var modelos = (info && info.providerModels) || {};
         var voz = (info && info.voz) || {};
         if (!list.length) list = [{ key: 'deepseek', label: 'DeepSeek' }, { key: 'openai', label: 'OpenAI' }];
+        // La transcripción solo la hacen Qwen y OpenAI (Whisper).
+        if (solo && solo.length) list = list.filter(function (p) { return solo.indexOf(p.key) >= 0; });
         return list.map(function (p) {
-          var tiene = Boolean((st.ai_keys || {})[p.key]);
+          var tiene = Boolean((st.ai_keys || {})[p.key]) || (p.key === 'qwen' && Boolean(voz.voiceKeySet));
           var m = modelos[p.key] || {};
           var audioModel = p.key === 'qwen' ? (voz.asrModel || 'qwen ASR')
             : p.key === 'openai' ? 'whisper-1' : 'sin transcripción';
@@ -15270,7 +15272,7 @@ var qrcode = function() {
                     '<div class="route-info"><span class="small strong">' + App.esc(task.label) + '</span>' +
                       '<span class="xs muted">' + App.esc(task.hint || '') + '</span></div>' +
                     '<select name="ai_route_' + App.esc(task.id) + '" data-act="ai-route" data-task="' + App.esc(task.id) + '">' +
-                      aiProviderOptions(prov, s, data.ai) +
+                      aiProviderOptions(prov, s, data.ai, task.id === 'audio' ? ['qwen', 'openai'] : null) +
                     '</select>' +
                     '<span class="mono xs muted truncate" id="ai-model-' + App.esc(task.id) + '">' + App.esc(modelo) + '</span>' +
                   '</div>';

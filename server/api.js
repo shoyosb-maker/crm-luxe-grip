@@ -3249,15 +3249,20 @@ function aiConfig() {
   const routes = cfg.routes;
   const voz = voiceSettings();
   const porTarea = {};
+  const capacesAudio = ['qwen', 'openai'];
   for (const task of ai.TASKS) {
     const prov = routes[task.id];
     let modelo;
+    let efectivo = prov;
     if (task.id === 'audio') {
-      modelo = prov === 'qwen' ? voz.asrModel : prov === 'openai' ? 'whisper-1' : 'sin transcripción';
+      // Solo Qwen y OpenAI transcriben: si la ruta apunta a otro, se muestra
+      // y se usa el primero de audio que tenga clave.
+      if (capacesAudio.indexOf(prov) < 0) efectivo = audioProviders()[0] || 'qwen';
+      modelo = efectivo === 'qwen' ? voz.asrModel : efectivo === 'openai' ? 'whisper-1' : 'sin transcripción';
     } else {
       modelo = ai.modelFor(prov, task.id === 'fast' ? 'fast' : 'smart', cfg.models[prov]);
     }
-    porTarea[task.id] = { provider: prov, model: modelo };
+    porTarea[task.id] = { provider: efectivo, model: modelo };
   }
   const providerModels = {};
   for (const key of Object.keys(ai.PROVIDERS)) {
@@ -5578,6 +5583,7 @@ module.exports = {
   aiSaveConfig,
   aiAgent,
   aiTest,
+  transcribeBuffer,
   emailData,
   emailConfig: emailSettingsView,
   emailSaveConfig,
