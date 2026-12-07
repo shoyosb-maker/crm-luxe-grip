@@ -73,6 +73,13 @@ Todas las llamadas son `POST /api/rpc/<método>` con JSON en el cuerpo y respond
 | `usersData` | Lista de usuarios, roles, catálogo de permisos y usuario actual. Solo super usuario. |
 | `createUser`, `updateUser`, `deleteUser`, `resetUserPassword` | Alta, edición, baja y contraseña temporal de colaboradores. Solo super usuario. |
 | `changePassword` | Cualquier usuario cambia su propia contraseña (pide la actual). |
+| `assignableUsers` | Usuarios activos para asignar cuentas y ventas. |
+| `updateAccountOwner` | Cambia el comercial asignado a una cuenta. |
+| `realDashboardData` | Centro de mando calculado con inventario, cotizaciones y pipeline reales. |
+| `realTeamData`, `realMemberProfile` | Equipo y perfiles calculados desde Usuarios y ventas reales. |
+| `realAudienceData` | Audiencias para exportar construidas con cuentas y envíos reales. |
+| `realGlobalSearch` | Buscador de cuentas, contactos, oportunidades y cotizaciones reales. |
+| `demoData`, `setAccountsDemo` | Lista y marca/desmarca cuentas y sus registros como datos de prueba. |
 
 Cada método exige el permiso de su sección o acción (por ejemplo `inventoryData` requiere
 Inventario; `deleteCustomOrder`, Inventario + Eliminar; `aiAgent`, Usar la IA). Fuera de
@@ -96,25 +103,45 @@ prueba; en **modo real** se procesan en vivo. Los últimos eventos se ven en Int
 ### Modos: simulación y real
 
 - **Simulación** (por defecto): la app muestra los datos de ejemplo (oportunidades, equipo,
-  conversaciones, bandeja, audiencias, catálogo) y las 15 cuentas del seed.
-- **Real**: no se muestran datos de ejemplo. Al activarlo se vacían las secciones de
-  `app_state` con datos de prueba y las cuentas del seed quedan ocultas
-  (`accounts.is_demo = 1`). Solo aparecen los registros propios: pedidos, cotizaciones,
-  envíos, cuentas creadas con **Cuentas 360 → Nueva cuenta** (`createAccount`), oportunidades
-  y cambios guardados desde ese momento.
-- Volver a simulación restaura los ejemplos; los registros reales siguen ahí.
+  conversaciones, bandeja, audiencias, catálogo) y todas las cuentas. Sirve para practicar.
+  Lo que se crea en simulación se guarda marcado como **dato de prueba** (`is_demo = 1`).
+- **Real**: se ocultan los ejemplos y todos los registros marcados como prueba. Al activarlo
+  se vacían las secciones de `app_state` con datos de ejemplo. Solo aparecen los registros
+  reales: cuentas, pedidos, cotizaciones, envíos y oportunidades creados en modo real.
+- **Datos de prueba**: en **Ajustes → Datos de prueba** se marcan o desmarcan cuentas
+  (y sus pedidos, envíos y cotizaciones) para ocultarlas en real sin borrar nada. El modo
+  real también oculta automáticamente cualquier registro ligado a una cuenta de ejemplo.
+- Volver a simulación muestra todo de nuevo; los registros reales siguen ahí.
+
+### Centro de mando en modo real
+
+- **Ingresos cerrados del trimestre** = envíos reales del trimestre en curso.
+- **Pipeline ponderado** = oportunidades abiertas de Pipeline por su probabilidad.
+- **Conversión y ciclo** = oportunidades ganadas/perdidas cuando existan; si no hay cierres,
+  se usa la velocidad media de los envíos.
+- **Cuentas en riesgo** = cuentas reales con salud menor a 50.
+- **Pronóstico** = envíos reales de los últimos meses + oportunidades abiertas por fecha
+  estimada de cierre.
+- Todo se calcula en el servidor y respeta los datos ocultos en modo real.
 
 ### Equipo y metas
 
-La pantalla **Equipo y metas** (y su mapa por estado/ciudad) no usa el pipeline: se
-calcula en el servidor con el inventario.
+La pantalla **Equipo y metas** (y su mapa por estado/ciudad) se calcula en el servidor con
+el inventario y los usuarios del CRM.
 
+- **Equipo** = usuarios activos de **Usuarios** (más comerciales externos que ya tengan
+  ventas o cuota). Cada usuario aparece aunque todavía no tenga ventas.
+- **Comercial de cada venta** = usuario asignado a la cuenta (`accounts.owner_id`). Se
+  asigna desde **Cuentas 360 → selector Comercial** o al crear la cuenta. Si una cuenta
+  antigua solo tiene un nombre de responsable, se intenta emparejar con un usuario.
 - **Ventas** = envíos con guía (`shipments`): valor, ciudad y estado del destino.
 - **Proyección** = ventas cerradas + pedidos abiertos (`custom_orders` sin enviar).
-- **Comercial** de cada venta = `accounts.owner` de la cuenta del envío.
-- **Metas** = equipo guardado en `teamData`; se editan con **Cuotas** (`saveUserQuotas`).
+- **Metas** = cuota por usuario guardada en `teamData`; se editan con **Cuotas**
+  (`saveUserQuotas`).
 - **Velocidad** = días de tránsito promedio; **respuesta** y **canales** salen de las
-  conversaciones.
+  conversaciones reales.
+- **Ver todo el equipo** y el perfil de cada persona salen de los usuarios y sus ventas
+  reales (no de datos de demostración).
 - Sin envíos registrados la pantalla queda en cero y avisa que hay que crear pedidos en
   Inventario: así los números siempre coinciden con el inventario.
 

@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS accounts (
   arr        REAL DEFAULT 0,
   riesgo     TEXT DEFAULT '',
   owner      TEXT DEFAULT '',
+  owner_id   TEXT DEFAULT '',
   created_at TEXT NOT NULL
 );
 
@@ -80,6 +81,7 @@ CREATE TABLE IF NOT EXISTS custom_orders (
   boceto           TEXT DEFAULT '',
   notas            TEXT DEFAULT '',
   origen           TEXT DEFAULT 'Manual',
+  is_demo          INTEGER NOT NULL DEFAULT 0,
   created_at       TEXT NOT NULL,
   updated_at       TEXT NOT NULL
 );
@@ -104,6 +106,7 @@ CREATE TABLE IF NOT EXISTS shipments (
   destino       TEXT DEFAULT '',
   eta           TEXT DEFAULT '',
   valor         REAL DEFAULT 0,
+  is_demo       INTEGER NOT NULL DEFAULT 0,
   created_at    TEXT NOT NULL
 );
 
@@ -127,6 +130,7 @@ CREATE TABLE IF NOT EXISTS quotes (
   moneda     TEXT NOT NULL DEFAULT 'USD',
   validez    TEXT DEFAULT '',
   firmante   TEXT DEFAULT '',
+  is_demo    INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -240,6 +244,18 @@ function ensureDemoColumn() {
 
 ensureDemoColumn();
 
+/** Columnas nuevas para separar datos de prueba y asignar cuentas a usuarios. */
+function ensureColumn(table, column, ddl) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all();
+  if (cols.some((c) => c.name === column)) return;
+  db.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
+}
+
+ensureColumn('accounts', 'owner_id', "owner_id TEXT NOT NULL DEFAULT ''");
+ensureColumn('custom_orders', 'is_demo', 'is_demo INTEGER NOT NULL DEFAULT 0');
+ensureColumn('shipments', 'is_demo', 'is_demo INTEGER NOT NULL DEFAULT 0');
+ensureColumn('quotes', 'is_demo', 'is_demo INTEGER NOT NULL DEFAULT 0');
+
 /** Carga inicial: cuentas y ajustes solo si las tablas están vacías. */
 function seedIfEmpty() {
   const accounts = db.prepare('SELECT COUNT(*) AS n FROM accounts').get().n;
@@ -268,5 +284,29 @@ function seedIfEmpty() {
 }
 
 seedIfEmpty();
+
+/**
+ * Coherencia de datos de prueba: si una cuenta está marcada como demo, sus
+ * pedidos, envíos y cotizaciones también lo están. Así el modo real nunca
+ * muestra registros colgados de una cuenta de demostración.
+ */
+function syncDemoLinks() {
+  db.exec(`
+    UPDATE custom_orders SET is_demo = 1
+     WHERE account_id IN (SELECT id FROM accounts WHERE is_demo = 1);
+    UPDATE custom_orders SET is_demo = 1
+     WHERE is_demo = 0 AND cuenta IN (SELECT nombre FROM accounts WHERE is_demo = 1);
+    UPDATE shipments SET is_demo = 1
+     WHERE account_id IN (SELECT id FROM accounts WHERE is_demo = 1);
+    UPDATE shipments SET is_demo = 1
+     WHERE is_demo = 0 AND cuenta IN (SELECT nombre FROM accounts WHERE is_demo = 1);
+    UPDATE quotes SET is_demo = 1
+     WHERE account_id IN (SELECT id FROM accounts WHERE is_demo = 1);
+    UPDATE quotes SET is_demo = 1
+     WHERE is_demo = 0 AND cuenta IN (SELECT nombre FROM accounts WHERE is_demo = 1);
+  `);
+}
+
+syncDemoLinks();
 
 module.exports = { db, DB_PATH };

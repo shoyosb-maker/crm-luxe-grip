@@ -420,7 +420,7 @@ cambios ya persisten en el servidor.
   [ ] Bandeja IA y Conversaciones: hoy son demostración; requieren correo
       y webhooks.
   [ ] Automatizaciones y triggers: hoy son demostración.
-  [ ] Equipo y metas: usuarios reales, roles y cuotas.
+  [x] Equipo y metas: usuarios reales, roles y cuotas por usuario.
   [ ] Integraciones: tokens de Meta y USPS guardados en el servidor
       (ya existe la tabla settings, falta la pantalla real).
   [ ] Audiencias: exportar CSV real desde cuentas/pedidos.
@@ -440,22 +440,25 @@ cambios ya persisten en el servidor.
       operación (simulación / real) se cambia en Ajustes y solo activa el
       procesamiento en vivo; en simulación los eventos se marcan como
       prueba.
-  [x] Modo simulación / real con datos separados: en simulación se ven los
-      datos de ejemplo (oportunidades, equipo, conversaciones, bandeja,
-      audiencias, catálogo y las 15 cuentas sembradas). Al pasar a modo real
-      se vacían las secciones de app_state con datos de ejemplo y las
-      cuentas semilla se ocultan (accounts.is_demo = 1); solo quedan los
-      registros propios. Se pueden crear cuentas reales en Cuentas 360 →
-      Nueva cuenta (RPC createAccount).
-  [x] Equipo y metas con datos del inventario (RPC analyticsData y
-      citySales): las ventas son los envíos con guía (valor, ciudad y
-      estado del destino), la proyección suma los pedidos abiertos, el
-      comercial sale de accounts.owner, las metas de app_state/teamData
-      (pantalla Cuotas → saveUserQuotas), la velocidad son los días de
-      tránsito y los canales/respuesta salen de las conversaciones. El
-      mapa por estado y ciudad y la ficha de ciudad usan la misma fuente,
-      así que coinciden con Inventario; sin envíos la pantalla queda en
-      cero y lo explica.
+  [x] Modo simulación / real con datos separados de verdad: lo creado en
+      simulación nace con is_demo = 1; al pasar a real se vacían las
+      secciones de app_state de ejemplo y se ocultan cuentas, pedidos,
+      envíos y cotizaciones de prueba (también los ligados a una cuenta
+      demo). En Ajustes → Datos de prueba se marcan o desmarcan cuentas y
+      sus registros sin borrar nada. Solo aparecen los registros creados
+      en modo real.
+  [x] Centro de mando real (RPC realDashboardData): ingresos del trimestre
+      desde envíos, pipeline ponderado y prioridades desde Pipeline,
+      conversión/ciclo cuando hay cierres, cuentas en riesgo y pronóstico
+      con envíos + oportunidades abiertas. No usa los KPIs de ejemplo.
+  [x] Equipo y metas desde Usuarios (RPC realTeamData y realMemberProfile):
+      el equipo son los usuarios activos (más comerciales externos con
+      ventas/cuota), la cuenta guarda owner_id y el selector Comercial de
+      Cuentas 360 asigna la venta a esa persona. Las ventas son envíos
+      reales, la proyección suma pedidos abiertos, las metas se editan con
+      Cuotas (teamData por usuario), y el directorio/perfil ya no usan
+      datos de demostración. La analítica sigue calculándose en el
+      servidor para que coincida con Inventario.
   [x] La tarjeta Inteligencia artificial guarda sola (RPC aiSaveConfig):
       proveedor, clave y modelos, con la clave enmascarada (sk-…xxxx), la
       fecha de guardado y botón para quitarla. Cada proveedor conserva su
@@ -619,5 +622,12 @@ cambios ya persisten en el servidor.
               menú filtrado, bloqueo por URL, validación en el servidor y
               herramientas de IA limitadas por permisos. Cambio de
               contraseña propio y recuperación con ADMIN_RESET.
+  2026-12-07  Modo real coherente: lo creado en simulación se marca como
+              prueba y se oculta en real; Ajustes → Datos de prueba permite
+              marcar/desmarcar cuentas y sus registros. Centro de mando,
+              Equipo y metas, perfiles, audiencias y buscador global se
+              calculan con datos reales; el equipo sale de Usuarios, las
+              cuentas se asignan a un comercial (owner_id) y las cuotas son
+              por usuario.
 
 ==============================================================================

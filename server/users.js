@@ -410,6 +410,16 @@ const METHOD_RULES = {
 
   createAccount: ['account', 'edit'],
   accountDetail: ['account'],
+  assignableUsers: { any: ['account', 'analytics'] },
+  updateAccountOwner: ['account', 'edit'],
+
+  realDashboardData: ['dashboard'],
+  realTeamData: ['analytics'],
+  realMemberProfile: ['analytics'],
+  realAudienceData: { any: ['account', 'inventory', 'chats'] },
+  realGlobalSearch: null,
+  demoData: ['settings'],
+  setAccountsDemo: ['settings', 'edit'],
 
   aiConfig: { any: ['ai', 'settings'] },
   aiSaveConfig: { any: ['ai', 'settings', 'edit'] },

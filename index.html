@@ -2996,6 +2996,8 @@ var SERVER_METHODS = {
   bootstrap: 1, settingsData: 1, saveSettings: 1, accountsList: 1,
   inventoryData: 1, customOrderDetail: 1, customOrderOptions: 1,
   createCustomOrder: 1, updateCustomOrder: 1, deleteCustomOrder: 1,
+  realDashboardData: 1, realTeamData: 1, realMemberProfile: 1, realAudienceData: 1, realGlobalSearch: 1,
+  assignableUsers: 1, updateAccountOwner: 1, demoData: 1, setAccountsDemo: 1,
   quotesData: 1, quoteDetail: 1, createQuote: 1, addQuoteItem: 1, saveQuote: 1, sendQuote: 1, deleteQuote: 1,
   analyticsData: 1, citySales: 1, timelineData: 1, saveUserQuotas: 1,
   createShipment: 1, shipmentData: 1, clearData: 1,
@@ -3879,7 +3881,10 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
           var q = input.value.trim();
           if (q.length < 2) { results.innerHTML = '<div class="muted small">Escribe al menos 2 caracteres.</div>'; return; }
           timer = setTimeout(function () {
-            App.api('globalSearch', q).then(function (data) {
+            var call = (window.LG_MODE && window.LG_MODE.isReal())
+              ? App.api('realGlobalSearch', q)
+              : App.api('globalSearch', q);
+            call.then(function (data) {
               results.innerHTML = renderSearch(data);
             }).catch(function () { results.innerHTML = '<div class="muted small">Sin resultados.</div>'; });
           }, 220);
@@ -4249,11 +4254,12 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
           'Al terminar la llamada, pulsa <b>Programar llamada</b> y registra Tipo, Título y Detalle.'
         ] },
         { type: 'terms', title: 'Los cuatro indicadores', items: [
-          ['ARR contratado', 'Ingreso anual recurrente que aporta la cuenta.'],
+          ['ARR contratado', 'Ingreso anual recurrente que aporta la cuenta. Debajo está el selector Comercial asignado.'],
           ['Probabilidad de cierre IA', 'Qué tan cerca está la oportunidad principal.'],
           ['Sentimiento', 'Cómo se siente el cliente según sus respuestas.'],
           ['Firma estimada', 'Fecha probable de firma.']
         ] },
+        { type: 'note', text: 'Asigna la cuenta a un usuario en el selector <b>Comercial</b>. Sus envíos contarán para esa persona en <b>Equipo y metas</b>.' },
         { type: 'list', title: 'Las tres pestañas', items: [
           '<b>Resumen y actividad:</b> historial omnicanal de llamadas, correos y reuniones.',
           '<b>Contactos:</b> el comité de compra completo.',
@@ -4436,8 +4442,9 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
     analytics: {
       title: 'Equipo y metas',
       icon: 'leaderboard',
-      intro: 'El mapa 3D de ventas de Estados Unidos, las metas del equipo y el perfil de cada persona.',
+      intro: 'El mapa 3D de ventas de Estados Unidos, las metas del equipo y el perfil de cada persona. El equipo son los usuarios activos del CRM y las ventas se atribuyen al comercial asignado a cada cuenta.',
       blocks: [
+        { type: 'note', text: 'Para que una venta cuente para alguien, asigna la cuenta a ese usuario en <b>Cuentas 360°</b> (selector <b>Comercial</b>). En <b>Usuarios</b> administras quiénes forman el equipo.' },
         { type: 'terms', title: 'Cómo mover el mapa (como en Blender)', items: [
           ['Clic + arrastrar', 'Mueve el mapa.'],
           ['Rueda del mouse', 'Zoom: acerca y aleja.'],
@@ -4454,7 +4461,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
         ] },
         { type: 'list', title: 'Los cuatro paneles', items: [
           '<b>Metas:</b> cerrado del trimestre, meta grupal, proyección IA, velocidad y tasa de respuesta.',
-          '<b>Equipo:</b> cumplimiento por vendedor; clic en un nombre abre su perfil.',
+          '<b>Equipo:</b> cumplimiento por usuario del CRM; clic en un nombre abre su perfil real.',
           '<b>Zonas:</b> top 4 estados y la reposición sugerida de inventario.',
           '<b>Canales e IA:</b> atribución por canal y coaching del equipo.'
         ] },
@@ -4543,7 +4550,8 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
           ['Integraciones', 'USPS API Key, Meta App ID, Meta Verify Token y ZIP por defecto.'],
           ['Remitente de las guías', 'Datos que se imprimen en la etiqueta 4×6: nombre, dirección, ciudad-ZIP, teléfono y correo.'],
           ['Procesos automáticos', 'Activa o desactiva la cola de correos (5 min) y la sincronización de respuestas (15 min).'],
-          ['Datos', 'Regenerar icono, recargar demo y vaciar los datos locales.']
+          ['Datos', 'Regenerar icono, recargar demo y vaciar los datos locales.'],
+          ['Datos de prueba', 'Marca cuentas que no son clientes reales: sus pedidos, envíos y cotizaciones se ocultan en modo real y siguen en simulación.']
         ] },
         { type: 'steps', title: 'Cambiar cualquier parámetro', items: [
           'Edita los campos del bloque que corresponda.',
@@ -9663,8 +9671,11 @@ var qrcode = function() {
   }
 
   Views.dashboard = function () {
+    var dashCall = (window.LG_MODE && window.LG_MODE.isReal())
+      ? App.api('realDashboardData').catch(function () { return App.api('dashboardData'); })
+      : App.api('dashboardData');
     return Promise.all([
-      App.api('dashboardData'),
+      dashCall,
       (App.canRoute('inventory') ? App.api('inventoryData').catch(function () { return {}; }) : Promise.resolve({})),
       (App.canRoute('timeline') ? App.api('timelineData').catch(function () { return { proximas: [], resumen: {} }; }) : Promise.resolve({ proximas: [], resumen: {} }))
     ]).then(function (res) {
@@ -10420,9 +10431,14 @@ var qrcode = function() {
   };
 
   Views.account = function (params) {
-    return Promise.all([App.api('accountsList'), resolveAccount(params)]).then(function (res) {
+    return Promise.all([
+      App.api('accountsList'),
+      resolveAccount(params),
+      App.api('assignableUsers').catch(function () { return []; })
+    ]).then(function (res) {
       var accounts = res[0];
       var data = res[1];
+      var owners = res[2] || [];
       if (!data) {
         return '<div class="empty">' + App.icon('domain') +
           '<div>No hay cuentas todavía.</div>' +
@@ -10501,7 +10517,16 @@ var qrcode = function() {
         '<div class="grid grid-4" style="margin-bottom:16px">' +
           '<div class="card kpi"><div class="kicker">' + App.icon('payments') + 'ARR contratado</div>' +
             '<div class="kpi-value">' + App.money(st.arr) + '</div>' +
-            '<div class="kpi-foot"><span>Responsable: ' + App.esc(a.owner || '—') + '</span></div></div>' +
+            '<div class="kpi-foot">' +
+              (App.can('edit')
+                ? '<span>Comercial</span><select style="width:auto;max-width:150px" data-act="assign-owner" data-id="' + App.esc(a.id) + '">' +
+                    '<option value="">Sin asignar</option>' +
+                    owners.map(function (u) {
+                      return '<option value="' + App.esc(u.id) + '"' + (u.id === a.ownerId ? ' selected' : '') + '>' + App.esc(u.nombre) + '</option>';
+                    }).join('') +
+                  '</select>'
+                : '<span>Responsable: ' + App.esc(a.owner || '—') + '</span>') +
+            '</div></div>' +
           '<div class="card kpi"><div class="kicker">' + App.icon('auto_awesome') + 'Probabilidad de cierre IA</div>' +
             '<div class="kpi-value">' + st.probability + '%</div>' +
             '<div class="kpi-foot"><span>Score ' + st.score + '%</span></div></div>' +
@@ -10578,38 +10603,55 @@ var qrcode = function() {
     App.go('account', el.value);
   });
 
+  App.on('assign-owner', function (el) {
+    return App.api('updateAccountOwner', { accountId: el.getAttribute('data-id'), ownerId: el.value })
+      .then(function () {
+        App.toast('Comercial actualizado', 'ok');
+        App.render();
+      });
+  });
+
   App.on('open-new-account', function () {
-    App.drawer({
-      title: 'Nueva cuenta',
-      body:
-        '<form id="account-form" class="flex-col" style="gap:12px">' +
-          '<label class="field"><span>Nombre de la empresa</span>' +
-            '<input type="text" name="nombre" placeholder="Ej. Rancho El Roble" required></label>' +
-          '<div class="ship-two">' +
-            '<label class="field"><span>Industria</span>' +
-              '<input type="text" name="industria" placeholder="Ganadería"></label>' +
-            '<label class="field"><span>Tamaño</span>' +
-              '<input type="text" name="tamano" placeholder="50-200"></label>' +
-          '</div>' +
-          '<label class="field"><span>Contacto principal</span>' +
-            '<input type="text" name="contacto" placeholder="Nombre y apellido"></label>' +
-          '<div class="ship-two">' +
-            '<label class="field"><span>Teléfono</span>' +
-              '<input type="text" name="telefono" placeholder="+1 512 555 0100"></label>' +
-            '<label class="field"><span>ZIP</span>' +
-              '<input type="text" name="zip" maxlength="5" placeholder="78701"></label>' +
-          '</div>' +
-          '<div class="ship-two">' +
-            '<label class="field"><span>Ciudad</span>' +
-              '<input type="text" name="ciudad" placeholder="Austin"></label>' +
-            '<label class="field"><span>Estado (2 letras)</span>' +
-              '<input type="text" name="estado" maxlength="2" placeholder="TX"></label>' +
-          '</div>' +
-          '<div class="banner info">' + App.icon('info') +
-            '<span>Las cuentas que crees aquí son reales: se ven en modo real y en modo simulación.</span></div>' +
-        '</form>',
-      footer: '<button class="btn btn-ghost" data-act="close-drawer">Cancelar</button>' +
-        '<button class="btn btn-primary" data-act="create-account">Crear cuenta</button>'
+    return App.api('assignableUsers').catch(function () { return []; }).then(function (list) {
+      var me = (App.state.boot && App.state.boot.user) || {};
+      var owners = (list || []).map(function (u) {
+        return '<option value="' + App.esc(u.id) + '"' + (u.id === me.id ? ' selected' : '') + '>' +
+          App.esc(u.nombre) + ' · ' + App.esc(u.rolLabel || '') + '</option>';
+      }).join('');
+      App.drawer({
+        title: 'Nueva cuenta',
+        body:
+          '<form id="account-form" class="flex-col" style="gap:12px">' +
+            '<label class="field"><span>Nombre de la empresa</span>' +
+              '<input type="text" name="nombre" placeholder="Ej. Rancho El Roble" required></label>' +
+            '<div class="ship-two">' +
+              '<label class="field"><span>Industria</span>' +
+                '<input type="text" name="industria" placeholder="Ganadería"></label>' +
+              '<label class="field"><span>Tamaño</span>' +
+                '<input type="text" name="tamano" placeholder="50-200"></label>' +
+            '</div>' +
+            '<label class="field"><span>Comercial asignado</span>' +
+              '<select name="ownerId">' + (owners || '<option value="">Sin usuarios disponibles</option>') + '</select></label>' +
+            '<label class="field"><span>Contacto principal</span>' +
+              '<input type="text" name="contacto" placeholder="Nombre y apellido"></label>' +
+            '<div class="ship-two">' +
+              '<label class="field"><span>Teléfono</span>' +
+                '<input type="text" name="telefono" placeholder="+1 512 555 0100"></label>' +
+              '<label class="field"><span>ZIP</span>' +
+                '<input type="text" name="zip" maxlength="5" placeholder="78701"></label>' +
+            '</div>' +
+            '<div class="ship-two">' +
+              '<label class="field"><span>Ciudad</span>' +
+                '<input type="text" name="ciudad" placeholder="Austin"></label>' +
+              '<label class="field"><span>Estado (2 letras)</span>' +
+                '<input type="text" name="estado" maxlength="2" placeholder="TX"></label>' +
+            '</div>' +
+            '<div class="banner info">' + App.icon('info') +
+              '<span>En modo real la cuenta es definitiva. En simulación queda como dato de prueba y se oculta al pasar a real.</span></div>' +
+          '</form>',
+        footer: '<button class="btn btn-ghost" data-act="close-drawer">Cancelar</button>' +
+          '<button class="btn btn-primary" data-act="create-account">Crear cuenta</button>'
+      });
     });
   });
 
@@ -12194,7 +12236,8 @@ var qrcode = function() {
   }
 
   function openTeamModal() {
-    App.api('teamData').then(function (t) {
+    var call = (window.LG_MODE && window.LG_MODE.isReal()) ? App.api('realTeamData') : App.api('teamData');
+    call.then(function (t) {
       var areas = (t.areas || []).map(function (a) {
         var meta = AREA_META[a.key] || { label: a.label, icon: 'groups', hint: '' };
         var cards = t.members.filter(function (m) { return m.area === a.key; }).map(function (m) {
@@ -12225,7 +12268,10 @@ var qrcode = function() {
 
   function openMemberModal(id) {
     if (!id) return;
-    App.api('memberProfile', { id: id }).then(function (p) {
+    var call = (window.LG_MODE && window.LG_MODE.isReal())
+      ? App.api('realMemberProfile', { id: id })
+      : App.api('memberProfile', { id: id });
+    call.then(function (p) {
       var m = p.member;
       var meta = AREA_META[m.area] || { label: m.areaLabel || '', icon: 'person' };
 
@@ -12280,7 +12326,8 @@ var qrcode = function() {
   function openMemberByName(nombre) {
     var target = String(nombre || '').trim().toLowerCase();
     if (!target) return;
-    App.api('teamData').then(function (t) {
+    var call = (window.LG_MODE && window.LG_MODE.isReal()) ? App.api('realTeamData') : App.api('teamData');
+    call.then(function (t) {
       var m = (t.members || []).filter(function (x) {
         return String(x.nombre || '').trim().toLowerCase() === target;
       })[0];
@@ -14889,7 +14936,10 @@ var qrcode = function() {
   /* ---------- pantalla ---------- */
 
   function openAudience() {
-    (DATA ? Promise.resolve(DATA) : App.api('audienceData')).then(function (data) {
+    var call = (window.LG_MODE && window.LG_MODE.isReal())
+      ? App.api('realAudienceData')
+      : (DATA ? Promise.resolve(DATA) : App.api('audienceData'));
+    call.then(function (data) {
       DATA = data || { rows: [], estados: [], productos: [], totals: {} };
       render();
     }).catch(function (err) {
@@ -15485,12 +15535,14 @@ var qrcode = function() {
     return Promise.all([
       App.api('settingsData'),
       App.api('emailConfig').catch(function () { return null; }),
-      App.api('aiConfig').catch(function () { return null; })
+      App.api('aiConfig').catch(function () { return null; }),
+      App.api('demoData').catch(function () { return null; })
     ]).then(function (res) {
       var data = res[0];
       var s = data.settings;
       var q = data.quota;
       var t = data.triggers;
+      var demo = res[3] || null;
       var aiData = res[2] || null;
       data.ai = aiData;
       var aiConectados = Object.keys(s.ai_keys || {}).filter(function (k) { return s.ai_keys[k]; }).length;
@@ -15841,6 +15893,36 @@ var qrcode = function() {
                 '<div class="list-row"><span class="muted small grow">Borrar todo el contenido</span>' +
                   '<button class="btn btn-danger btn-sm" data-act="clear-data">' + App.icon('delete_forever') + 'Vaciar</button></div>') +
             '</div>' +
+
+            '<div class="card">' +
+              '<div class="card-head" style="margin-bottom:12px"><div><h3 class="card-title">Datos de prueba</h3>' +
+                '<p class="card-sub">Cuentas que no son clientes reales: se ocultan en modo real y siguen en simulación</p></div></div>' +
+              (demo && demo.accounts.length
+                ? '<div class="banner info" style="align-items:flex-start">' + App.icon('visibility_off') +
+                    '<div class="xs">Al marcar una cuenta también se ocultan sus pedidos, envíos y cotizaciones en modo real. No se borra nada.</div></div>' +
+                  '<label class="perm-check" style="background:transparent;border:0;padding:8px 0 6px">' +
+                    '<input type="checkbox" data-act="demo-toggle-all"><span>Seleccionar todas</span></label>' +
+                  '<div style="max-height:250px;overflow:auto;display:flex;flex-direction:column;gap:4px">' +
+                    demo.accounts.map(function (a) {
+                      return '<label class="perm-check" style="padding:6px 8px">' +
+                        '<input type="checkbox" class="demo-acc" value="' + App.esc(a.id) + '">' +
+                        '<span class="grow"><span class="small strong">' + App.esc(a.nombre) + '</span>' +
+                        '<span class="xs muted"> · ' + App.esc(a.owner || 'sin comercial') + '</span></span>' +
+                        (a.demo ? App.badge('Oculta en real', 'warn', 'visibility_off') : App.badge('Visible', 'success', 'visibility')) +
+                        '</label>';
+                    }).join('') +
+                  '</div>' +
+                  '<div class="xs muted" style="margin-top:6px">Selecciona las cuentas en la lista y luego pulsa el botón.</div>' +
+                  (App.can('edit')
+                    ? '<div class="flex" style="gap:8px;margin-top:10px;flex-wrap:wrap">' +
+                        '<button type="button" class="btn btn-primary btn-sm" data-act="mark-demo">' + App.icon('visibility_off') + 'Marcar como prueba</button>' +
+                        '<button type="button" class="btn btn-ghost btn-sm" data-act="unmark-demo">' + App.icon('visibility') + 'Quitar marca</button>' +
+                      '</div>'
+                    : '') +
+                  '<div class="xs muted" style="margin-top:8px">Ocultas en modo real: ' + (demo.counts.accounts || 0) + ' cuentas · ' +
+                    (demo.counts.orders || 0) + ' pedidos · ' + (demo.counts.shipments || 0) + ' envíos · ' + (demo.counts.quotes || 0) + ' cotizaciones.</div>'
+                : '<div class="empty">Sin cuentas para clasificar</div>') +
+            '</div>' +
           '</div>' +
         '</form>';
     });
@@ -15880,8 +15962,8 @@ var qrcode = function() {
     var missing = [];
     if (!st.meta_verify_token) missing.push('Verify Token');
     if (!st.meta_app_secret) missing.push('App Secret');
-    var aviso = 'Al pasar a modo real se limpian los datos de ejemplo (oportunidades, equipo, conversaciones, bandeja y audiencias) y las cuentas de demostración se ocultan. ' +
-      'Pedidos, cotizaciones, envíos y cuentas que crees tú se conservan.';
+    var aviso = 'Al pasar a modo real se limpian los datos de ejemplo (oportunidades, equipo, conversaciones, bandeja y audiencias). ' +
+      'Las cuentas marcadas como prueba y todo lo creado en simulación se ocultan; los clientes y registros reales se conservan.';
     if (missing.length) aviso += ' Falta configurar: ' + missing.join(' y ') + '.';
     App.confirm('Pasar a modo real', aviso, 'Activar modo real', function () { return applyOperationMode(false); });
     return undefined;
@@ -16051,6 +16133,32 @@ var qrcode = function() {
       });
     }, true);
   });
+
+  App.on('demo-toggle-all', function (el) {
+    var form = document.getElementById('settings-form') || document;
+    form.querySelectorAll('.demo-acc').forEach(function (input) { input.checked = el.checked; });
+  });
+
+  function selectedDemoAccounts() {
+    var form = document.getElementById('settings-form') || document;
+    return Array.prototype.map.call(form.querySelectorAll('.demo-acc:checked'), function (input) { return input.value; });
+  }
+
+  function applyDemoFlag(demo) {
+    var ids = selectedDemoAccounts();
+    if (!ids.length) { App.toast('Selecciona al menos una cuenta', 'warn'); return Promise.resolve(); }
+    return App.api('setAccountsDemo', { ids: ids, demo: demo }).then(function (res) {
+      App.toast((demo ? 'Marcadas como prueba: ' : 'Ya son reales: ') + res.updated + ' cuenta(s)', 'ok');
+      return App.api('bootstrap').then(function (boot) {
+        App.state.boot = boot;
+        App.renderShell();
+        App.render();
+      });
+    });
+  }
+
+  App.on('mark-demo', function () { return applyDemoFlag(true); });
+  App.on('unmark-demo', function () { return applyDemoFlag(false); });
 })();
 
 </script>

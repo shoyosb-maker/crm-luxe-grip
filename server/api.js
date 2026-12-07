@@ -654,6 +654,16 @@ function publicSettings() {
   };
 }
 
+/** true en modo real: las pantallas y cálculos ignoran los datos de prueba. */
+function realMode() {
+  return publicSettings().dry_run === false;
+}
+
+/** Sufijo SQL para excluir registros de prueba cuando el CRM está en real. */
+function realOnly(column) {
+  return realMode() ? ` WHERE ${column || ''}is_demo = 0` : '';
+}
+
 function quotaStatus() {
   const s = publicSettings();
   const cap = s.daily_cap;
@@ -712,9 +722,9 @@ function bootstrap(payload, session) {
   const accounts = settings.dry_run
     ? Number(db.prepare('SELECT COUNT(*) AS n FROM accounts').get().n)
     : Number(db.prepare('SELECT COUNT(*) AS n FROM accounts WHERE is_demo = 0').get().n);
-  const orders = Number(db.prepare('SELECT COUNT(*) AS n FROM custom_orders').get().n);
-  const quotes = Number(db.prepare('SELECT COUNT(*) AS n FROM quotes').get().n);
-  const shipments = Number(db.prepare('SELECT COUNT(*) AS n FROM shipments').get().n);
+  const orders = Number(db.prepare('SELECT COUNT(*) AS n FROM custom_orders' + realOnly()).get().n);
+  const quotes = Number(db.prepare('SELECT COUNT(*) AS n FROM quotes' + realOnly()).get().n);
+  const shipments = Number(db.prepare('SELECT COUNT(*) AS n FROM shipments' + realOnly()).get().n);
   const publicUser = actor || { usuario: 'Invitado', nombre: 'Invitado', rol: 'lectura', permisos: {} };
   return {
     ok: true,
@@ -758,7 +768,8 @@ function accountDetail(payload) {
   const row = db.prepare('SELECT * FROM accounts WHERE id = ?').get(id);
   if (!row) throw new Error('Cuenta no encontrada');
 
-  const quotes = db.prepare('SELECT * FROM quotes WHERE account_id = ? OR cuenta = ? ORDER BY created_at DESC')
+  const quotes = db.prepare('SELECT * FROM quotes WHERE (account_id = ? OR cuenta = ?)' +
+    (realMode() ? ' AND is_demo = 0' : '') + ' ORDER BY created_at DESC')
     .all(row.id, row.nombre)
     .map((q) => {
       const view = quoteView(q);
@@ -777,6 +788,7 @@ function accountDetail(payload) {
       arr: Number(row.arr) || 0,
       riesgo: row.riesgo || 'Medio',
       owner: row.owner || '',
+      ownerId: row.owner_id || '',
       ciudad: row.ciudad || '',
       estado: row.estado || '',
       zip: row.zip || ''
@@ -820,29 +832,113 @@ function accountsList() {
       salud: Number(a.salud) || 0,
       arr: Number(a.arr) || 0,
       riesgo: a.riesgo,
-      owner: a.owner
+      owner: a.owner,
+      ownerId: a.owner_id || ''
     }));
 }
 
-/* Alta manual de una cuenta real (visible también en modo real). */
-function createAccount(payload) {
+/** Usuarios activos que pueden recibir cuentas y ventas. */
+function assignableUsers() {
+  return users.listUsers()
+    .filter((u) => u.activo)
+    .map((u) => ({ id: u.id, nombre: u.nombre, rol: u.rol, rolLabel: u.rolLabel, avatar: u.avatar }));
+}
+
+/** Cambia el comercial asignado a una cuenta (y por tanto a sus ventas). */
+function updateAccountOwner(payload) {
+  const p = payload || {};
+  const account = db.prepare('SELECT * FROM accounts WHERE id = ?').get(String(p.accountId || p.id || ''));
+  if (!account) throw new Error('Cuenta no encontrada');
+  const owner = resolveOwner(p.ownerId, null);
+  if (!owner.id) throw new Error('Selecciona un usuario activo');
+  db.prepare('UPDATE accounts SET owner = ?, owner_id = ? WHERE id = ?').run(owner.nombre, owner.id, account.id);
+  return { ok: true, account: { id: account.id, nombre: account.nombre, owner: owner.nombre, ownerId: owner.id } };
+}
+
+/* ------------------------------------------------------------------ */
+/* Datos de prueba: se ocultan en modo real y siguen en simulación     */
+/* ------------------------------------------------------------------ */
+
+function demoCounts() {
+  return {
+    accounts: Number(db.prepare('SELECT COUNT(*) AS n FROM accounts WHERE is_demo = 1').get().n),
+    orders: Number(db.prepare('SELECT COUNT(*) AS n FROM custom_orders WHERE is_demo = 1').get().n),
+    shipments: Number(db.prepare('SELECT COUNT(*) AS n FROM shipments WHERE is_demo = 1').get().n),
+    quotes: Number(db.prepare('SELECT COUNT(*) AS n FROM quotes WHERE is_demo = 1').get().n)
+  };
+}
+
+function demoData() {
+  const rows = db.prepare('SELECT id, nombre, owner, owner_id, is_demo, created_at FROM accounts ORDER BY is_demo DESC, nombre COLLATE NOCASE').all();
+  return {
+    ok: true,
+    accounts: rows.map((a) => ({
+      id: a.id,
+      nombre: a.nombre,
+      owner: a.owner || '',
+      ownerId: a.owner_id || '',
+      demo: Boolean(a.is_demo),
+      created_at: a.created_at || ''
+    })),
+    counts: demoCounts(),
+    real: realMode()
+  };
+}
+
+/** Marca o desmarca cuentas (y sus pedidos, envíos y cotizaciones) como prueba. */
+function setAccountsDemo(payload) {
+  const p = payload || {};
+  const ids = Array.isArray(p.ids) ? p.ids.map(String).filter(Boolean) : [];
+  if (!ids.length) throw new Error('Selecciona al menos una cuenta');
+  const demo = Boolean(p.demo);
+  const flag = demo ? 1 : 0;
+  let updated = 0;
+  const names = [];
+  for (const id of ids) {
+    const acc = db.prepare('SELECT * FROM accounts WHERE id = ?').get(id);
+    if (!acc) continue;
+    db.prepare('UPDATE accounts SET is_demo = ? WHERE id = ?').run(flag, acc.id);
+    db.prepare('UPDATE custom_orders SET is_demo = ? WHERE account_id = ? OR cuenta = ?').run(flag, acc.id, acc.nombre);
+    db.prepare('UPDATE shipments SET is_demo = ? WHERE account_id = ? OR cuenta = ?').run(flag, acc.id, acc.nombre);
+    db.prepare('UPDATE quotes SET is_demo = ? WHERE account_id = ? OR cuenta = ?').run(flag, acc.id, acc.nombre);
+    updated += 1;
+    names.push(acc.nombre);
+  }
+  return { ok: true, updated, names, demo, counts: demoCounts() };
+}
+
+/** Usuario activo para asignar una cuenta o una venta. */
+function resolveOwner(ownerId, session) {
+  let id = String(ownerId || '');
+  let row = id ? users.findById(id) : null;
+  if ((!row || !row.activo) && session && session.user) {
+    row = users.findById(session.user.id);
+  }
+  if (!row || !row.activo) return { id: '', nombre: 'Sin asignar', avatar: '—' };
+  return { id: row.id, nombre: row.nombre || row.usuario, avatar: initialsOf(row.nombre || row.usuario) };
+}
+
+/* Alta manual de una cuenta. En simulación nace como dato de prueba. */
+function createAccount(payload, session) {
   const p = payload || {};
   const nombre = String(p.nombre || p.cuenta || '').trim();
   if (nombre.length < 2) throw new Error('Escribe el nombre de la cuenta');
 
   const zip = String(p.zip || '').replace(/[^0-9]/g, '').slice(0, 5);
   const id = `CTE-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 90 + 10)}`;
+  const owner = resolveOwner(p.ownerId, session);
+  const demo = realMode() ? 0 : 1;
   db.prepare(`INSERT INTO accounts
       (id, nombre, industria, tamano, direccion, ciudad, estado, zip, contacto, telefono,
-       salud, arr, riesgo, owner, created_at, is_demo)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 0)`)
+       salud, arr, riesgo, owner, owner_id, created_at, is_demo)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`)
     .run(
       id, nombre,
       text(p.industria, 80), text(p.tamano, 40), text(p.direccion, 160),
       text(p.ciudad, 80), text(p.estado, 10).toUpperCase(), zip,
       text(p.contacto, 120), text(p.telefono, 40),
       Math.min(100, Math.max(0, num(p.salud) || 60)),
-      text(p.riesgo, 40) || 'Medio', text(p.owner, 80) || 'Administrador', nowIso()
+      text(p.riesgo, 40) || 'Medio', owner.nombre, owner.id, nowIso(), demo
     );
 
   return {
@@ -861,7 +957,8 @@ function createAccount(payload) {
       salud: Math.min(100, Math.max(0, num(p.salud) || 60)),
       arr: 0,
       riesgo: text(p.riesgo, 40) || 'Medio',
-      owner: text(p.owner, 80) || 'Administrador'
+      owner: owner.nombre,
+      ownerId: owner.id
     }
   };
 }
@@ -924,7 +1021,7 @@ function orderSort(a, b) {
 }
 
 function allOrders() {
-  return db.prepare('SELECT * FROM custom_orders').all().map(orderView).sort(orderSort);
+  return db.prepare('SELECT * FROM custom_orders' + realOnly()).all().map(orderView).sort(orderSort);
 }
 
 function materialsFrom(orders) {
@@ -965,7 +1062,7 @@ function inventoryData() {
   const orders = allOrders();
   const abiertos = orders.filter((o) => o.estado !== 'Enviado' && o.estado !== 'Cancelado');
   const materials = materialsFrom(abiertos);
-  const shipments = db.prepare('SELECT * FROM shipments ORDER BY created_at DESC').all().map(shipmentView);
+  const shipments = db.prepare('SELECT * FROM shipments' + realOnly() + ' ORDER BY created_at DESC').all().map(shipmentView);
   const enTransito = shipments.filter((s) => s.estado === 'En tránsito').length;
   return {
     shipments,
@@ -991,7 +1088,10 @@ function inventoryData() {
 }
 
 function findOrder(id) {
-  return db.prepare('SELECT * FROM custom_orders WHERE id = ?').get(String(id || ''));
+  const row = db.prepare('SELECT * FROM custom_orders WHERE id = ?').get(String(id || ''));
+  if (!row) return null;
+  if (realMode() && row.is_demo) return null;
+  return row;
 }
 
 function customOrderDetail(payload) {
@@ -1039,12 +1139,13 @@ function createCustomOrder(payload) {
   const id = nextId('custom_orders', 'PED');
   const now = nowIso();
   const imagen = validImage(p.imagenData || p.imagen);
+  const demo = account && account.is_demo ? 1 : (realMode() ? 0 : 1);
 
   db.prepare(`
     INSERT INTO custom_orders (id, numero, account_id, cuenta, contacto, telefono, producto, material,
       detalle, cantidad, precio, anticipo, estado, prioridad, fecha_compromiso, imagen, boceto, notas,
-      origen, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      origen, is_demo, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     id, `#${id}`, account ? account.id : '', cuenta,
     text(p.contacto || (account ? account.contacto : ''), 200),
@@ -1053,7 +1154,7 @@ function createCustomOrder(payload) {
     Math.max(1, num(p.cantidad) || 1), Math.max(0, num(p.precio)), Math.max(0, num(p.anticipo)),
     estado, prioridad, dateOnly(p.fecha_compromiso), imagen,
     text(p.boceto, 2000), text(p.notas, 2000), text(p.origen, 60) || 'Manual',
-    now, now
+    demo, now, now
   );
 
   return { ok: true, order: orderView(findOrder(id)), warning: '' };
@@ -1172,7 +1273,7 @@ function quoteView(row) {
 }
 
 function quotesData() {
-  const rows = db.prepare('SELECT * FROM quotes ORDER BY created_at DESC').all();
+  const rows = db.prepare('SELECT * FROM quotes' + realOnly() + ' ORDER BY created_at DESC').all();
   return {
     quotes: rows.map((q) => {
       const view = quoteView(q);
@@ -1191,9 +1292,16 @@ function quotesData() {
   };
 }
 
+function findQuote(id) {
+  const row = db.prepare('SELECT * FROM quotes WHERE id = ?').get(String(id || ''));
+  if (!row) return null;
+  if (realMode() && row.is_demo) return null;
+  return row;
+}
+
 function quoteDetail(payload) {
   const id = String((payload && payload.id) || payload || '');
-  const row = db.prepare('SELECT * FROM quotes WHERE id = ?').get(id);
+  const row = findQuote(id);
   if (!row) throw new Error('Cotización no encontrada');
   return quoteView(row);
 }
@@ -1210,19 +1318,20 @@ function createQuote(payload) {
   const numero = `#QT-${id.slice(4)}`;
   const now = nowIso();
   const validez = new Date(Date.now() + 30 * 86400000).toISOString();
+  const demo = account && account.is_demo ? 1 : (realMode() ? 0 : 1);
 
   db.prepare(`
-    INSERT INTO quotes (id, numero, cuenta, account_id, estado, descuento, envio, moneda, validez, firmante, created_at, updated_at)
-    VALUES (?, ?, ?, ?, 'borrador', 0, 0, 'USD', ?, ?, ?, ?)`
+    INSERT INTO quotes (id, numero, cuenta, account_id, estado, descuento, envio, moneda, validez, firmante, is_demo, created_at, updated_at)
+    VALUES (?, ?, ?, ?, 'borrador', 0, 0, 'USD', ?, ?, ?, ?, ?)`
   ).run(id, numero, cuenta, account ? account.id : '', validez,
-    text(p.firmante || (account ? account.contacto : '')), now, now);
+    text(p.firmante || (account ? account.contacto : '')), demo, now, now);
 
   return { ok: true, quote: quoteView(db.prepare('SELECT * FROM quotes WHERE id = ?').get(id)) };
 }
 
 function addQuoteItem(payload) {
   const p = payload || {};
-  const quote = db.prepare('SELECT * FROM quotes WHERE id = ?').get(String(p.quoteId || ''));
+  const quote = findQuote(p.quoteId);
   if (!quote) throw new Error('Cotización no encontrada');
   const order = findOrder(p.orderId);
   if (!order) throw new Error('Pedido no encontrado');
@@ -1244,7 +1353,7 @@ function addQuoteItem(payload) {
 
 function saveQuote(payload) {
   const p = payload || {};
-  const quote = db.prepare('SELECT * FROM quotes WHERE id = ?').get(String(p.id || ''));
+  const quote = findQuote(p.id);
   if (!quote) throw new Error('Cotización no encontrada');
 
   const sets = [];
@@ -1267,7 +1376,7 @@ function saveQuote(payload) {
 
 function sendQuote(payload) {
   const p = payload || {};
-  const quote = db.prepare('SELECT * FROM quotes WHERE id = ?').get(String(p.id || ''));
+  const quote = findQuote(p.id);
   if (!quote) throw new Error('Cotización no encontrada');
   db.prepare("UPDATE quotes SET estado = 'enviada_firma', updated_at = ? WHERE id = ?").run(nowIso(), quote.id);
   return { ok: true, quote: quoteView(db.prepare('SELECT * FROM quotes WHERE id = ?').get(quote.id)) };
@@ -1278,7 +1387,7 @@ function sendQuote(payload) {
 function deleteQuote(payload) {
   const p = payload || {};
   const id = String(p.id || p.quoteId || '');
-  const quote = db.prepare('SELECT * FROM quotes WHERE id = ?').get(id);
+  const quote = findQuote(id);
   if (!quote) throw new Error('Cotización no encontrada');
   db.prepare('DELETE FROM quote_items WHERE quote_id = ?').run(quote.id);
   db.prepare('DELETE FROM quotes WHERE id = ?').run(quote.id);
@@ -1341,15 +1450,16 @@ function createShipment(payload) {
   const pesoTexto = `${round2(peso)} kg${medidas ? ' · ' + medidas : ''}`;
   const destino = `${ciudad}, ${estadoGeo} ${zip}`;
   const now = nowIso();
+  const demo = picked.some((x) => x.order.is_demo) ? 1 : (realMode() ? 0 : 1);
 
   db.prepare(`
     INSERT INTO shipments (id, numero, account_id, cuenta, contacto, direccion, ciudad, estado_geo, zip,
-      transportista, servicio, guia, estado, items, peso, destino, eta, valor, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'En tránsito', ?, ?, ?, ?, ?, ?)`
+      transportista, servicio, guia, estado, items, peso, destino, eta, valor, is_demo, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'En tránsito', ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     id, `#${id}`, account ? account.id : '', text(p.cliente || (account ? account.nombre : ''), 200),
     text(p.contacto || (account ? account.contacto : ''), 200), direccion, ciudad, estadoGeo, zip,
-    carrier, servicio, guia, items, pesoTexto, destino, eta, valor, now
+    carrier, servicio, guia, items, pesoTexto, destino, eta, valor, demo, now
   );
 
   db.prepare('INSERT INTO shipment_events (shipment_id, titulo, detalle, fecha) VALUES (?, ?, ?, ?)')
@@ -1365,7 +1475,7 @@ function createShipment(payload) {
 function shipmentData(payload) {
   const id = String((payload && payload.id) || payload || '');
   const row = db.prepare('SELECT * FROM shipments WHERE id = ?').get(id);
-  if (!row) throw new Error('Envío no encontrado');
+  if (!row || (realMode() && row.is_demo)) throw new Error('Envío no encontrado');
   const s = shipmentView(row);
   const settings = publicSettings();
   const url = trackingUrl(s.transportista, s.guia);
@@ -1440,25 +1550,62 @@ function catalogByProduct() {
   return map;
 }
 
+const AREA_LABELS = { ventas: 'Ventas', bodega: 'Bodega', trafico: 'Tráfico', publicidad: 'Publicidad', direccion: 'Dirección' };
+const ROLE_AREA = { super: 'direccion', admin: 'direccion', ventas: 'ventas', operaciones: 'bodega', lectura: 'ventas' };
+
+function areaForRole(rol) {
+  return ROLE_AREA[String(rol || '')] || 'ventas';
+}
+
+/**
+ * El equipo son los usuarios activos del CRM. Las cuotas se guardan en
+ * teamData por id de usuario; también se conservan comerciales externos
+ * (cuentas antiguas) que tengan meta o ventas.
+ */
 function sellerRoster() {
   const team = sectionOf('teamData');
   const members = Array.isArray(team.members) ? team.members : [];
+  const quotaById = {};
+  const quotaByName = {};
+  members.forEach((m) => {
+    if (!m) return;
+    if (m.id) quotaById[String(m.id)] = m;
+    if (m.nombre) quotaByName[normKey(m.nombre)] = m;
+  });
   const map = {};
+  users.listUsers().filter((u) => u.activo).forEach((u) => {
+    const quota = quotaById[u.id] || quotaByName[normKey(u.nombre)];
+    const area = areaForRole(u.rol);
+    map[u.id] = {
+      id: u.id,
+      nombre: u.nombre,
+      rol: u.rolLabel,
+      avatar: u.avatar,
+      meta: quota ? num(quota.meta) : 0,
+      area,
+      areaLabel: AREA_LABELS[area] || 'Ventas',
+      sales: true,
+      user: true
+    };
+  });
   members.forEach((m) => {
     if (!m || !m.nombre) return;
-    const row = {
-      id: m.id || 'OWN-' + normKey(m.nombre).replace(/[^a-z0-9]+/g, '-'),
+    if (m.id && map[m.id]) return;
+    const nameKey = normKey(m.nombre);
+    if (Object.keys(map).some((k) => normKey(map[k].nombre) === nameKey)) return;
+    const areaKey = normKey(m.areaLabel || m.area);
+    const area = ['bodega', 'trafico', 'publicidad', 'direccion'].indexOf(areaKey) >= 0 ? areaKey : 'ventas';
+    const id = m.id || 'OWN-' + nameKey.replace(/[^a-z0-9]+/g, '-');
+    map[id] = {
+      id,
       nombre: m.nombre,
       rol: m.rol || 'Comercial',
       avatar: m.avatar || initialsOf(m.nombre),
       meta: num(m.meta),
-      area: m.areaLabel || ''
+      area,
+      areaLabel: m.areaLabel || AREA_LABELS[area] || 'Ventas',
+      sales: true
     };
-    // Solo el área comercial entra en la lista por defecto: bodega, tráfico y
-    // publicidad no llevan meta de ventas. El resto se usa para nombre y rol.
-    const area = normKey(m.areaLabel || m.area);
-    const isSales = !area || area === 'ventas' || area === 'comercial' || num(m.meta) > 0;
-    map[normKey(m.nombre)] = Object.assign(row, { sales: isSales });
   });
   return map;
 }
@@ -1469,12 +1616,12 @@ function sellerRoster() {
  * (teamData) y el comercial asignado de la cuenta (accounts.owner).
  */
 function buildAnalytics() {
-  const shipments = db.prepare('SELECT * FROM shipments').all().map(shipmentView);
+  const shipments = db.prepare('SELECT * FROM shipments' + realOnly()).all().map(shipmentView);
   const events = {};
   for (const ev of db.prepare('SELECT * FROM shipment_events ORDER BY fecha').all()) {
     (events[ev.shipment_id] = events[ev.shipment_id] || []).push({ titulo: ev.titulo, detalle: ev.detalle, fecha: ev.fecha });
   }
-  const accounts = db.prepare('SELECT * FROM accounts').all();
+  const accounts = db.prepare('SELECT * FROM accounts' + realOnly()).all();
   const accById = {};
   const accByName = {};
   accounts.forEach((a) => {
@@ -1482,9 +1629,23 @@ function buildAnalytics() {
     accByName[normKey(a.nombre)] = a;
   });
 
+  // El equipo sale de Usuarios; la cuenta asignada resuelve el comercial.
+  const roster = sellerRoster();
+  const userByName = {};
+  Object.keys(roster).forEach((key) => {
+    if (roster[key].user) userByName[normKey(roster[key].nombre)] = roster[key];
+  });
+
   const ownerOf = (shipment) => {
     const acc = shipment.accountId ? accById[shipment.accountId] : accByName[normKey(shipment.cuenta)];
-    return acc && acc.owner ? acc.owner : '';
+    if (!acc) return { id: '', nombre: '' };
+    if (acc.owner_id) {
+      const u = users.findById(acc.owner_id);
+      if (u && u.activo) return { id: u.id, nombre: u.nombre || u.usuario };
+    }
+    const byName = userByName[normKey(acc.owner)];
+    if (byName) return { id: byName.id, nombre: byName.nombre };
+    return { id: '', nombre: acc.owner || '' };
   };
 
   const catalog = catalogByProduct();
@@ -1492,17 +1653,20 @@ function buildAnalytics() {
   const sales = shipments.filter((s) => !skip.test(String(s.estado || '')));
   const total = round2(sales.reduce((sum, s) => sum + num(s.valor), 0));
 
-  const roster = sellerRoster();
   const sellers = {};
   const sellerKey = (nombre) => normKey(nombre) || 'sin asignar';
-  const touchSeller = (nombre) => {
-    const key = sellerKey(nombre);
+  const touchSeller = (nombre, ownerId) => {
+    let key = ownerId ? String(ownerId) : sellerKey(nombre);
+    let known = ownerId ? roster[key] : null;
+    if (!known && nombre) {
+      const byName = Object.keys(roster).find((k) => normKey(roster[k].nombre) === normKey(nombre));
+      if (byName) { key = byName; known = roster[byName]; }
+    }
     if (sellers[key]) return sellers[key];
-    const known = nombre ? roster[sellerKey(nombre)] : null;
     const label = nombre || 'Sin asignar';
     sellers[key] = {
       id: known ? known.id : 'OWN-' + key.replace(/[^a-z0-9]+/g, '-'),
-      nombre: label,
+      nombre: known ? known.nombre : label,
       rol: known ? known.rol : '',
       avatar: known ? known.avatar : initialsOf(label),
       meta: known ? known.meta : 0,
@@ -1512,15 +1676,15 @@ function buildAnalytics() {
     };
     return sellers[key];
   };
-  // Los del área comercial aparecen aunque todavía no tengan ventas.
-  Object.keys(roster).forEach((key) => { if (roster[key].sales) touchSeller(roster[key].nombre); });
+  // Todo usuario activo aparece aunque todavía no tenga ventas.
+  Object.keys(roster).forEach((key) => { if (roster[key].sales) touchSeller(roster[key].nombre, roster[key].id); });
 
   const zonesMap = {};
   const citiesMap = {};
 
   sales.forEach((s) => {
     const owner = ownerOf(s);
-    const seller = touchSeller(owner);
+    const seller = touchSeller(owner.nombre, owner.id);
     seller.logrado = round2(seller.logrado + num(s.valor));
     seller.pedidos += 1;
 
@@ -1552,7 +1716,7 @@ function buildAnalytics() {
     });
     cityRow.valor = round2(cityRow.valor + num(s.valor));
     cityRow.pedidos += 1;
-    const sellerNamed = owner || 'Sin asignar';
+    const sellerNamed = seller.nombre || 'Sin asignar';
     const cSeller = cityRow.vendedores[sellerKey(sellerNamed)] || (cityRow.vendedores[sellerKey(sellerNamed)] = { nombre: sellerNamed, valor: 0, pedidos: 0 });
     cSeller.valor = round2(cSeller.valor + num(s.valor));
     cSeller.pedidos += 1;
@@ -1561,7 +1725,7 @@ function buildAnalytics() {
       id: s.id,
       numero: s.numero,
       cliente: s.cuenta || 'Cliente',
-      comercial: owner || 'Sin asignar',
+      comercial: seller.nombre || 'Sin asignar',
       transportista: s.transportista || '',
       servicio: s.servicio || '',
       guia: s.guia || '',
@@ -1728,8 +1892,307 @@ function analyticsData() {
   return buildAnalytics().analytics;
 }
 
+/* ------------------------------------------------------------------ */
+/* Centro de mando en modo real                                        */
+/* ------------------------------------------------------------------ */
+
+const STAGE_NAMES = {
+  calificacion: 'Calificación IA',
+  descubrimiento: 'Descubrimiento',
+  propuesta: 'Propuesta',
+  negociacion: 'Negociación',
+  ganado: 'Ganada',
+  cerrado: 'Cerrada',
+  perdido: 'Perdida'
+};
+
+function pipelineDeals() {
+  const data = sectionOf('pipelineData');
+  const stages = Array.isArray(data.stages) ? data.stages : [];
+  const out = [];
+  stages.forEach((stage) => {
+    const name = String(stage.nombre || STAGE_NAMES[stage.id] || stage.id);
+    const key = normKey(name + ' ' + stage.id);
+    const won = /ganad|cerrad|won|exito|exitosa/.test(key);
+    const lost = /perdid|lost|cancel/.test(key);
+    (stage.deals || []).forEach((deal) => {
+      out.push(Object.assign({}, deal, {
+        etapa: stage.id,
+        etapaNombre: name,
+        conv: num(stage.conv),
+        won,
+        lost
+      }));
+    });
+  });
+  return out;
+}
+
+function probabilityOf(deal) {
+  const value = deal.probabilidad !== undefined ? deal.probabilidad : deal.conv;
+  return Math.max(0, Math.min(100, num(value)));
+}
+
+function realDashboardData() {
+  const analytics = buildAnalytics().analytics;
+  const accounts = db.prepare('SELECT * FROM accounts' + realOnly()).all();
+  const allDeals = pipelineDeals();
+  const openDeals = allDeals.filter((d) => !d.won && !d.lost);
+  const closedDeals = allDeals.filter((d) => d.won || d.lost);
+  const wonDeals = closedDeals.filter((d) => d.won);
+
+  const pipelineWeighted = round2(openDeals.reduce((sum, d) => sum + num(d.valor) * probabilityOf(d) / 100, 0));
+  const conversion = closedDeals.length ? round2((wonDeals.length / closedDeals.length) * 100) : 0;
+  const dias = wonDeals.map((d) => num(d.dias)).filter((d) => d > 0);
+  const cycleDays = dias.length
+    ? Math.max(1, Math.round(dias.reduce((a, b) => a + b, 0) / dias.length))
+    : analytics.kpis.velocity;
+
+  const now = new Date();
+  const qStartMonth = Math.floor(now.getMonth() / 3) * 3;
+  const qStart = Date.UTC(now.getFullYear(), qStartMonth, 1);
+  const qEnd = Date.UTC(now.getFullYear(), qStartMonth + 3, 1);
+  const shipments = db.prepare('SELECT * FROM shipments' + realOnly()).all();
+  const closedQ4 = round2(shipments.reduce((sum, s) => {
+    const t = new Date(s.created_at).getTime();
+    return t >= qStart && t < qEnd ? sum + num(s.valor) : sum;
+  }, 0));
+  const closedMetaPct = analytics.kpis.meta > 0 ? round2((closedQ4 / analytics.kpis.meta) * 100) : 0;
+
+  const riskAccounts = accounts.filter((a) => Number(a.salud) > 0 && Number(a.salud) < 50);
+  const riskValue = round2(riskAccounts.reduce((sum, a) => sum + num(a.arr), 0));
+
+  const buckets = { high: 0, mid: 0, low: 0 };
+  openDeals.forEach((d) => {
+    const p = probabilityOf(d);
+    const value = num(d.valor);
+    if (p >= 70) buckets.high = round2(buckets.high + value);
+    else if (p >= 40) buckets.mid = round2(buckets.mid + value);
+    else buckets.low = round2(buckets.low + value);
+  });
+  const healthTotal = round2(buckets.high + buckets.mid + buckets.low);
+  const healthScore = healthTotal > 0
+    ? round2(((buckets.high * 0.92 + buckets.mid * 0.55 + buckets.low * 0.18) / healthTotal) * 100)
+    : 0;
+
+  const priority = openDeals.slice()
+    .sort((a, b) => num(b.score) - num(a.score) || num(b.valor) - num(a.valor))
+    .slice(0, 6)
+    .map((d) => ({
+      id: d.id,
+      cuenta: d.cuenta || '',
+      accountId: d.accountId || '',
+      etapa: d.etapa,
+      etapaNombre: d.etapaNombre,
+      valor: num(d.valor),
+      score: Math.max(0, Math.min(100, num(d.score))),
+      owner: d.owner || ''
+    }));
+
+  const risky = openDeals
+    .filter((d) => num(d.valor) > 0 && probabilityOf(d) < 50)
+    .sort((a, b) => probabilityOf(a) - probabilityOf(b) || num(b.valor) - num(a.valor))[0];
+  let risk = null;
+  if (risky) {
+    const acc = accounts.find((a) => a.id === risky.accountId) || accounts.find((a) => normKey(a.nombre) === normKey(risky.cuenta));
+    const contact = acc ? acc.contacto : '';
+    risk = {
+      cuenta: risky.cuenta || (acc ? acc.nombre : 'Oportunidad'),
+      valor: num(risky.valor),
+      detalle: 'Probabilidad ' + probabilityOf(risky) + '% en ' + risky.etapaNombre +
+        (contact ? ' · Contacto: ' + contact : '') + '. Conviene revisar el siguiente paso.',
+      dias: num(risky.dias) || 0,
+      contacto: contact,
+      draftId: ''
+    };
+  }
+
+  const months = [];
+  for (let i = -3; i <= 4; i += 1) {
+    const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
+    months.push({
+      year: d.getFullYear(),
+      month: d.getMonth(),
+      index: d.getFullYear() * 12 + d.getMonth(),
+      label: d.toLocaleDateString('es-MX', { month: 'short', year: '2-digit' })
+    });
+  }
+  const shipmentByMonth = {};
+  shipments.forEach((s) => {
+    const d = new Date(s.created_at);
+    if (Number.isNaN(d.getTime())) return;
+    const key = d.getFullYear() + '-' + d.getMonth();
+    shipmentByMonth[key] = round2((shipmentByMonth[key] || 0) + num(s.valor));
+  });
+  const openByMonth = {};
+  openDeals.forEach((d) => {
+    if (!d.cierre_estimado) return;
+    const date = new Date(d.cierre_estimado);
+    if (Number.isNaN(date.getTime())) return;
+    const key = date.getFullYear() + '-' + date.getMonth();
+    openByMonth[key] = round2((openByMonth[key] || 0) + num(d.valor) * probabilityOf(d) / 100);
+  });
+  const currentIndex = now.getFullYear() * 12 + now.getMonth();
+  const forecast = {
+    labels: months.map((m) => m.label),
+    actual: months.map((m) => {
+      const key = m.year + '-' + m.month;
+      return m.index > currentIndex ? null : round2(shipmentByMonth[key] || 0);
+    }),
+    forecast: months.map((m) => {
+      const key = m.year + '-' + m.month;
+      return m.index < currentIndex ? null : round2(openByMonth[key] || 0);
+    })
+  };
+
+  return {
+    ok: true,
+    source: 'inventario+pipeline',
+    kpis: {
+      closedQ4,
+      closedMetaPct,
+      pipelineWeighted,
+      pipelineCount: openDeals.length,
+      conversion,
+      cycleDays,
+      riskAccounts: riskAccounts.length,
+      riskValue
+    },
+    forecast,
+    health: {
+      score: healthScore,
+      high: buckets.high,
+      mid: buckets.mid,
+      low: buckets.low,
+      total: healthTotal
+    },
+    priority,
+    risk
+  };
+}
+
 function citySalesData() {
   return buildAnalytics().citySales;
+}
+
+/* Buscador global en modo real: cuentas, oportunidades y cotizaciones. */
+function realGlobalSearch(payload, session) {
+  const raw = typeof payload === 'string' ? payload : String((payload && (payload.q || payload.query)) || '');
+  const needle = normKey(raw);
+  const empty = { accounts: [], deals: [], contacts: [], quotes: [] };
+  if (!needle) return empty;
+  const actor = session && session.user;
+  const matches = function (value) { return normKey(value).indexOf(needle) !== -1; };
+  const accountsOut = [];
+  const dealsOut = [];
+  const contactsOut = [];
+  const quotesOut = [];
+
+  if (users.canAccess(actor, ['account'])) {
+    const accounts = db.prepare('SELECT * FROM accounts' + realOnly()).all();
+    accounts.forEach((a) => {
+      if (matches([a.nombre, a.industria, a.ciudad, a.estado, a.contacto].join(' '))) {
+        accountsOut.push({
+          id: a.id,
+          nombre: a.nombre,
+          meta: [a.industria, a.ciudad, a.estado].filter(Boolean).join(' · ')
+        });
+      }
+      if (a.contacto && matches(a.contacto + ' ' + a.nombre)) {
+        contactsOut.push({ id: a.id, nombre: a.contacto, meta: 'Contacto · ' + a.nombre });
+      }
+    });
+  }
+
+  if (users.canAccess(actor, ['pipeline'])) {
+    pipelineDeals().forEach((d) => {
+      if (!d.accountId) return;
+      if (matches([d.cuenta, d.owner].join(' '))) {
+        dealsOut.push({ id: d.accountId, nombre: d.cuenta || 'Oportunidad', meta: d.etapaNombre + ' · ' + moneyShort(d.valor) });
+      }
+    });
+  }
+
+  if (users.canAccess(actor, ['quotes'])) {
+    db.prepare('SELECT * FROM quotes' + realOnly() + ' ORDER BY created_at DESC').all().forEach((row) => {
+      const v = quoteView(row);
+      if (matches(v.numero + ' ' + v.cuenta)) {
+        quotesOut.push({ id: v.id, nombre: v.numero, meta: v.cuenta + ' · ' + moneyShort(v.total) });
+      }
+    });
+  }
+
+  return {
+    accounts: accountsOut.slice(0, 8),
+    deals: dealsOut.slice(0, 8),
+    contacts: contactsOut.slice(0, 8),
+    quotes: quotesOut.slice(0, 8)
+  };
+}
+
+/* Audiencias reales para exportar desde cuentas y envíos. */
+function realAudienceData() {
+  const accounts = db.prepare('SELECT * FROM accounts' + realOnly()).all();
+  const shipments = db.prepare('SELECT * FROM shipments' + realOnly()).all();
+  const byAccount = {};
+  shipments.forEach((s) => {
+    const key = s.account_id || normKey(s.cuenta);
+    const row = byAccount[key] || (byAccount[key] = {
+      pedidos: 0, valor: 0, primera: '', ultima: '', productos: {}, ciudad: '', estado: '', zip: ''
+    });
+    row.pedidos += 1;
+    row.valor = round2(row.valor + num(s.valor));
+    if (!row.primera || s.created_at < row.primera) row.primera = s.created_at;
+    if (!row.ultima || s.created_at > row.ultima) row.ultima = s.created_at;
+    shipmentProducts(s.items).forEach((p) => { row.productos[p.nombre] = 1; });
+    if (!row.ciudad) { row.ciudad = s.ciudad || ''; row.estado = s.estado_geo || ''; row.zip = s.zip || ''; }
+  });
+  const rows = accounts.map((a) => {
+    const stats = byAccount[a.id] || byAccount[normKey(a.nombre)] || {};
+    const owner = ownerIdentity(a);
+    return {
+      id: 'CON-' + a.id,
+      nombre: a.contacto || a.nombre,
+      email: '',
+      telefono: a.telefono || '',
+      cargo: '',
+      rol: 'Principal',
+      postura: 'Neutral',
+      accountId: a.id,
+      cuenta: a.nombre,
+      industria: a.industria || '',
+      dominio: '',
+      owner: owner.nombre || '',
+      ciudad: a.ciudad || '',
+      estado: a.estado || '',
+      zip: a.zip || '',
+      ciudadEnvio: stats.ciudad || a.ciudad || '',
+      estadoEnvio: stats.estado || a.estado || '',
+      zipEnvio: stats.zip || a.zip || '',
+      pedidos: stats.pedidos || 0,
+      valor: round2(stats.valor || 0),
+      primera: stats.primera || '',
+      ultima: stats.ultima || '',
+      productos: Object.keys(stats.productos || {}).join(' | ')
+    };
+  });
+  const estados = Array.from(new Set(shipments.map((s) => s.estado_geo).filter(Boolean))).sort();
+  const productos = Array.from(new Set(
+    shipments.reduce((list, s) => list.concat(shipmentProducts(s.items).map((p) => p.nombre)), [])
+  )).sort();
+  return {
+    rows,
+    generatedAt: nowIso(),
+    estados,
+    productos,
+    totals: {
+      contactos: rows.length,
+      conEmail: rows.filter((r) => r.email).length,
+      conTelefono: rows.filter((r) => r.telefono).length,
+      conCompras: rows.filter((r) => r.pedidos > 0).length,
+      valor: round2(rows.reduce((sum, r) => sum + r.valor, 0))
+    }
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -1744,8 +2207,8 @@ function dayNumber(value) {
 
 function timelineData() {
   const hoy = dayNumber(new Date().toISOString());
-  const shipments = db.prepare('SELECT * FROM shipments').all().map(shipmentView);
-  const orders = db.prepare('SELECT * FROM custom_orders').all().map(orderSnapshot);
+  const shipments = db.prepare('SELECT * FROM shipments' + realOnly()).all().map(shipmentView);
+  const orders = db.prepare('SELECT * FROM custom_orders' + realOnly()).all().map(orderSnapshot);
 
   const envios = shipments.map((s) => ({
     tipo: 'envio',
@@ -1816,11 +2279,14 @@ function saveUserQuotas(payload) {
     const meta = Math.max(0, num(q.meta));
     let member = members.find((m) => String(m.id) === id);
     if (!member) {
-      const nombre = text(q.nombre, 120);
+      const user = users.findById(id);
+      const nombre = user ? user.nombre : text(q.nombre, 120);
       if (!nombre) return;
+      const area = user ? areaForRole(user.rol) : 'ventas';
       member = {
-        id, nombre, rol: 'Comercial', avatar: initialsOf(nombre), email: '',
-        area: 'ventas', areaLabel: 'Ventas', meta: 0, logrado: 0, pct: 0,
+        id, nombre, rol: user ? user.rolLabel : 'Comercial',
+        avatar: user ? user.avatar : initialsOf(nombre), email: '',
+        area, areaLabel: AREA_LABELS[area] || 'Ventas', meta: 0, logrado: 0, pct: 0,
         pedidos: 0, ciudades: 0, abiertas: 0
       };
       members.push(member);
@@ -1834,6 +2300,146 @@ function saveUserQuotas(payload) {
   }
   writeStateSection('teamData', next);
   return { ok: true, meta: round2(members.reduce((sum, m) => sum + num(m.meta), 0)), members: members.length };
+}
+
+/* Equipo real: usuarios activos del CRM + comerciales externos con ventas. */
+function realTeamData() {
+  const analytics = buildAnalytics().analytics;
+  const usersById = {};
+  users.listUsers().forEach((u) => { usersById[u.id] = u; });
+  const accounts = db.prepare('SELECT * FROM accounts' + realOnly()).all();
+  const openOrders = allOrders().filter((o) => o.estado !== 'Enviado' && o.estado !== 'Cancelado');
+  const openByOwner = {};
+  openOrders.forEach((o) => {
+    const acc = accounts.find((a) => a.id === o.accountId) || accounts.find((a) => normKey(a.nombre) === normKey(o.cuenta));
+    const owner = acc ? ownerIdentity(acc) : { id: '', nombre: '' };
+    const key = owner.id || normKey(owner.nombre);
+    if (key) openByOwner[key] = (openByOwner[key] || 0) + 1;
+  });
+
+  const areas = {};
+  const members = analytics.sellers.map((s) => {
+    const u = usersById[s.id];
+    const area = u ? areaForRole(u.rol) : 'ventas';
+    const bucket = areas[area] || (areas[area] = { key: area, label: AREA_LABELS[area] || 'Ventas', total: 0 });
+    bucket.total += 1;
+    return {
+      id: s.id,
+      nombre: s.nombre,
+      rol: s.rol || (u ? u.rolLabel : 'Comercial'),
+      avatar: u ? u.avatar : initialsOf(s.nombre),
+      email: '',
+      area,
+      areaLabel: AREA_LABELS[area] || 'Ventas',
+      meta: s.meta,
+      logrado: s.logrado,
+      pct: s.pct,
+      pedidos: s.pedidos,
+      ciudades: s.ciudades,
+      abiertas: openByOwner[s.id] || openByOwner[normKey(s.nombre)] || 0,
+      unidades: 0,
+      despachos: s.pedidos,
+      envios: s.pedidos,
+      retrasos: 0,
+      oportunidades: 0,
+      conversion: 0,
+      equipo: area === 'direccion' ? analytics.sellers.length : 0,
+      logrado: area === 'direccion' ? analytics.kpis.closed : s.logrado
+    };
+  });
+  return { ok: true, areas: Object.values(areas), members, total: members.length, source: 'usuarios' };
+}
+
+/** Propietario de una cuenta: usuario asignado o nombre histórico. */
+function ownerIdentity(account) {
+  if (!account) return { id: '', nombre: '' };
+  if (account.owner_id) {
+    const u = users.findById(account.owner_id);
+    if (u && u.activo) return { id: u.id, nombre: u.nombre || u.usuario };
+  }
+  const byName = users.findByUsername(account.owner || '');
+  if (byName && byName.activo) return { id: byName.id, nombre: byName.nombre || byName.usuario };
+  const list = users.listUsers();
+  const match = list.find((u) => normKey(u.nombre) === normKey(account.owner));
+  if (match) return { id: match.id, nombre: match.nombre };
+  return { id: '', nombre: account.owner || '' };
+}
+
+function realMemberProfile(payload) {
+  const p = payload || {};
+  const targetId = String(p.id || '');
+  const targetName = normKey(p.nombre || '');
+  if (!targetId && !targetName) throw new Error('Falta el comercial');
+
+  const accounts = db.prepare('SELECT * FROM accounts' + realOnly()).all();
+  const mineAccounts = accounts.filter((a) => {
+    const owner = ownerIdentity(a);
+    return (targetId && owner.id === targetId) || (!targetId && targetName && normKey(owner.nombre) === targetName);
+  });
+  const accountIds = new Set(mineAccounts.map((a) => a.id));
+  const accountNames = new Set(mineAccounts.map((a) => normKey(a.nombre)));
+  const shipments = db.prepare('SELECT * FROM shipments' + realOnly()).all().map(shipmentView)
+    .filter((s) => (s.accountId && accountIds.has(s.accountId)) || accountNames.has(normKey(s.cuenta)));
+  const orders = allOrders().filter((o) => (o.accountId && accountIds.has(o.accountId)) || accountNames.has(normKey(o.cuenta)));
+  const openOrders = orders.filter((o) => o.estado !== 'Enviado' && o.estado !== 'Cancelado');
+
+  const team = realTeamData();
+  const member = team.members.find((m) => (targetId && m.id === targetId) || (!targetId && normKey(m.nombre) === targetName))
+    || { id: targetId, nombre: p.nombre || 'Comercial', rol: '', avatar: '—', area: 'ventas', areaLabel: 'Ventas', meta: 0, logrado: 0, pct: 0, pedidos: 0, ciudades: 0, abiertas: 0 };
+
+  const ventas = round2(shipments.reduce((sum, s) => sum + num(s.valor), 0));
+  const zonas = {};
+  shipments.forEach((s) => {
+    const key = String(s.estado_geo || '').trim().toUpperCase() || 'Sin estado';
+    const row = zonas[key] || (zonas[key] = { estado: key, valor: 0, pedidos: 0 });
+    row.valor = round2(row.valor + num(s.valor));
+    row.pedidos += 1;
+  });
+  const zoneRows = Object.values(zonas).sort((a, b) => b.valor - a.valor).slice(0, 6)
+    .map((z) => ({ label: z.estado, value: z.valor, money: true, extra: z.pedidos + (z.pedidos === 1 ? ' envío' : ' envíos') }));
+  const orderRows = openOrders.slice(0, 6).map((o) => ({
+    label: o.numero + ' · ' + o.cuenta,
+    value: o.total,
+    money: true,
+    extra: o.estado,
+    warn: o.atrasado
+  }));
+  const accountRows = mineAccounts.slice(0, 6).map((a) => ({
+    label: a.nombre,
+    value: round2(Number(a.arr) || 0),
+    money: true,
+    extra: a.ciudad || a.estado || ''
+  }));
+
+  const timeline = [];
+  shipments.slice(0, 8).forEach((s) => timeline.push({
+    titulo: 'Envío ' + s.numero + ' · ' + s.cuenta,
+    detalle: s.guia + ' · ' + s.estado,
+    fecha: s.created_at
+  }));
+  orders.slice(0, 8).forEach((o) => timeline.push({
+    titulo: 'Pedido ' + o.numero + ' · ' + o.producto,
+    detalle: o.estado + ' · ' + o.cuenta,
+    fecha: o.updated_at || o.created_at
+  }));
+  timeline.sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+
+  return {
+    ok: true,
+    member,
+    kpis: [
+      { k: 'Ventas cerradas', v: ventas, money: true, hint: shipments.length + (shipments.length === 1 ? ' envío' : ' envíos') },
+      { k: 'Meta del trimestre', v: member.meta, money: true, hint: member.pct + '% cumplido' },
+      { k: 'Pedidos abiertos', v: openOrders.length, hint: 'en producción o agenda' },
+      { k: 'Cuentas asignadas', v: mineAccounts.length, hint: 'cartera actual' }
+    ],
+    sections: [
+      { title: 'Ventas por estado', rows: zoneRows },
+      { title: 'Pedidos abiertos', rows: orderRows },
+      { title: 'Cuentas asignadas', rows: accountRows }
+    ].filter((s) => s.rows.length),
+    timeline: timeline.slice(0, 10)
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -3742,7 +4348,7 @@ function emailStats() {
 function shipmentForEmail(hint) {
   const wanted = String(hint || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
   if (!wanted) return null;
-  const rows = db.prepare('SELECT * FROM shipments ORDER BY created_at DESC').all();
+  const rows = db.prepare('SELECT * FROM shipments' + realOnly() + ' ORDER BY created_at DESC').all();
   return rows.find((r) => {
     const id = String(r.id || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
     const numero = String(r.numero || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
@@ -4423,7 +5029,7 @@ function accountFind(args) {
   if (args.id) return db.prepare('SELECT * FROM accounts WHERE id = ?').get(String(args.id));
   const key = normKey(args.nombre);
   if (!key) return null;
-  const rows = db.prepare('SELECT * FROM accounts ORDER BY nombre COLLATE NOCASE').all();
+  const rows = db.prepare('SELECT * FROM accounts' + realOnly() + ' ORDER BY nombre COLLATE NOCASE').all();
   return rows.find((r) => normKey(r.nombre) === key)
     || rows.find((r) => normKey(r.nombre).indexOf(key) !== -1)
     || null;
@@ -4693,7 +5299,7 @@ function guideForShipment(row) {
 }
 
 function findShipmentForThread(thread, hint) {
-  const rows = db.prepare('SELECT * FROM shipments ORDER BY created_at DESC').all();
+  const rows = db.prepare('SELECT * FROM shipments' + realOnly() + ' ORDER BY created_at DESC').all();
   const wanted = String(hint || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
   if (wanted) {
     const direct = rows.find((r) => {
@@ -4907,11 +5513,11 @@ async function executeAiTool(name, args, actor) {
   }
   switch (name) {
     case 'resumen_negocio': {
-      const orders = db.prepare('SELECT * FROM custom_orders').all().map(orderSnapshot);
+      const orders = db.prepare('SELECT * FROM custom_orders' + realOnly()).all().map(orderSnapshot);
       const byState = {};
       orders.forEach((o) => { byState[o.estado] = (byState[o.estado] || 0) + 1; });
-      const quotes = db.prepare('SELECT * FROM quotes').all().map(quoteView);
-      const shipments = db.prepare('SELECT * FROM shipments').all();
+      const quotes = db.prepare('SELECT * FROM quotes' + realOnly()).all().map(quoteView);
+      const shipments = db.prepare('SELECT * FROM shipments' + realOnly()).all();
       const accounts = accountsList();
       return {
         ok: true,
@@ -4924,7 +5530,7 @@ async function executeAiTool(name, args, actor) {
     }
     case 'listar_pedidos': {
       const limite = Math.min(40, Math.max(1, num(a.limite) || 15));
-      const rows = db.prepare('SELECT * FROM custom_orders ORDER BY id DESC').all()
+      const rows = db.prepare('SELECT * FROM custom_orders' + realOnly() + ' ORDER BY id DESC').all()
         .map(orderSnapshot)
         .filter((o) => !a.estado || String(o.estado).toLowerCase() === String(a.estado).toLowerCase())
         .slice(0, limite);
@@ -4938,7 +5544,7 @@ async function executeAiTool(name, args, actor) {
       const limite = Math.min(60, Math.max(1, num(a.limite) || 20));
       const cuentas = normKey(a.cuenta);
       const estado = normKey(a.estado);
-      const rows = db.prepare('SELECT * FROM quotes ORDER BY created_at DESC').all()
+      const rows = db.prepare('SELECT * FROM quotes' + realOnly() + ' ORDER BY created_at DESC').all()
         .filter((q) => !cuentas || normKey(q.cuenta).indexOf(cuentas) !== -1)
         .filter((q) => !estado || normKey(q.estado) === estado)
         .slice(0, limite)
@@ -4962,7 +5568,7 @@ async function executeAiTool(name, args, actor) {
     }
     case 'analisis_ventas': {
       const por = String(a.agrupar_por || 'estado');
-      const shipments = db.prepare('SELECT * FROM shipments').all();
+      const shipments = db.prepare('SELECT * FROM shipments' + realOnly()).all();
       const groups = {};
       shipments.forEach((s) => {
         const key = por === 'mes'
@@ -5128,7 +5734,7 @@ async function executeAiTool(name, args, actor) {
     case 'listar_envios': {
       const limite = Math.min(60, Math.max(1, num(a.limite) || 20));
       const filtro = normKey(a.estado);
-      const rows = db.prepare('SELECT * FROM shipments ORDER BY created_at DESC').all()
+      const rows = db.prepare('SELECT * FROM shipments' + realOnly() + ' ORDER BY created_at DESC').all()
         .map(shipmentView)
         .filter((s) => !filtro || normKey(s.estado) === filtro)
         .slice(0, limite)
@@ -5737,6 +6343,15 @@ module.exports = {
   saveState,
   createAccount,
   accountDetail,
+  assignableUsers,
+  updateAccountOwner,
+  realDashboardData,
+  realTeamData,
+  realMemberProfile,
+  realAudienceData,
+  realGlobalSearch,
+  demoData,
+  setAccountsDemo,
   setOperationMode,
   aiConfig,
   aiSaveConfig,
