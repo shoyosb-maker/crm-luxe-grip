@@ -5161,6 +5161,8 @@ ZZG7622JJA4ArNlFrnEbWwxKNwDgaJLbG22xtuLCfYlbpQLA6tJwQS4SbhndAdc55IJIAW6DiwAOkQLA
     function closeSheet() {
       if (sheetEl && sheetEl.parentNode) sheetEl.parentNode.removeChild(sheetEl);
       sheetEl = null;
+      var visor = document.getElementById('visor');
+      if (visor) visor.classList.remove('sheet-open');
     }
 
     function showStatePanel(code) {
@@ -5171,6 +5173,8 @@ ZZG7622JJA4ArNlFrnEbWwxKNwDgaJLbG22xtuLCfYlbpQLA6tJwQS4SbhndAdc55IJIAW6DiwAOkQLA
       sheetEl.className = 'state-sheet';
       sheetEl.innerHTML = statePanelHtml(code);
       host.appendChild(sheetEl);
+      var visorEl = document.getElementById('visor');
+      if (visorEl) visorEl.classList.add('sheet-open');
       requestAnimationFrame(function () { if (sheetEl) sheetEl.classList.add('on'); });
       var closeBtn = sheetEl.querySelector('.ss-close');
       if (closeBtn) closeBtn.addEventListener('click', exitState);
