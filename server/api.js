@@ -1947,6 +1947,11 @@ async function runWhatsAppCommand(item) {
   let estado = 'error';
   let meta = '';
   let externo = '';
+  if (publicSettings().dry_run !== false) {
+    // En simulación la respuesta se guarda en el hilo, pero no sale a Meta.
+    waAppendOutgoing(item.threadId, respuesta, 'simulado', 'Modo simulación: la respuesta no salió de Meta.');
+    return;
+  }
   try {
     const envio = await enviarWhatsApp({ telefono: item.telefono, mensaje: respuesta });
     if (envio.ok) {

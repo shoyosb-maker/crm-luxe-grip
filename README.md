@@ -175,8 +175,8 @@ el texto se pasa al agente y su respuesta se devuelve por WhatsApp y queda en el
 | Autorización | Solo los números de esa lista (separados por coma). Cualquier otro número entra como conversación normal y no ejecuta nada |
 | Meta responde rápido | El webhook devuelve `200` al instante; el agente se ejecuta después (`setTimeout`) |
 | Límite | 30 órdenes por hora y número |
-| Registro | La respuesta se guarda como mensaje saliente; si el envío falla queda con estado `error` y el motivo en `meta` |
-| Pruebas | Con el número de prueba de Meta: agrega tu número como destinatario y escríbele |
+| Registro | La respuesta se guarda como mensaje saliente; en simulación queda `simulado` (no sale), y si el envío falla queda `error` con el motivo en `meta` |
+| Pruebas | Con el número de prueba de Meta y el CRM en **modo real**: agrega tu número como destinatario y escríbele |
 
 #### Adjuntos en el chat de IA
 
