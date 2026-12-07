@@ -81,6 +81,8 @@ cambios ya persisten en el servidor.
   [x] nginx instalado y configurado con el sitio luxe-grip.
   [x] HTTP/2 activo (verificado con ALPN "h2").
   [x] Compresión gzip activa (index.html pasa de ~2.2 MB a ~850 KB).
+  [x] Subidas: client_max_body_size 24m en location /api/ para archivos de
+      diseño de hasta 12 MB (base64 ~16 MB).
   [x] Cabeceras de seguridad: X-Content-Type-Options, X-Frame-Options,
       Referrer-Policy. server_tokens off.
   [x] Acceso a /.git bloqueado (403).

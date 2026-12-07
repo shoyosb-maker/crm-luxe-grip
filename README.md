@@ -153,8 +153,10 @@ systemctl restart luxe-grip-api
 - nginx debe permitir subir archivos de hasta 12 MB. Añade en el bloque `server`:
 
 ```nginx
-client_max_body_size 20m;
+client_max_body_size 24m;
 ```
+
+(En producción ya está aplicado en el bloque `location /api/`.)
 
 - En el bloque `location /api/`, reenvía el esquema y la IP real para que la
   cookie salga con `Secure` y el límite de intentos sea por visitante:
