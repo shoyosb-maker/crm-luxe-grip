@@ -11112,7 +11112,7 @@ var qrcode = function() {
           '</div>' +
           panel('tl', 'Metas', 'Q4',
             stat('Cerrado Q4', App.money(k.closed), App.pct(k.achievedPct, 1) + ' de la meta', true) +
-            stat('Meta grupal', App.money(k.meta), d.sellers.length + ' ejecutivos con meta') +
+            stat('Meta grupal', App.money(k.meta), d.sellers.filter(function (s) { return s.meta > 0; }).length + ' ejecutivos con meta') +
             stat('Proyección cierre IA', App.pct(k.projectionPct, 1), App.money(k.projectionAmount) + ' estimados') +
             stat('Velocidad media', k.velocity + ' días', 'ciclo de venta cerrado') +
             stat('Tasa de respuesta', App.pct(k.responseRate, 1), 'cuentas que respondieron') +

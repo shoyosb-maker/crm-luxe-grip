@@ -1087,11 +1087,7 @@ function sellerRoster() {
   const map = {};
   members.forEach((m) => {
     if (!m || !m.nombre) return;
-    // Solo el área comercial: bodega, tráfico y publicidad no llevan meta de ventas.
-    const area = normKey(m.areaLabel || m.area);
-    const isSales = !area || area === 'ventas' || area === 'comercial' || num(m.meta) > 0;
-    if (!isSales) return;
-    map[normKey(m.nombre)] = {
+    const row = {
       id: m.id || 'OWN-' + normKey(m.nombre).replace(/[^a-z0-9]+/g, '-'),
       nombre: m.nombre,
       rol: m.rol || 'Comercial',
@@ -1099,6 +1095,11 @@ function sellerRoster() {
       meta: num(m.meta),
       area: m.areaLabel || ''
     };
+    // Solo el área comercial entra en la lista por defecto: bodega, tráfico y
+    // publicidad no llevan meta de ventas. El resto se usa para nombre y rol.
+    const area = normKey(m.areaLabel || m.area);
+    const isSales = !area || area === 'ventas' || area === 'comercial' || num(m.meta) > 0;
+    map[normKey(m.nombre)] = Object.assign(row, { sales: isSales });
   });
   return map;
 }
@@ -1143,7 +1144,7 @@ function buildAnalytics() {
     sellers[key] = {
       id: known ? known.id : 'OWN-' + key.replace(/[^a-z0-9]+/g, '-'),
       nombre: label,
-      rol: known ? known.rol : 'Sin asignar',
+      rol: known ? known.rol : '',
       avatar: known ? known.avatar : initialsOf(label),
       meta: known ? known.meta : 0,
       logrado: 0,
@@ -1152,8 +1153,8 @@ function buildAnalytics() {
     };
     return sellers[key];
   };
-  // Los del equipo aparecen aunque todavía no tengan ventas.
-  Object.keys(roster).forEach((key) => touchSeller(roster[key].nombre));
+  // Los del área comercial aparecen aunque todavía no tengan ventas.
+  Object.keys(roster).forEach((key) => { if (roster[key].sales) touchSeller(roster[key].nombre); });
 
   const zonesMap = {};
   const citiesMap = {};
