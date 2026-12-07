@@ -18,6 +18,7 @@ const PROVIDERS = {
     keySetting: 'ai_key_deepseek',
     fast: 'deepseek-chat',
     smart: 'deepseek-chat',
+    caps: { vision: false, pdf: false },
     note: 'deepseek-reasoner no admite herramientas; el agente usa deepseek-chat.'
   },
   openai: {
@@ -27,6 +28,7 @@ const PROVIDERS = {
     keySetting: 'ai_key_openai',
     fast: 'gpt-4o-mini',
     smart: 'gpt-4o',
+    caps: { vision: true, pdf: false },
     note: 'gpt-4o-mini para respuestas rápidas y gpt-4o para análisis.'
   },
   anthropic: {
@@ -36,9 +38,66 @@ const PROVIDERS = {
     keySetting: 'ai_key_anthropic',
     fast: 'claude-3-5-haiku-latest',
     smart: 'claude-3-5-sonnet-latest',
-    note: 'Haiku para lo rápido y Sonnet para análisis o tareas largas.'
+    caps: { vision: true, pdf: true },
+    note: 'Haiku para lo rápido y Sonnet para análisis; además lee PDF.'
+  },
+  kimi: {
+    label: 'Kimi (Moonshot)',
+    kind: 'openai',
+    url: 'https://api.moonshot.ai/v1/chat/completions',
+    keySetting: 'ai_key_kimi',
+    fast: 'kimi-k3.1-pro-highspeed',
+    smart: 'kimi-k3.1-pro',
+    caps: { vision: true, pdf: false },
+    note: 'K3.1 Pro: 1M de contexto y visión nativa; highspeed para respuestas rápidas.'
+  },
+  qwen: {
+    label: 'Qwen (Alibaba)',
+    kind: 'openai',
+    url: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions',
+    keySetting: 'ai_key_qwen',
+    fast: 'qwen3.8-flash',
+    smart: 'qwen4-max',
+    caps: { vision: true, pdf: false },
+    note: 'qwen3.8-flash para lo rápido y qwen4-max para análisis; los dos ven imágenes.'
   }
 };
+
+/** Tareas que se pueden mandar a un proveedor distinto. */
+const TASKS = [
+  { id: 'default', label: 'Conversación general', hint: 'El chat y el agente del CRM' },
+  { id: 'fast', label: 'Respuestas rápidas', hint: 'Consultas cortas y acciones simples' },
+  { id: 'smart', label: 'Análisis y razonamiento', hint: 'Informes, comparaciones, planeación' },
+  { id: 'vision', label: 'Imágenes y bocetos', hint: 'Cuando el mensaje trae una imagen' }
+];
+
+function providerList() {
+  return Object.keys(PROVIDERS).map((key) => ({
+    key,
+    label: PROVIDERS[key].label,
+    kind: PROVIDERS[key].kind,
+    fast: PROVIDERS[key].fast,
+    smart: PROVIDERS[key].smart,
+    caps: PROVIDERS[key].caps || { vision: false, pdf: false },
+    note: PROVIDERS[key].note || ''
+  }));
+}
+
+/**
+ * Proveedor para una tarea: el de la tarea si tiene clave; si no, el general;
+ * si tampoco, el primero con clave. Nunca devuelve uno sin clave mientras
+ * haya alguna disponible.
+ */
+function resolveProvider(routes, keysSet, task) {
+  const r = routes || {};
+  const keys = keysSet || {};
+  const intentos = [task, 'default'].filter(Boolean);
+  for (const name of intentos) {
+    if (r[name] && PROVIDERS[r[name]] && keys[r[name]]) return r[name];
+  }
+  const conClave = Object.keys(PROVIDERS).find((k) => keys[k]);
+  return conClave || 'deepseek';
+}
 
 const SMART_HINTS = /analiz|análisis|informe|reporte|estrategia|plan\b|planea|compara|por ?qu[eé]|explica|recomienda|prioriza|optimiza|predice|escenario|presupuesto|diagn[oó]stico|audita|revisa todo|resume/i;
 
@@ -263,4 +322,16 @@ async function runAgent({ provider, apiKey, model, system, history, tools, execu
   return { text: text || 'Sin respuesta del modelo.', steps, usage };
 }
 
-module.exports = { PROVIDERS, providerInfo, pickTier, modelFor, endpoint, runAgent, callModel, messageText };
+module.exports = {
+  PROVIDERS,
+  providerInfo,
+  providerList,
+  resolveProvider,
+  TASKS,
+  pickTier,
+  modelFor,
+  endpoint,
+  runAgent,
+  callModel,
+  messageText
+};

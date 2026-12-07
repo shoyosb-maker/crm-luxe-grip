@@ -523,21 +523,19 @@ function publicSettings() {
     ship_from_email: s.ship_from_email || '',
     ai_provider: s.ai_provider || 'deepseek',
     ai_api_key: s['ai_key_' + (s.ai_provider || 'deepseek')] || '',
-    ai_keys: {
-      deepseek: Boolean(s.ai_key_deepseek),
-      openai: Boolean(s.ai_key_openai),
-      anthropic: Boolean(s.ai_key_anthropic)
-    },
-    ai_keys_masked: {
-      deepseek: maskKey(s.ai_key_deepseek),
-      openai: maskKey(s.ai_key_openai),
-      anthropic: maskKey(s.ai_key_anthropic)
-    },
-    ai_keys_updated: {
-      deepseek: String(s.ai_key_updated_deepseek || ''),
-      openai: String(s.ai_key_updated_openai || ''),
-      anthropic: String(s.ai_key_updated_anthropic || '')
-    },
+    ai_keys: Object.keys(ai.PROVIDERS).reduce(function (acc, key) {
+      acc[key] = Boolean(s[ai.PROVIDERS[key].keySetting]);
+      return acc;
+    }, {}),
+    ai_keys_masked: Object.keys(ai.PROVIDERS).reduce(function (acc, key) {
+      acc[key] = maskKey(s[ai.PROVIDERS[key].keySetting]);
+      return acc;
+    }, {}),
+    ai_keys_updated: Object.keys(ai.PROVIDERS).reduce(function (acc, key) {
+      acc[key] = String(s['ai_key_updated_' + key] || '');
+      return acc;
+    }, {}),
+    ai_routes: aiRoutes(s),
     ai_model_fast: s.ai_model_fast || '',
     ai_model_smart: s.ai_model_smart || ''
   };
@@ -1709,7 +1707,7 @@ const SETTING_KEYS = new Set([
   'ig_account_id', 'ig_token', 'wa_phone_id', 'wa_token', 'wa_command_phones',
   'email_from', 'email_from_name', 'email_user', 'email_host', 'email_port', 'email_reply_to',
   'ship_from_name', 'ship_from_line1', 'ship_from_city', 'ship_from_phone', 'ship_from_email',
-  'ai_provider', 'ai_api_key', 'ai_key_deepseek', 'ai_key_openai', 'ai_key_anthropic',
+  'ai_provider', 'ai_api_key', 'ai_key_deepseek', 'ai_key_openai', 'ai_key_anthropic', 'ai_key_kimi', 'ai_key_qwen',
   'ai_model_fast', 'ai_model_smart'
 ]);
 
@@ -2934,20 +2932,52 @@ function writeStateSection(key, value) {
     .run(key, JSON.stringify(value), nowIso());
 }
 
+function aiKeysSet(s) {
+  const out = {};
+  for (const key of Object.keys(ai.PROVIDERS)) out[key] = Boolean(s[ai.PROVIDERS[key].keySetting]);
+  return out;
+}
+
+/** Reparto por tarea: qué proveedor atiende cada tipo de trabajo. */
+function aiRoutes(s) {
+  const raw = s || rawSettings();
+  let saved = {};
+  try { saved = JSON.parse(raw.ai_routes || '{}') || {}; } catch (err) { saved = {}; }
+  const base = ai.PROVIDERS[raw.ai_provider] ? String(raw.ai_provider) : 'deepseek';
+  const out = {};
+  for (const task of ai.TASKS) {
+    const elegido = saved[task.id];
+    out[task.id] = ai.PROVIDERS[elegido] ? elegido : base;
+  }
+  return out;
+}
+
+/** Modelos por proveedor: { proveedor: { fast, smart } } (vacío = automático). */
+function aiModelOverrides(s) {
+  const raw = s || rawSettings();
+  let saved = {};
+  try { saved = JSON.parse(raw.ai_models || '{}') || {}; } catch (err) { saved = {}; }
+  const out = {};
+  for (const key of Object.keys(ai.PROVIDERS)) {
+    const m = saved[key] || {};
+    out[key] = { fast: String(m.fast || ''), smart: String(m.smart || '') };
+  }
+  return out;
+}
+
 function aiConfigRaw() {
   const s = rawSettings();
-  const provider = ['deepseek', 'openai', 'anthropic'].includes(s.ai_provider) ? s.ai_provider : 'deepseek';
+  const routes = aiRoutes(s);
+  const provider = routes.default;
   const info = ai.providerInfo(provider);
+  const models = aiModelOverrides(s);
   return {
     provider,
     info,
+    routes,
     apiKey: String(s[info.keySetting] || ''),
-    keysSet: {
-      deepseek: Boolean(s.ai_key_deepseek),
-      openai: Boolean(s.ai_key_openai),
-      anthropic: Boolean(s.ai_key_anthropic)
-    },
-    models: { fast: String(s.ai_model_fast || ''), smart: String(s.ai_model_smart || '') }
+    keysSet: aiKeysSet(s),
+    models
   };
 }
 
@@ -2962,44 +2992,67 @@ function maskKey(value) {
 function aiConfig() {
   const s = rawSettings();
   const cfg = aiConfigRaw();
+  const keysMasked = {};
+  const keysUpdated = {};
+  const keysSet = {};
+  for (const key of Object.keys(ai.PROVIDERS)) {
+    const info = ai.PROVIDERS[key];
+    keysSet[key] = Boolean(s[info.keySetting]);
+    keysMasked[key] = maskKey(s[info.keySetting]);
+    keysUpdated[key] = String(s['ai_key_updated_' + key] || '');
+  }
+  const routes = cfg.routes;
+  const porTarea = {};
+  for (const task of ai.TASKS) {
+    porTarea[task.id] = {
+      provider: routes[task.id],
+      model: ai.modelFor(routes[task.id], task.id === 'fast' ? 'fast' : 'smart', cfg.models[routes[task.id]])
+    };
+  }
+  const providerModels = {};
+  for (const key of Object.keys(ai.PROVIDERS)) {
+    providerModels[key] = {
+      fast: ai.modelFor(key, 'fast', cfg.models[key]),
+      smart: ai.modelFor(key, 'smart', cfg.models[key])
+    };
+  }
   return {
     provider: cfg.provider,
     label: cfg.info.label,
     hasKey: Boolean(cfg.apiKey),
-    keysSet: cfg.keysSet,
-    keysMasked: {
-      deepseek: maskKey(s.ai_key_deepseek),
-      openai: maskKey(s.ai_key_openai),
-      anthropic: maskKey(s.ai_key_anthropic)
-    },
-    keysUpdated: {
-      deepseek: String(s.ai_key_updated_deepseek || ''),
-      openai: String(s.ai_key_updated_openai || ''),
-      anthropic: String(s.ai_key_updated_anthropic || '')
-    },
+    keysSet,
+    keysMasked,
+    keysUpdated,
+    routes,
+    tareas: porTarea,
+    tasks: ai.TASKS,
+    providerModels,
     models: {
-      fast: ai.modelFor(cfg.provider, 'fast', cfg.models),
-      smart: ai.modelFor(cfg.provider, 'smart', cfg.models)
+      fast: ai.modelFor(cfg.provider, 'fast', cfg.models[cfg.provider]),
+      smart: ai.modelFor(cfg.provider, 'smart', cfg.models[cfg.provider])
     },
     modelsCustom: cfg.models,
     note: cfg.info.note,
-    providers: Object.keys(ai.PROVIDERS).map((key) => ({
-      key,
-      label: ai.PROVIDERS[key].label,
-      note: ai.PROVIDERS[key].note
+    providers: ai.providerList().map((p) => Object.assign({}, p, {
+      hasKey: keysSet[p.key],
+      masked: keysMasked[p.key],
+      updated: keysUpdated[p.key]
     })),
     tools: AI_TOOLS.map((t) => t.name)
   };
 }
 
 /**
- * Guarda la configuración de IA desde su propia tarjeta: proveedor, clave
- * (o borrado de clave) y modelos. No toca el resto de ajustes.
+ * Guarda la configuración de IA desde su propia tarjeta: claves por
+ * proveedor, reparto por tarea y modelos opcionales.
  */
 function aiSaveConfig(payload) {
   const p = payload || {};
-  const provider = ['deepseek', 'openai', 'anthropic'].includes(String(p.provider))
-    ? String(p.provider) : (rawSettings().ai_provider || 'deepseek');
+  const settings = rawSettings();
+  const actual = aiRoutes(settings);
+  const provider = ai.PROVIDERS[p.provider]
+    ? String(p.provider)
+    : actual.default;
   const slot = ai.providerInfo(provider).keySetting;
   const upsert = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
   const del = db.prepare('DELETE FROM settings WHERE key = ?');
@@ -3016,11 +3069,37 @@ function aiSaveConfig(payload) {
     accion = 'clave guardada';
   }
 
-  upsert.run('ai_provider', provider);
-  if (p.modelFast !== undefined) upsert.run('ai_model_fast', text(p.modelFast, 80));
-  if (p.modelSmart !== undefined) upsert.run('ai_model_smart', text(p.modelSmart, 80));
+  // Reparto por tarea: solo se aceptan proveedores conocidos.
+  const routes = Object.assign({}, actual);
+  if (p.routes && typeof p.routes === 'object') {
+    for (const task of ai.TASKS) {
+      const elegido = String(p.routes[task.id] || '');
+      if (ai.PROVIDERS[elegido]) routes[task.id] = elegido;
+    }
+  }
+  if (p.provider && !p.routes) routes.default = provider;
+  upsert.run('ai_routes', JSON.stringify(routes));
+  upsert.run('ai_provider', routes.default);
 
-  return Object.assign({ ok: true, accion }, aiConfig());
+  // Modelos por proveedor (opcional): { deepseek: { fast, smart } }
+  const overrides = aiModelOverrides(settings);
+  if (p.models && typeof p.models === 'object') {
+    for (const key of Object.keys(ai.PROVIDERS)) {
+      if (!p.models[key]) continue;
+      overrides[key] = {
+        fast: text(p.models[key].fast, 80),
+        smart: text(p.models[key].smart, 80)
+      };
+    }
+  } else if (p.modelFast !== undefined || p.modelSmart !== undefined) {
+    overrides[provider] = {
+      fast: p.modelFast === undefined ? overrides[provider].fast : text(p.modelFast, 80),
+      smart: p.modelSmart === undefined ? overrides[provider].smart : text(p.modelSmart, 80)
+    };
+  }
+  upsert.run('ai_models', JSON.stringify(overrides));
+
+  return Object.assign({ ok: true, accion, provider }, aiConfig());
 }
 
 function orderSnapshot(row) {
@@ -4940,17 +5019,29 @@ async function aiAgent(payload) {
   if (!limpio.length) throw new Error('Escribe un mensaje para la IA');
 
   const cfg = aiConfigRaw();
-  if (!cfg.apiKey) {
-    throw new Error('Falta la API key de IA. Cárgala en Ajustes → Inteligencia artificial (' + cfg.info.label + ').');
+
+  // Reparto por tarea: si el mensaje trae una imagen va al proveedor de
+  // visión; el resto al rápido o al de análisis según lo que se pida.
+  const ids = Array.isArray(p.attachments) ? p.attachments.slice(0, 6) : [];
+  const adjuntos = ids.map(attachmentRow).filter(Boolean);
+  const hayImagen = adjuntos.some((row) => row.kind === 'imagen');
+  const ultimo = ai.messageText(limpio[limpio.length - 1].content);
+  const tier = ai.pickTier(ultimo);
+  const tarea = hayImagen ? 'vision' : tier;
+  const provider = ai.resolveProvider(cfg.routes, cfg.keysSet, tarea);
+  const info = ai.providerInfo(provider);
+  const apiKey = String(rawSettings()[info.keySetting] || '');
+  if (!apiKey) {
+    throw new Error('Falta la API key de IA. Cárgala en Ajustes → Inteligencia artificial (proveedor: ' +
+      info.label + ').');
   }
 
   // Adjuntos del chat: documentos, imágenes y audio.
-  const ids = Array.isArray(p.attachments) ? p.attachments.slice(0, 6) : [];
-  const adjuntos = ids.map(attachmentRow).filter(Boolean);
   const notas = [];
   const partes = [];
-  const puedeVer = cfg.provider === 'openai' || cfg.provider === 'anthropic';
-  const puedePdf = cfg.provider === 'anthropic';
+  const caps = info.caps || {};
+  const puedeVer = Boolean(caps.vision);
+  const puedePdf = Boolean(caps.pdf);
 
   for (const row of adjuntos) {
     if (row.kind === 'documento') {
@@ -4959,7 +5050,7 @@ async function aiAgent(payload) {
           partes.push({ type: 'document', mime: row.mime, base64: fs.readFileSync(path.join(FILES_DIR, row.id + '.' + row.ext)).toString('base64') });
           notas.push('PDF adjunto: "' + row.nombre + '".');
         } else {
-          notas.push('PDF adjunto: "' + row.nombre + '" (el proveedor actual no lee PDF; pide el texto o cambia a Anthropic).');
+          notas.push('PDF adjunto: "' + row.nombre + '" (el proveedor actual no lee PDF; pide el texto o usa Anthropic).');
         }
       } else {
         const texto = attachmentText(row).slice(0, ATTACH_PROMPT_MAX);
@@ -4970,7 +5061,7 @@ async function aiAgent(payload) {
         partes.push({ type: 'image', mime: row.mime, base64: fs.readFileSync(path.join(FILES_DIR, row.id + '.' + row.ext)).toString('base64') });
         notas.push('Imagen adjunta: "' + row.nombre + '".');
       } else {
-        notas.push('Imagen adjunta: "' + row.nombre + '" (el proveedor actual no ve imágenes; usa OpenAI o Anthropic).');
+        notas.push('Imagen adjunta: "' + row.nombre + '" (el proveedor actual no ve imágenes; asigna esa tarea a OpenAI, Anthropic, Kimi o Qwen).');
       }
     } else if (row.kind === 'audio') {
       const tr = await transcribeAudio(row);
@@ -4994,13 +5085,11 @@ async function aiAgent(payload) {
     }
   }
 
-  const ultimo = ai.messageText(limpio[limpio.length - 1].content);
-  const tier = ai.pickTier(ultimo);
-  const model = ai.modelFor(cfg.provider, tier, cfg.models);
+  const model = ai.modelFor(provider, tier, cfg.models[provider]);
 
   const result = await ai.runAgent({
-    provider: cfg.provider,
-    apiKey: cfg.apiKey,
+    provider,
+    apiKey,
     model,
     system: AI_SYSTEM,
     history: limpio,
@@ -5016,10 +5105,11 @@ async function aiAgent(payload) {
   return {
     ok: true,
     reply: result.text,
-    provider: cfg.provider,
-    providerLabel: cfg.info.label,
+    provider,
+    providerLabel: info.label,
     model,
     tier,
+    tarea,
     steps,
     // La interfaz recarga los módulos cuando el agente cambió algo.
     changed: steps.some((s) => s.ok && !AI_READONLY_TOOLS.has(s.name)),
@@ -5030,17 +5120,31 @@ async function aiAgent(payload) {
 async function aiTest(payload) {
   const p = payload || {};
   const cfg = aiConfigRaw();
-  if (!cfg.apiKey) throw new Error('Falta la API key de IA para ' + cfg.info.label);
-  const model = ai.modelFor(cfg.provider, 'fast', cfg.models);
+  // Prueba el proveedor elegido para "Conversación general" (o el indicado).
+  const provider = ai.PROVIDERS[p.provider] ? String(p.provider) : cfg.provider;
+  const info = ai.providerInfo(provider);
+  const apiKey = String(rawSettings()[info.keySetting] || '');
+  if (!apiKey) throw new Error('Falta la API key de IA para ' + info.label);
+
+  const caps = info.caps || {};
+  const model = ai.modelFor(provider, 'fast', cfg.models[provider]);
   const res = await ai.callModel({
-    provider: cfg.provider,
-    apiKey: cfg.apiKey,
+    provider,
+    apiKey,
     model,
     system: 'Responde en español, en una sola frase corta.',
     messages: [{ role: 'user', content: String(p.prompt || 'Confirma en una frase que la conexión funciona y di qué modelo eres.') }],
     tools: []
   });
-  return { ok: true, provider: cfg.provider, providerLabel: cfg.info.label, model, reply: res.text };
+  return {
+    ok: true,
+    provider,
+    providerLabel: info.label,
+    model,
+    vision: Boolean(caps.vision),
+    pdf: Boolean(caps.pdf),
+    reply: res.text
+  };
 }
 
 

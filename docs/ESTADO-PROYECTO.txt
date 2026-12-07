@@ -205,6 +205,11 @@ cambios ya persisten en el servidor.
   [x] Pipeline ya crea y mueve oportunidades reales (persistidas).
   [x] Centro de mando: tarjeta "Diseños de pedidos" con los últimos
       archivos, vista previa y descarga.
+  [x] Varios proveedores de IA con reparto por tarea: DeepSeek, OpenAI,
+      Anthropic, Kimi (Moonshot) y Qwen (Alibaba). En Ajustes se elige qué
+      proveedor atiende conversación general, respuestas rápidas, análisis e
+      imágenes; el agente cae al general si la tarea no tiene clave y avisa
+      cuál respondió (proveedor · modelo · nivel) en el chat.
   [x] Inventario con cuatro formas de ver la lista (Completa, Tarjetas,
       Compacta y Lista) para pedidos y para la torre de envíos; la vista
       elegida se recuerda en el navegador y el buscador y los filtros

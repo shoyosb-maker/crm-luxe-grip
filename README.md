@@ -174,15 +174,24 @@ destino, ETA, estado y valor). Los filtros por estado, el buscador y las accione
 
 ### Agente de IA
 
-- Proveedores: **OpenAI**, **DeepSeek** y **Anthropic** (Ajustes → Inteligencia artificial).
+- Proveedores: **DeepSeek**, **OpenAI**, **Anthropic**, **Kimi (Moonshot)** y **Qwen (Alibaba)**.
   Cada proveedor guarda su propia API key en la tabla `settings` (nunca en el repositorio).
-- La tarjeta **Inteligencia artificial** tiene su propio botón **Guardar IA**: guarda proveedor,
-  clave y modelos sin tocar el resto de ajustes. Muestra la clave enmascarada
+- **Reparto por tarea** (Ajustes → Inteligencia artificial): se elige qué proveedor atiende
+  *Conversación general*, *Respuestas rápidas*, *Análisis y razonamiento* e *Imágenes y
+  bocetos*. Se guarda en `ai_routes` y cada fila muestra el modelo que se usará.
+  Si el proveedor elegido para una tarea no tiene clave, el agente cae al de conversación
+  general y, si tampoco hay, al primer proveedor con clave (`ai.resolveProvider`).
+- Las **imágenes** del chat se mandan al proveedor de visión (`vision`); los **PDF** solo los
+  lee Anthropic; los **audios** se transcriben con Whisper de OpenAI si hay clave de OpenAI.
+- La tarjeta **Inteligencia artificial** tiene su propio botón **Guardar IA**: guarda claves,
+  reparto y modelos sin tocar el resto de ajustes. Muestra la clave enmascarada
   (`sk-…f347fd`), la fecha en que se guardó y un botón **Quitar clave**.
   RPC: `aiSaveConfig` (también borra la clave con `clearKey`).
-- El modelo se elige **automáticamente** (`ai.pickTier`): tareas cortas → modelo rápido;
-  análisis, planes o varias preguntas → modelo avanzado. Se puede forzar con
-  `ai_model_fast` / `ai_model_smart`.
+- Modelos por proveedor: `deepseek-chat`; `gpt-4o-mini`/`gpt-4o`; `claude-3-5-haiku`/
+  `claude-3-5-sonnet`; `kimi-k3.1-pro-highspeed`/`kimi-k3.1-pro`; `qwen3.8-flash`/`qwen4-max`.
+  Se pueden sobrescribir por proveedor (`ai_models`).
+- El modelo rápido o avanzado se elige **automáticamente** (`ai.pickTier`): tareas cortas →
+  rápido; análisis, planes o varias preguntas → avanzado.
 - Botón flotante **IA** en todas las pantallas: chat con historial local que llama a
   `aiAgent`. El agente administra **todos los módulos** con 46 herramientas reales:
 
