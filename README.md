@@ -48,6 +48,7 @@ Todas las llamadas son `POST /api/rpc/<método>` con JSON en el cuerpo y respond
 | `customOrderDetail`, `customOrderOptions` | Ficha del pedido y buscador para cotizar. |
 | `quotesData`, `quoteDetail`, `createQuote` | Cotizaciones. |
 | `addQuoteItem`, `saveQuote`, `sendQuote` | Partidas, descuento, envío y firma. |
+| `deleteQuote` | Borra una cotización y sus conceptos (no toca los pedidos). |
 | `createShipment`, `shipmentData` | Orden de envío con guía; el pedido pasa a Enviado. |
 | `settingsData`, `saveSettings` | Ajustes del CRM. |
 | `clearData` | Borra pedidos, cotizaciones, envíos y sus archivos (conserva cuentas y ajustes). |
@@ -86,13 +87,13 @@ prueba; en **modo real** se procesan en vivo. Los últimos eventos se ven en Int
   análisis, planes o varias preguntas → modelo avanzado. Se puede forzar con
   `ai_model_fast` / `ai_model_smart`.
 - Botón flotante **IA** en todas las pantallas: chat con historial local que llama a
-  `aiAgent`. El agente administra **todos los módulos** con 43 herramientas reales:
+  `aiAgent`. El agente administra **todos los módulos** con 44 herramientas reales:
 
 | Módulo | Herramientas |
 | --- | --- |
 | Pipeline | `listar_pipeline`, `crear_oportunidad`, `mover_oportunidad`, `actualizar_oportunidad`, `eliminar_oportunidad` |
 | Cuentas 360° | `listar_cuentas`, `ver_cuenta`, `crear_cuenta`, `actualizar_cuenta` |
-| Cotizaciones | `listar_cotizaciones`, `crear_cotizacion`, `agregar_concepto_cotizacion`, `actualizar_cotizacion`, `enviar_cotizacion`, `estado_cotizacion` |
+| Cotizaciones | `listar_cotizaciones`, `crear_cotizacion`, `agregar_concepto_cotizacion`, `actualizar_cotizacion`, `enviar_cotizacion`, `estado_cotizacion`, `eliminar_cotizacion` |
 | Pedidos | `listar_pedidos`, `crear_pedido`, `actualizar_estado_pedido` |
 | Envíos | `listar_envios`, `crear_envio`, `actualizar_envio` |
 | Catálogo | `listar_productos`, `crear_producto`, `actualizar_producto` |

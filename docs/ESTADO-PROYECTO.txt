@@ -154,6 +154,7 @@ cambios ya persisten en el servidor.
     addQuoteItem          Agregar pedido del inventario a la cotización
     saveQuote             Descuento, envío, firmante, validez
     sendQuote             Marca como enviada a firma
+    deleteQuote           Borra la cotización y sus conceptos (no los pedidos)
     createShipment        Orden de envío; el pedido pasa a "Enviado"
     shipmentData          Guía, eventos y URL de rastreo
     settingsData          Ajustes del CRM
@@ -353,7 +354,7 @@ cambios ya persisten en el servidor.
   [x] Agente de IA con OpenAI, DeepSeek y Anthropic (server/ai.js):
       selección automática de modelo (rápido/avanzado), bucle de
       herramientas y botón flotante "IA" con chat en todas las pantallas.
-      Administra todos los módulos con 43 herramientas: pipeline
+      Administra todos los módulos con 44 herramientas: pipeline
       (crear, mover, editar y quitar oportunidades), cuentas 360° (ficha,
       alta y edición), cotizaciones (crear, líneas, descuentos, envío a
       firma, estado), pedidos de producción, envíos (crear guía y cambiar

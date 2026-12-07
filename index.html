@@ -365,6 +365,8 @@ button { font-family: inherit; }
 .btn-ghost { background: transparent; border-color: var(--outline-variant); color: var(--on-variant); }
 .btn-ghost:hover { border-color: var(--outline); color: var(--on-surface); }
 .btn-danger { background: rgba(147, 0, 10, .25); border-color: rgba(255, 180, 171, .3); color: var(--error); }
+.btn-ghost.danger { color: var(--error); border-color: rgba(255, 180, 171, .28); }
+.btn-ghost.danger:hover { background: rgba(147, 0, 10, .18); }
 .btn-sm { padding: 5px 10px; font-size: 12px; }
 .btn-block { width: 100%; }
 .btn-icon { padding: 7px; }
@@ -2647,7 +2649,7 @@ var SERVER_METHODS = {
   bootstrap: 1, settingsData: 1, saveSettings: 1, accountsList: 1,
   inventoryData: 1, customOrderDetail: 1, customOrderOptions: 1,
   createCustomOrder: 1, updateCustomOrder: 1, deleteCustomOrder: 1,
-  quotesData: 1, quoteDetail: 1, createQuote: 1, addQuoteItem: 1, saveQuote: 1, sendQuote: 1,
+  quotesData: 1, quoteDetail: 1, createQuote: 1, addQuoteItem: 1, saveQuote: 1, sendQuote: 1, deleteQuote: 1,
   createShipment: 1, shipmentData: 1, clearData: 1,
   statesData: 1, saveState: 1, uploadOrderFile: 1, deleteOrderFile: 1,
   webhookInfo: 1, webhookSelfTest: 1, clearWebhookEvents: 1,
@@ -3656,7 +3658,8 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
           'Agrega partidas con <b>Agregar pedido</b>: busca por número, producto, material o cliente y pulsa Agregar.',
           'Revisa el total neto (subtotal − descuento + envío).',
           'Pulsa <b>Vista previa</b> para ver el documento, luego <b>Imprimir / PDF</b>.',
-          'Cierra la vista previa y pulsa <b>Enviar a firma</b>.'
+          'Cierra la vista previa y pulsa <b>Enviar a firma</b>.',
+          'Para borrarla usa <b>Eliminar</b>: se pide confirmación y también se borran sus conceptos (los pedidos del inventario no se tocan).'
         ] },
         { type: 'terms', title: 'Parámetros de la propuesta', items: [
           ['Descuento', 'Hasta 12% se aprueba solo. De 12% en adelante queda “requiere aprobación”.'],
@@ -11352,6 +11355,7 @@ var qrcode = function() {
           '<div class="chip-toggle">' + chips + '</div>' +
           '<button class="btn btn-ghost" data-act="new-quote">' + App.icon('add') + 'Nueva</button>' +
           '<button class="btn btn-ghost" data-act="quote-preview" data-id="' + App.esc(q.id) + '">' + App.icon('visibility') + 'Vista previa</button>' +
+          '<button class="btn btn-ghost danger" data-act="quote-delete" data-id="' + App.esc(q.id) + '" data-numero="' + App.esc(q.numero) + '">' + App.icon('delete') + 'Eliminar</button>' +
           '<button class="btn btn-primary" data-act="quote-sign" data-id="' + App.esc(q.id) + '">' + App.icon('draw') + 'Enviar a firma</button>' +
         '</div>' +
       '</div>' +
@@ -11488,6 +11492,24 @@ var qrcode = function() {
         App.render();
       });
     });
+  });
+
+  App.on('quote-delete', function (el) {
+    var id = el.getAttribute('data-id');
+    var numero = (el.getAttribute('data-numero') || '').trim();
+    if (!id) return;
+    App.confirm(
+      'Eliminar cotización',
+      'Se borrará la cotización' + (numero ? ' ' + numero : '') + ' y sus conceptos. Esta acción no se puede deshacer.',
+      'Eliminar',
+      function () {
+        return App.api('deleteQuote', { id: id }).then(function (res) {
+          App.toast('Cotización eliminada' + (res && res.numero ? ' · ' + res.numero : ''), 'ok');
+          App.go('quotes');
+        });
+      },
+      'danger'
+    );
   });
 
   /* ---------------------------------------------------------------- */

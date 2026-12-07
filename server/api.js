@@ -913,6 +913,18 @@ function sendQuote(payload) {
   return { ok: true, quote: quoteView(db.prepare('SELECT * FROM quotes WHERE id = ?').get(quote.id)) };
 }
 
+/* Borra la cotización y sus conceptos (quote_items tiene ON DELETE CASCADE y
+   además se limpian a mano por si la base viene de una versión anterior). */
+function deleteQuote(payload) {
+  const p = payload || {};
+  const id = String(p.id || p.quoteId || '');
+  const quote = db.prepare('SELECT * FROM quotes WHERE id = ?').get(id);
+  if (!quote) throw new Error('Cotización no encontrada');
+  db.prepare('DELETE FROM quote_items WHERE quote_id = ?').run(quote.id);
+  db.prepare('DELETE FROM quotes WHERE id = ?').run(quote.id);
+  return { ok: true, eliminada: quote.id, numero: quote.numero, cuenta: quote.cuenta };
+}
+
 /* ------------------------------------------------------------------ */
 /* Envíos                                                              */
 /* ------------------------------------------------------------------ */
@@ -1636,6 +1648,15 @@ const AI_TOOLS = [
         estado: { type: 'string', enum: ['borrador', 'enviada_firma'] }
       },
       required: ['id', 'estado']
+    }
+  },
+  {
+    name: 'eliminar_cotizacion',
+    description: 'Borra una cotización y sus conceptos. Solo si el usuario lo pide de forma explícita.',
+    parameters: {
+      type: 'object',
+      properties: { id: { type: 'string' } },
+      required: ['id']
     }
   },
 
@@ -2712,6 +2733,10 @@ async function executeAiTool(name, args) {
     }
     case 'estado_cotizacion':
       return quoteToolState(a);
+    case 'eliminar_cotizacion': {
+      const res = deleteQuote({ id: a.id });
+      return { ok: true, eliminada: res.eliminada, numero: res.numero, cuenta: res.cuenta };
+    }
 
     case 'crear_pedido': {
       const res = createCustomOrder(a);
@@ -3118,6 +3143,7 @@ module.exports = {
   addQuoteItem,
   saveQuote,
   sendQuote,
+  deleteQuote,
   createShipment,
   shipmentData,
   settingsData,
