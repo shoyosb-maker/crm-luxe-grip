@@ -26,6 +26,22 @@ CREATE TABLE IF NOT EXISTS settings (
   value TEXT NOT NULL
 );
 
+-- Usuarios del CRM: el super usuario y los colaboradores que crea.
+-- La contraseña va cifrada con scrypt; los permisos como objeto JSON.
+CREATE TABLE IF NOT EXISTS users (
+  id            TEXT PRIMARY KEY,
+  usuario       TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  nombre        TEXT NOT NULL DEFAULT '',
+  rol           TEXT NOT NULL DEFAULT 'lectura',
+  password_hash TEXT NOT NULL,
+  activo        INTEGER NOT NULL DEFAULT 1,
+  permisos      TEXT NOT NULL DEFAULT '{}',
+  debe_cambiar  INTEGER NOT NULL DEFAULT 0,
+  creado        TEXT NOT NULL,
+  actualizado   TEXT NOT NULL,
+  ultimo_acceso TEXT NOT NULL DEFAULT ''
+);
+
 CREATE TABLE IF NOT EXISTS accounts (
   id         TEXT PRIMARY KEY,
   nombre     TEXT NOT NULL,

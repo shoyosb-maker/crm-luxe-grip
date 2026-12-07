@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { db, DB_PATH } = require('./db');
+const users = require('./users');
 const ai = require('./ai');
 const guiaPdf = require('./guia');
 const emailer = require('./email');
@@ -536,9 +537,11 @@ const STATE_KEYS = new Set([
 ]);
 const MAX_STATE_BYTES = 2 * 1024 * 1024;
 
-function statesData() {
+function statesData(payload, session) {
+  const actor = session && session.user;
   const sections = {};
   for (const row of db.prepare('SELECT key, value FROM app_state').all()) {
+    if (!users.canStateKey(actor, row.key)) continue;
     try {
       sections[row.key] = JSON.parse(row.value);
     } catch (err) {
@@ -548,10 +551,15 @@ function statesData() {
   return { sections };
 }
 
-function saveState(payload) {
+function saveState(payload, session) {
   const p = payload || {};
   const key = String(p.key || '');
   if (!STATE_KEYS.has(key)) throw new Error('Sección no válida');
+  if (!users.canEditStateKey(session && session.user, key)) {
+    const denied = new Error('No tienes permiso para guardar esta sección');
+    denied.status = 403;
+    throw denied;
+  }
   let json;
   try {
     json = JSON.stringify(p.value);
@@ -664,8 +672,42 @@ function brandSeed() {
 /* Arranque                                                            */
 /* ------------------------------------------------------------------ */
 
+/* Ajustes visibles en el arranque: los colaboradores sin permiso de Ajustes
+   o Integraciones no reciben tokens, claves ni contraseñas. */
+function bootstrapSettings(actor) {
+  const all = publicSettings();
+  if (users.canAccess(actor, { any: ['settings', 'integrations'] })) return all;
+  return {
+    brand_name: all.brand_name,
+    brand_monogram: all.brand_monogram,
+    brand_tagline: all.brand_tagline,
+    owner_email: all.owner_email,
+    dry_run: all.dry_run,
+    daily_cap: all.daily_cap,
+    batch_size: all.batch_size,
+    inbox_label: all.inbox_label,
+    sender_name: all.sender_name,
+    meta_q4: all.meta_q4,
+    default_zip: all.default_zip,
+    email_from: all.email_from,
+    email_from_name: all.email_from_name,
+    email_user: all.email_user,
+    email_ready: all.email_ready,
+    ship_from_name: all.ship_from_name,
+    ship_from_line1: all.ship_from_line1,
+    ship_from_city: all.ship_from_city,
+    ship_from_phone: all.ship_from_phone,
+    ship_from_email: all.ship_from_email,
+    ai_provider: all.ai_provider,
+    ai_keys: all.ai_keys,
+    ai_routes: all.ai_routes,
+    qwen_voice: all.qwen_voice
+  };
+}
+
 function bootstrap(payload, session) {
-  const settings = publicSettings();
+  const actor = session && session.user;
+  const settings = bootstrapSettings(actor);
   const seed = brandSeed();
   const accounts = settings.dry_run
     ? Number(db.prepare('SELECT COUNT(*) AS n FROM accounts').get().n)
@@ -673,14 +715,20 @@ function bootstrap(payload, session) {
   const orders = Number(db.prepare('SELECT COUNT(*) AS n FROM custom_orders').get().n);
   const quotes = Number(db.prepare('SELECT COUNT(*) AS n FROM quotes').get().n);
   const shipments = Number(db.prepare('SELECT COUNT(*) AS n FROM shipments').get().n);
-  const nombre = session && session.u === 'admin' ? 'Administrador' : (session ? session.u : 'Owner');
+  const publicUser = actor || { usuario: 'Invitado', nombre: 'Invitado', rol: 'lectura', permisos: {} };
   return {
     ok: true,
     user: {
+      id: publicUser.id || '',
+      usuario: publicUser.usuario || '',
       email: settings.owner_email,
-      nombre,
-      rol: 'Super usuario',
-      avatar: 'AD'
+      nombre: publicUser.nombre || publicUser.usuario || 'Usuario',
+      rol: publicUser.rolLabel || 'Colaborador',
+      rolKey: publicUser.rol || 'lectura',
+      super: Boolean(publicUser.super),
+      permisos: publicUser.permisos || {},
+      debe_cambiar: Boolean(publicUser.debe_cambiar),
+      avatar: publicUser.avatar || 'LG'
     },
     brand: {
       name: settings.brand_name,
@@ -4790,8 +4838,73 @@ function teamState() {
   return { raw: data, members: Array.isArray(data.members) ? data.members : [] };
 }
 
-async function executeAiTool(name, args) {
+/* Permisos que exige cada herramienta del agente: además de poder usar la IA,
+   el usuario necesita la sección (y "editar" o "eliminar" cuando aplica). */
+const AI_TOOL_RULES = {
+  resumen_negocio: null,
+  enviar_audio: null,
+
+  listar_pedidos: ['inventory'],
+  crear_pedido: ['inventory', 'edit'],
+  actualizar_estado_pedido: ['inventory', 'edit'],
+  listar_envios: ['inventory'],
+  crear_envio: ['inventory', 'edit'],
+  actualizar_envio: ['inventory', 'edit'],
+  listar_productos: ['inventory'],
+  crear_producto: ['inventory', 'edit'],
+  actualizar_producto: ['inventory', 'edit'],
+
+  listar_cotizaciones: ['quotes'],
+  estado_cotizacion: ['quotes'],
+  crear_cotizacion: ['quotes', 'edit'],
+  actualizar_cotizacion: ['quotes', 'edit'],
+  agregar_concepto_cotizacion: ['quotes', 'edit'],
+  enviar_cotizacion: ['quotes', 'edit'],
+  eliminar_cotizacion: ['quotes', 'delete'],
+
+  listar_cuentas: ['account'],
+  ver_cuenta: ['account'],
+  crear_cuenta: ['account', 'edit'],
+  actualizar_cuenta: ['account', 'edit'],
+
+  analisis_ventas: ['analytics'],
+  listar_equipo: ['analytics'],
+  ajustar_meta: ['analytics', 'edit'],
+
+  listar_pipeline: ['pipeline'],
+  crear_oportunidad: ['pipeline', 'edit'],
+  actualizar_oportunidad: ['pipeline', 'edit'],
+  mover_oportunidad: ['pipeline', 'edit'],
+  eliminar_oportunidad: ['pipeline', 'delete'],
+
+  listar_conversaciones: ['chats'],
+  leer_conversacion: ['chats'],
+  responder_conversacion: ['chats', 'edit'],
+  actualizar_conversacion: ['chats', 'edit'],
+  enviar_guia: ['chats', 'edit'],
+  enviar_whatsapp: ['chats', 'edit'],
+  enviar_whatsapp_audio: ['chats', 'edit'],
+
+  listar_bandeja: ['inbox'],
+
+  crear_borrador_correo: ['email'],
+  actualizar_borrador: ['email'],
+  descartar_borrador: ['email'],
+  enviar_borrador: ['email'],
+  enviar_correo: ['email'],
+
+  listar_automatizaciones: ['automations'],
+  crear_automatizacion: ['automations', 'edit'],
+  activar_automatizacion: ['automations', 'edit'],
+  eliminar_automatizacion: ['automations', 'delete']
+};
+
+async function executeAiTool(name, args, actor) {
   const a = args || {};
+  const rule = AI_TOOL_RULES[name];
+  if (rule !== undefined && !users.canAccess(actor, rule)) {
+    return { ok: false, error: 'Tu usuario no tiene permiso para esa acción' };
+  }
   switch (name) {
     case 'resumen_negocio': {
       const orders = db.prepare('SELECT * FROM custom_orders').all().map(orderSnapshot);
@@ -5337,8 +5450,9 @@ async function executeAiTool(name, args) {
   }
 }
 
-async function aiAgent(payload) {
+async function aiAgent(payload, session) {
   const p = payload || {};
+  const actor = session && session.user;
   const history = Array.isArray(p.history) ? p.history : [];
   const limpio = history
     .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && m.content)
@@ -5415,14 +5529,17 @@ async function aiAgent(payload) {
 
   const model = ai.modelFor(provider, tier, cfg.models[provider]);
 
+  // Solo se ofrecen al modelo las herramientas que el usuario puede usar.
+  const herramientas = AI_TOOLS.filter((tool) => users.canAccess(actor, AI_TOOL_RULES[tool.name]));
+
   const result = await ai.runAgent({
     provider,
     apiKey,
     model,
     system: AI_SYSTEM,
     history: limpio,
-    tools: AI_TOOLS,
-    executeTool: executeAiTool,
+    tools: herramientas,
+    executeTool: (name, args) => executeAiTool(name, args, actor),
     baseUrl: aiBaseUrl()
   });
 
@@ -5516,6 +5633,48 @@ async function aiTest(payload) {
 
 
 
+/* ------------------------------------------------------------------ */
+/* Usuarios (solo super usuario)                                       */
+/* ------------------------------------------------------------------ */
+
+function usersData(payload, session) {
+  const list = users.listUsers();
+  return {
+    ok: true,
+    me: session && session.user ? session.user.id : '',
+    users: list,
+    roles: users.rolesCatalog(),
+    sections: users.SECTIONS,
+    actions: users.ACTIONS,
+    total: list.length,
+    activos: list.filter((u) => u.activo).length
+  };
+}
+
+function createUser(payload) {
+  return users.createUser(payload || {});
+}
+
+function updateUser(payload, session) {
+  const p = Object.assign({}, payload || {});
+  p.actorId = session && session.user ? session.user.id : '';
+  return users.updateUser(p);
+}
+
+function deleteUser(payload, session) {
+  const p = Object.assign({}, payload || {});
+  p.actorId = session && session.user ? session.user.id : '';
+  return users.deleteUser(p);
+}
+
+function resetUserPassword(payload) {
+  return users.resetUserPassword(payload || {});
+}
+
+function changePassword(payload, session) {
+  return users.changePassword(payload || {}, session && session.user);
+}
+
 function clearData() {
   for (const row of db.prepare('SELECT * FROM order_files').all()) {
     unlinkQuiet(path.join(FILES_DIR, row.id + '.' + row.ext));
@@ -5603,5 +5762,11 @@ module.exports = {
   webhookReceive,
   webhookInfo,
   webhookSelfTest,
-  clearWebhookEvents
+  clearWebhookEvents,
+  usersData,
+  createUser,
+  updateUser,
+  deleteUser,
+  resetUserPassword,
+  changePassword
 };

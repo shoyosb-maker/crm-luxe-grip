@@ -493,7 +493,7 @@ table.data tbody tr:hover { background: var(--container); }
 
 .field { display: flex; flex-direction: column; gap: 6px; }
 .field > span { font-size: 11.5px; color: var(--on-variant); }
-input[type=text], input[type=email], input[type=number], input[type=date], select, textarea {
+input[type=text], input[type=email], input[type=number], input[type=date], input[type=password], input[type=search], select, textarea {
   width: 100%; background: var(--lowest); color: var(--on-surface);
   border: 1px solid var(--outline-variant); border-radius: var(--radius);
   padding: 9px 11px; font-family: var(--font-body); font-size: 13px; outline: none;
@@ -1914,6 +1914,25 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
   .ai-fab { bottom: 100px; padding: 10px; }
   .ai-fab span:not(.ms) { display: none; }
 }
+
+/* Usuarios y permisos */
+.user-cell { display: flex; align-items: center; gap: 10px; }
+.user-cell .avatar { flex: none; }
+.perm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-top: 8px; }
+.perm-check {
+  display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px;
+  border: 1px solid var(--outline-variant); border-radius: var(--radius);
+  background: var(--low); cursor: pointer; font-size: 12.5px; color: var(--on-surface);
+}
+.perm-check:hover { border-color: var(--primary); }
+.perm-check input { width: auto; margin-top: 2px; accent-color: var(--primary); }
+.perm-check .ms { font-size: 17px; color: var(--primary); }
+.role-card { border: 1px solid var(--outline-variant); border-radius: var(--radius-md); padding: 14px; background: var(--low); }
+.role-card h4 { margin: 0 0 4px; font-family: var(--font-display); font-size: 14px; }
+.role-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.role-chips .badge { font-size: 10px; }
+.must-change { border-left-color: var(--primary) !important; }
+@media (max-width: 720px) { .perm-grid { grid-template-columns: 1fr; } }
 </style>
 </head><body>
 <div id="app"><div class="empty" style="padding-top:120px">Cargando…</div></div>
@@ -2063,13 +2082,31 @@ var STATE_SYNC = {
   ]
 };
 
+/* Permiso necesario para guardar cada sección compartida. */
+var STATE_PERMISSIONS = {
+  pipelineData: 'pipeline', dashboardData: 'dashboard', chatsData: 'chats', chatThreads: 'chats',
+  inboxData: 'inbox', automationsData: 'automations', analyticsData: 'analytics', teamData: 'analytics',
+  memberProfiles: 'analytics', citySales: 'analytics', audienceData: 'chats', integrationsData: 'integrations',
+  catalog: 'inventory'
+};
+
+function canSaveState(key) {
+  var App = window.App;
+  if (!App || !App.state || !App.state.boot) return true;
+  var perm = STATE_PERMISSIONS[key];
+  if (perm && !App.can(perm)) return false;
+  return App.can('edit');
+}
+
 function syncState(routeName) {
   var keys = STATE_SYNC[routeName];
   if (!keys || typeof serverCall !== 'function') return;
   keys.forEach(function (path) {
+    var key = path.indexOf('data.') === 0 ? path.slice(5) : path;
+    if (!canSaveState(key)) return;
     var value = path.indexOf('data.') === 0 ? PAYLOAD.data[path.slice(5)] : PAYLOAD[path];
     if (value === undefined || value === null) return;
-    serverCall('saveState', { key: path.indexOf('data.') === 0 ? path.slice(5) : path, value: value })
+    serverCall('saveState', { key: key, value: value })
       .catch(function () {});
   });
 }
@@ -2968,7 +3005,8 @@ var SERVER_METHODS = {
   setOperationMode: 1, createAccount: 1, accountDetail: 1,
   aiConfig: 1, aiAgent: 1, aiTest: 1, aiSaveConfig: 1,
   emailData: 1, emailConfig: 1, emailSaveConfig: 1, emailTest: 1, emailSend: 1, emailDraft: 1,
-  inboxData: 1, saveDraft: 1, sendDraft: 1, discardDraft: 1, approveAllDrafts: 1, processEmailQueue: 1
+  inboxData: 1, saveDraft: 1, sendDraft: 1, discardDraft: 1, approveAllDrafts: 1, processEmailQueue: 1,
+  usersData: 1, createUser: 1, updateUser: 1, deleteUser: 1, resetUserPassword: 1, changePassword: 1
 };
 var SERVER_STATE = { online: null };
 
@@ -3066,6 +3104,22 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
   App.on = function (name, handler) { actions[name] = handler; };
   /** false cuando la API no responde y la app está en modo local. */
   App.isServerOnline = function () { return SERVER_STATE.online !== false; };
+
+  /** Permisos del usuario actual (el super usuario puede todo). */
+  App.can = function (perm) {
+    var user = state.boot && state.boot.user;
+    if (!user) return false;
+    if (user.super) return true;
+    return Boolean(user.permisos && user.permisos[perm]);
+  };
+
+  App.canRoute = function (route) {
+    var user = state.boot && state.boot.user;
+    if (!user) return false;
+    if (user.super) return true;
+    if (route === 'users') return false;
+    return Boolean(user.permisos && user.permisos[route]);
+  };
 
   /* ---------------------------------------------------------------- */
   /* Utilidades                                                        */
@@ -3599,6 +3653,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
     quotes:      { title: 'Cotizaciones', sub: 'Cotizaciones y propuestas' },
     inventory:   { title: 'Inventario', sub: 'Pedidos personalizados y despachos' },
     integrations:{ title: 'Integraciones', sub: 'Centro de integraciones' },
+    users:       { title: 'Usuarios', sub: 'Colaboradores, roles y permisos' },
     settings:    { title: 'Ajustes', sub: 'Configuración del CRM' }
   };
 
@@ -3613,7 +3668,8 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
     { id: 'chats', label: 'Conversaciones', icon: 'forum', badge: 'chats' },
     { id: 'automations', label: 'Automatizaciones', icon: 'bolt' },
     { id: 'analytics', label: 'Equipo y metas', icon: 'leaderboard' },
-    { id: 'integrations', label: 'Integraciones', icon: 'hub' }
+    { id: 'integrations', label: 'Integraciones', icon: 'hub' },
+    { id: 'users', label: 'Usuarios', icon: 'manage_accounts', superOnly: true }
   ];
 
   function parseHash() {
@@ -3656,6 +3712,13 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
     if (shell) shell.classList.toggle('visor-mode', route.name === 'analytics');
 
     var view = document.getElementById('view');
+    if (state.boot && !App.canRoute(route.name)) {
+      view.innerHTML = '<div class="empty" style="padding-top:60px">' + icon('lock') +
+        '<div style="font-family:var(--font-display);font-size:18px;margin-bottom:6px">Sin acceso a esta sección</div>' +
+        '<div class="small muted">Tu usuario no tiene permiso para abrir esta pantalla. Pídeselo al super usuario.</div>' +
+        '<button class="btn btn-ghost btn-sm" style="margin-top:14px" data-act="go-dashboard">' + icon('arrow_back') + 'Volver al centro de mando</button></div>';
+      return;
+    }
     view.innerHTML = skeleton();
 
     var fn = Views[route.name];
@@ -3681,7 +3744,9 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
   /* Shell                                                             */
   /* ---------------------------------------------------------------- */
   function navHtml(boot) {
-    return NAV.map(function (item) {
+    return NAV.filter(function (item) {
+      return !state.boot || App.canRoute(item.id);
+    }).map(function (item) {
       var count = 0;
       if (boot.counts) {
         if (item.badge === 'drafts') count = boot.counts.drafts || 0;
@@ -3726,14 +3791,19 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
             '</button>' +
             '<nav class="nav" aria-label="Navegación principal">' + navHtml(boot) + '</nav>' +
           '</div>' +
-          '<div class="sidebar-foot">' +
-            avatar(user.nombre || 'Usuario') +
-            '<div class="grow" style="min-width:0">' +
-              '<div class="small strong truncate">' + esc(user.nombre || 'Usuario') + '</div>' +
-              '<div class="xs muted truncate">' + esc(user.rol || '') + '</div>' +
+          '<div class="sidebar-foot" style="flex-wrap:wrap;gap:8px">' +
+            '<div class="flex" style="gap:10px;align-items:center;width:100%;min-width:0">' +
+              avatar(user.nombre || 'Usuario') +
+              '<div class="grow" style="min-width:0">' +
+                '<div class="small strong truncate">' + esc(user.nombre || 'Usuario') + '</div>' +
+                '<div class="xs muted truncate">' + esc(user.rol || '') + '</div>' +
+              '</div>' +
             '</div>' +
-            '<a href="#/settings" class="btn btn-ghost btn-icon" title="Ajustes">' + icon('settings') + '</a>' +
-            '<button class="btn btn-ghost btn-icon" data-act="logout" title="Cerrar sesión">' + icon('logout') + '</button>' +
+            '<div class="flex" style="gap:4px;width:100%;justify-content:flex-end">' +
+              (App.can('settings') ? '<a href="#/settings" class="btn btn-ghost btn-icon" title="Ajustes">' + icon('settings') + '</a>' : '') +
+              '<button class="btn btn-ghost btn-icon" data-act="change-password" title="Cambiar mi contraseña">' + icon('key') + '</button>' +
+              '<button class="btn btn-ghost btn-icon" data-act="logout" title="Cerrar sesión">' + icon('logout') + '</button>' +
+            '</div>' +
           '</div>' +
         '</aside>' +
         '<div class="nav-scrim" data-act="sidebar-close"></div>' +
@@ -3752,6 +3822,12 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
               : '<span class="badge success sim-badge" title="Webhooks de Meta activos en vivo">' + icon('bolt') + 'Modo real</span>') +
             quotaHtml(boot) +
           '</header>' +
+          (user.debe_cambiar
+            ? '<div class="banner info must-change" style="margin:12px 24px 0">' + icon('key') +
+              '<div class="grow">Estás usando una contraseña temporal. Cámbiala para proteger tu cuenta.' +
+              '<div style="margin-top:6px"><button class="btn btn-ghost btn-sm" data-act="change-password">' +
+              icon('lock_reset') + 'Cambiar contraseña</button></div></div></div>'
+            : '') +
           '<main class="content" id="view"></main>' +
         '</div>' +
       '</div>';
@@ -3976,6 +4052,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
     if (typeof serverCall !== 'function') return;
     AI_SECTIONS.forEach(function (key) {
       if (sections[key] !== undefined) return;
+      if (!canSaveState(key)) return;
       var value = (key === 'catalog' || key === 'chatThreads') ? PAYLOAD[key] : PAYLOAD.data[key];
       if (value === undefined || value === null) return;
       serverCall('saveState', { key: key, value: value }).catch(function () {});
@@ -4028,8 +4105,8 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
             '<div class="brand-mark">LG</div>' +
             '<div><div class="brand-name">Luxe Grip</div><div class="brand-tag">CRM IA</div></div>' +
           '</div>' +
-          '<h2 style="font-family:var(--font-display);font-size:22px;margin:0 0 4px">Acceso de super usuario</h2>' +
-          '<p class="xs muted" style="margin:0 0 18px">Solo el administrador puede ver y editar el CRM.</p>' +
+          '<h2 style="font-family:var(--font-display);font-size:22px;margin:0 0 4px">Iniciar sesión</h2>' +
+          '<p class="xs muted" style="margin:0 0 18px">Entra con el usuario y la contraseña que te dio el administrador.</p>' +
           (message ? '<div class="banner info" style="margin-bottom:12px">' + esc(message) + '</div>' : '') +
           '<label class="field"><span>Usuario</span>' +
             '<input name="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></label>' +
@@ -4426,6 +4503,32 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
       quick: [{ route: 'settings', label: 'Ir a Ajustes' }, { route: 'inventory', label: 'Ver guías de envío' }]
     },
 
+    users: {
+      title: 'Usuarios y permisos',
+      icon: 'manage_accounts',
+      intro: 'Solo el super usuario ve esta pantalla. Aquí se crean las cuentas de los colaboradores, se les asigna un rol y se decide a qué secciones pueden entrar.',
+      blocks: [
+        { type: 'steps', title: 'Crear un colaborador', items: [
+          'Pulsa <b>Nuevo usuario</b> (arriba a la derecha).',
+          'Escribe el <b>usuario</b> (sin espacios, por ejemplo <code>maria.lopez</code>), el nombre completo y una contraseña inicial de al menos 6 caracteres.',
+          'Elige un <b>rol</b>: Ventas, Operaciones, Solo lectura o Administrador. El rol marca los permisos de partida.',
+          'Ajusta las casillas de <b>secciones</b> y <b>acciones sensibles</b> si necesitas algo distinto al rol.',
+          'Guarda. La persona ya puede iniciar sesión con el usuario y la contraseña que le des.'
+        ] },
+        { type: 'terms', title: 'Qué controla cada permiso', items: [
+          ['Secciones', 'Cada pantalla del menú: Centro de mando, Pipeline, Inventario, Cotizaciones, etc. Sin permiso, la sección desaparece del menú.'],
+          ['Crear y editar registros', 'Dar de alta y modificar pedidos, cotizaciones, cuentas, envíos y demás datos. Sin este permiso la cuenta queda en modo consulta.'],
+          ['Usar la IA', 'Abrir el asistente flotante. La IA solo puede usar las secciones y acciones que tenga habilitadas la persona.'],
+          ['Enviar correos', 'Enviar correos a clientes desde la Bandeja IA o las fichas.'],
+          ['Eliminar registros', 'Borrar pedidos, cotizaciones, archivos y cuentas.'],
+          ['Exportar y limpiar', 'Exportar datos, vaciar el contenido y cambiar el modo de operación.']
+        ] },
+        { type: 'note', text: 'El super usuario conserva acceso total y no se puede eliminar. El CRM siempre exige que quede al menos un super usuario activo.' },
+        { type: 'tip', text: 'Para quitar el acceso a alguien sin borrar su historial, desactiva la cuenta: se cierra su sesión y ya no puede entrar.' }
+      ],
+      quick: [{ route: 'settings', label: 'Ir a Ajustes' }]
+    },
+
     settings: {
       title: 'Ajustes',
       icon: 'settings',
@@ -4433,7 +4536,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
       blocks: [
         { type: 'terms', title: 'Qué controla cada bloque', items: [
           ['Marca', 'Nombre, monograma, etiqueta y nombre del remitente de los correos.'],
-          ['Acceso', 'Correos autorizados (separados por coma). Vacío = solo el propietario.'],
+          ['Acceso', 'Los usuarios y sus permisos se administran en la pantalla Usuarios. Aquí queda la lista de correos de referencia.'],
           ['Modo de operación', 'Simulación guarda los eventos del webhook como prueba; Real los procesa en vivo.'],
           ['Webhooks de Meta', 'Callback URL, Verify token y App Secret: lo que Meta necesita para entregar mensajes.'],
           ['Envío y cuotas', 'Tope diario (80), lote por ejecución (20), etiqueta de Gmail y meta trimestral.'],
@@ -9562,8 +9665,8 @@ var qrcode = function() {
   Views.dashboard = function () {
     return Promise.all([
       App.api('dashboardData'),
-      App.api('inventoryData').catch(function () { return {}; }),
-      App.api('timelineData').catch(function () { return { proximas: [], resumen: {} }; })
+      (App.canRoute('inventory') ? App.api('inventoryData').catch(function () { return {}; }) : Promise.resolve({})),
+      (App.canRoute('timeline') ? App.api('timelineData').catch(function () { return { proximas: [], resumen: {} }; }) : Promise.resolve({ proximas: [], resumen: {} }))
     ]).then(function (res) {
       var d = res[0];
       var inv = res[1] || {};
@@ -9738,7 +9841,7 @@ var qrcode = function() {
           '<div class="spacer"></div>' +
           '<div class="page-actions">' +
             '<button class="btn btn-ghost" data-act="go-inbox">' + App.icon('mark_email_unread') + 'Bandeja IA</button>' +
-            '<button class="btn btn-primary" data-act="open-new-deal">' + App.icon('add') + 'Nueva oportunidad</button>' +
+            (App.can('edit') ? '<button class="btn btn-primary" data-act="open-new-deal">' + App.icon('add') + 'Nueva oportunidad</button>' : '') +
           '</div>' +
         '</div>' +
         '<div class="grid grid-4" style="margin-bottom:16px">' + kpis + '</div>' +
@@ -10201,7 +10304,7 @@ var qrcode = function() {
           '<div class="spacer"></div>' +
           '<div class="page-actions">' +
             '<div class="chip-toggle">' + chip('all', 'Todos') + chip('B2B Ciclo Largo', 'B2B') + chip('Alto Volumen', 'Alto Volumen') + '</div>' +
-            '<button class="btn btn-primary" data-act="open-new-deal">' + App.icon('add') + 'Nueva oportunidad</button>' +
+            (App.can('edit') ? '<button class="btn btn-primary" data-act="open-new-deal">' + App.icon('add') + 'Nueva oportunidad</button>' : '') +
           '</div>' +
         '</div>' +
         '<div class="banner info" style="margin-bottom:16px">' + App.icon('touch_app') +
@@ -10325,8 +10428,8 @@ var qrcode = function() {
           '<div>No hay cuentas todavía.</div>' +
           '<div class="xs muted" style="margin-top:6px">Crea tu primera cuenta para ver su ficha 360°.</div>' +
           '<div class="flex" style="gap:8px;justify-content:center;margin-top:14px">' +
-            '<button class="btn btn-primary" data-act="open-new-account">' + App.icon('add_business') + 'Nueva cuenta</button>' +
-            '<button class="btn btn-ghost" data-act="open-new-deal">' + App.icon('add') + 'Crear oportunidad</button>' +
+            (App.can('edit') ? '<button class="btn btn-primary" data-act="open-new-account">' + App.icon('add_business') + 'Nueva cuenta</button>' +
+              '<button class="btn btn-ghost" data-act="open-new-deal">' + App.icon('add') + 'Crear oportunidad</button>' : '') +
           '</div></div>';
       }
       var a = data.account;
@@ -10388,7 +10491,7 @@ var qrcode = function() {
               }).join('') +
             '</select>' +
             '<button class="btn btn-ghost" data-act="open-audience">' + App.icon('groups') + 'Audiencias</button>' +
-            '<button class="btn btn-ghost" data-act="open-new-account">' + App.icon('add_business') + 'Nueva cuenta</button>' +
+            (App.can('edit') ? '<button class="btn btn-ghost" data-act="open-new-account">' + App.icon('add_business') + 'Nueva cuenta</button>' : '') +
             '<button class="btn btn-ghost" data-act="open-activity" data-id="' + App.esc(a.id) + '">' + App.icon('event') + 'Programar llamada</button>' +
             '<button class="btn btn-ghost" data-act="account-email" data-id="' + App.esc(a.id) + '">' + App.icon('mail') + 'Enviar correo</button>' +
             '<button class="btn btn-primary" data-act="account-proposal" data-id="' + App.esc(a.id) + '">' + App.icon('send') + 'Enviar propuesta</button>' +
@@ -12503,7 +12606,7 @@ var qrcode = function() {
       var id = (params && params.id) || (data.selected && data.selected.id);
       if (!data.selected && !id) {
         return '<div class="empty">' + App.icon('receipt_long') + '<div>Aún no hay cotizaciones.</div>' +
-          '<button class="btn btn-primary" style="margin-top:14px" data-act="new-quote">' + App.icon('add') + 'Nueva cotización</button></div>';
+          (App.can('edit') ? '<button class="btn btn-primary" style="margin-top:14px" data-act="new-quote">' + App.icon('add') + 'Nueva cotización</button>' : '') + '</div>';
       }
       var promise = id && (!data.selected || data.selected.id !== id)
         ? App.api('quoteDetail', id)
@@ -12553,9 +12656,11 @@ var qrcode = function() {
         '<div class="spacer"></div>' +
         '<div class="page-actions">' +
           '<div class="chip-toggle">' + chips + '</div>' +
-          '<button class="btn btn-ghost" data-act="new-quote">' + App.icon('add') + 'Nueva</button>' +
+          (App.can('edit') ? '<button class="btn btn-ghost" data-act="new-quote">' + App.icon('add') + 'Nueva</button>' : '') +
           '<button class="btn btn-ghost" data-act="quote-preview" data-id="' + App.esc(q.id) + '">' + App.icon('visibility') + 'Vista previa</button>' +
-          '<button class="btn btn-ghost danger" data-act="quote-delete" data-id="' + App.esc(q.id) + '" data-numero="' + App.esc(q.numero) + '">' + App.icon('delete') + 'Eliminar</button>' +
+          (App.can('delete')
+            ? '<button class="btn btn-ghost danger" data-act="quote-delete" data-id="' + App.esc(q.id) + '" data-numero="' + App.esc(q.numero) + '">' + App.icon('delete') + 'Eliminar</button>'
+            : '') +
           '<button class="btn btn-primary" data-act="quote-sign" data-id="' + App.esc(q.id) + '">' + App.icon('draw') + 'Enviar a firma</button>' +
         '</div>' +
       '</div>' +
@@ -12595,8 +12700,11 @@ var qrcode = function() {
           '<div class="card">' +
             '<div class="card-head" style="margin-bottom:8px"><div><h3 class="card-title">Conceptos de la propuesta</h3>' +
               '<p class="card-sub">' + q.items.length + ' partidas activas</p></div>' +
-              '<button class="btn btn-ghost btn-sm" data-act="quote-add-product" data-id="' + App.esc(q.id) + '">' +
-                App.icon('add') + 'Agregar pedido</button></div>' +
+              (App.can('inventory')
+                ? '<button class="btn btn-ghost btn-sm" data-act="quote-add-product" data-id="' + App.esc(q.id) + '">' +
+                  App.icon('add') + 'Agregar pedido</button>'
+                : '') +
+              '</div>' +
             '<div class="table-wrap"><table class="data"><thead><tr>' +
               '<th>Concepto</th><th class="right">Cantidad</th><th class="right">Precio unitario</th><th class="right">Subtotal</th>' +
             '</tr></thead><tbody>' + (items || '<tr><td colspan="4" class="muted">Sin partidas</td></tr>') + '</tbody></table></div>' +
@@ -12967,8 +13075,8 @@ var qrcode = function() {
           '<div class="spacer"></div>' +
           '<div class="page-actions">' +
             '<button class="btn btn-ghost" data-act="open-audience">' + App.icon('groups') + 'Audiencias</button>' +
-            '<button class="btn btn-ghost" data-act="new-shipment">' + App.icon('local_shipping') + 'Nueva orden de envío</button>' +
-            '<button class="btn btn-primary" data-act="new-custom-order">' + App.icon('edit_note') + 'Registrar pedido</button>' +
+            (App.can('edit') ? '<button class="btn btn-ghost" data-act="new-shipment">' + App.icon('local_shipping') + 'Nueva orden de envío</button>' +
+              '<button class="btn btn-primary" data-act="new-custom-order">' + App.icon('edit_note') + 'Registrar pedido</button>' : '') +
           '</div>' +
         '</div>' +
         '<div class="grid grid-4" style="margin-bottom:16px">' +
@@ -13302,8 +13410,8 @@ var qrcode = function() {
         return '<div class="empty">' + App.icon('edit_note') +
           '<div style="margin-top:6px">Aún no hay pedidos registrados.</div>' +
           '<div class="xs muted" style="margin-top:4px">Registra el primer pedido con su boceto y el material en el que se va a hacer.</div>' +
-          '<button class="btn btn-primary" style="margin-top:14px" data-act="new-custom-order">' +
-            App.icon('add_photo_alternate') + 'Registrar primer pedido</button></div>';
+          (App.can('edit') ? '<button class="btn btn-primary" style="margin-top:14px" data-act="new-custom-order">' +
+            App.icon('add_photo_alternate') + 'Registrar primer pedido</button>' : '') + '</div>';
       }
       return '<div class="empty">' + App.icon('search_off') + 'Sin pedidos con ese filtro</div>';
     }
@@ -13472,8 +13580,10 @@ var qrcode = function() {
         App.icon('visibility') + 'Ver</button>' +
       '<a class="btn btn-ghost btn-icon" href="' + App.esc(f.downloadUrl) + '" download title="Descargar">' +
         App.icon('download') + '</a>' +
-      '<button class="btn btn-ghost btn-icon" data-act="file-delete" data-id="' + App.esc(f.id) + '" title="Eliminar">' +
-        App.icon('delete') + '</button>' +
+      (App.can('delete')
+        ? '<button class="btn btn-ghost btn-icon" data-act="file-delete" data-id="' + App.esc(f.id) + '" title="Eliminar">' +
+          App.icon('delete') + '</button>'
+        : '') +
     '</div>';
   }
 
@@ -14310,8 +14420,10 @@ var qrcode = function() {
           ? '<button class="btn btn-ghost" data-act="order-open-account" data-account="' + App.esc(o.accountId) + '">' +
             App.icon('domain') + 'Cuenta 360°</button>'
           : '') +
-        '<button class="btn btn-danger" data-act="order-delete" data-id="' + App.esc(o.id) + '">' +
-          App.icon('delete') + 'Eliminar</button>' +
+        (App.can('delete')
+          ? '<button class="btn btn-danger" data-act="order-delete" data-id="' + App.esc(o.id) + '">' +
+            App.icon('delete') + 'Eliminar</button>'
+          : '') +
         (o.estado === 'Listo' && o.accountId
           ? '<button class="btn btn-primary" data-act="order-ship" data-id="' + App.esc(o.id) + '">' +
             App.icon('local_shipping') + 'Generar envío</button>'
@@ -15027,6 +15139,348 @@ var qrcode = function() {
 (function () {
   'use strict';
 
+  /* ---------------------------------------------------------------- */
+  /* Usuarios: el super usuario crea colaboradores y define permisos    */
+  /* ---------------------------------------------------------------- */
+  var USERS_MODEL = { roles: [], sections: [], actions: [], users: [], me: '' };
+
+  function userRole(key) {
+    for (var i = 0; i < USERS_MODEL.roles.length; i++) {
+      if (USERS_MODEL.roles[i].key === key) return USERS_MODEL.roles[i];
+    }
+    return null;
+  }
+
+  function findUser(id) {
+    for (var i = 0; i < (USERS_MODEL.users || []).length; i++) {
+      if (USERS_MODEL.users[i].id === id) return USERS_MODEL.users[i];
+    }
+    return null;
+  }
+
+  function permLabelMap() {
+    var map = {};
+    USERS_MODEL.sections.concat(USERS_MODEL.actions).forEach(function (p) { map[p.key] = p.label; });
+    return map;
+  }
+
+  function permChecks(list, selected) {
+    return list.map(function (p) {
+      return '<label class="perm-check"><input type="checkbox" name="perm_' + App.esc(p.key) + '"' +
+        (selected[p.key] ? ' checked' : '') + '>' +
+        App.icon(p.icon || 'check') + '<span>' + App.esc(p.label) + '</span></label>';
+    }).join('');
+  }
+
+  function userFormHtml(user) {
+    var isSelf = Boolean(user && user.id === USERS_MODEL.me);
+    var current = user || { rol: 'ventas', activo: true, permisos: {} };
+    var role = userRole(current.rol);
+    var permissions = (!user && role) ? role.permisos : (current.permisos || {});
+    var roleOptions = USERS_MODEL.roles.map(function (r) {
+      return '<option value="' + App.esc(r.key) + '"' + (r.key === current.rol ? ' selected' : '') + '>' +
+        App.esc(r.label) + '</option>';
+    }).join('');
+
+    return '<form id="user-form" class="flex-col" style="gap:12px">' +
+      '<div class="grid grid-2" style="gap:12px">' +
+        '<label class="field"><span>Usuario</span>' +
+          '<input name="usuario" value="' + App.esc(current.usuario || '') + '" autocomplete="off" ' +
+          'autocapitalize="none" spellcheck="false" placeholder="ej. maria.lopez" required></label>' +
+        '<label class="field"><span>Nombre completo</span>' +
+          '<input name="nombre" value="' + App.esc(current.nombre || '') + '" placeholder="María López" required></label>' +
+      '</div>' +
+      (user ? '' :
+        '<label class="field"><span>Contraseña inicial</span>' +
+          '<input name="password" type="password" autocomplete="new-password" minlength="6" required ' +
+          'placeholder="Mínimo 6 caracteres"></label>') +
+      '<div class="grid grid-2" style="gap:12px;align-items:end">' +
+        '<label class="field"><span>Rol</span>' +
+          '<select name="rol"' + (isSelf ? ' disabled title="No puedes cambiar tu propio rol"' : '') +
+          ' data-act="user-role">' + roleOptions + '</select></label>' +
+        '<label class="perm-check" style="background:transparent">' +
+          '<input type="checkbox" name="activo"' + (current.activo !== false ? ' checked' : '') + '>' +
+          '<span>Cuenta activa (puede iniciar sesión)</span></label>' +
+      '</div>' +
+      '<div class="banner info" style="align-items:flex-start">' + App.icon('info') +
+        '<div class="xs">El rol carga permisos iniciales; abajo puedes ajustarlos uno por uno para esta persona. ' +
+        'El super usuario conserva acceso total.</div></div>' +
+      '<div><div class="gd-kicker" style="margin-bottom:6px">Secciones del CRM</div>' +
+        '<div class="perm-grid">' + permChecks(USERS_MODEL.sections, permissions) + '</div></div>' +
+      '<div><div class="gd-kicker" style="margin-bottom:6px">Acciones sensibles</div>' +
+        '<div class="perm-grid">' + permChecks(USERS_MODEL.actions, permissions) + '</div></div>' +
+    '</form>';
+  }
+
+  function openUserModal(user) {
+    App.modal({
+      title: user ? 'Editar usuario · ' + (user.nombre || user.usuario) : 'Nuevo usuario',
+      size: 'lg',
+      body: userFormHtml(user),
+      footer: '<button class="btn btn-ghost" data-act="close-modal">Cancelar</button>' +
+        '<button class="btn btn-primary" data-act="user-save" data-id="' + (user ? App.esc(user.id) : '') + '">' +
+          App.icon('save') + 'Guardar usuario</button>'
+    });
+  }
+
+  function permissionsFromForm(form, values) {
+    var out = {};
+    USERS_MODEL.sections.concat(USERS_MODEL.actions).forEach(function (p) {
+      if (values['perm_' + p.key]) out[p.key] = true;
+    });
+    return out;
+  }
+
+  function userStat(icon, label, value, sub) {
+    return '<div class="card kpi"><div class="kicker">' + App.icon(icon) + label + '</div>' +
+      '<div class="kpi-value">' + App.esc(value) + '</div>' +
+      '<div class="kpi-foot">' + App.esc(sub || '') + '</div></div>';
+  }
+
+  Views.users = function () {
+    return App.api('usersData').then(function (data) {
+      USERS_MODEL = data || USERS_MODEL;
+      var list = data.users || [];
+      var labels = permLabelMap();
+      var supers = list.filter(function (u) { return u.super; }).length;
+      var activos = list.filter(function (u) { return u.activo; }).length;
+
+      var rows = list.map(function (u) {
+        var keys = Object.keys(u.permisos || {});
+        var secciones = keys.filter(function (k) {
+          return USERS_MODEL.sections.some(function (s) { return s.key === k; });
+        }).length;
+        var acciones = keys.filter(function (k) {
+          return USERS_MODEL.actions.some(function (a) { return a.key === k; });
+        }).length;
+        var chips = u.super
+          ? '<span class="badge primary">' + App.icon('verified_user') + 'Acceso total</span>'
+          : keys.slice(0, 4).map(function (k) {
+              return '<span class="badge neutral">' + App.esc(labels[k] || k) + '</span>';
+            }).join('') + (keys.length > 4 ? '<span class="badge neutral">+' + (keys.length - 4) + '</span>' : '');
+        var isSelf = u.id === data.me;
+        return '<tr>' +
+          '<td><div class="user-cell">' + App.avatar(u.nombre || u.usuario, 'sm') + '<div>' +
+            '<div class="small strong">' + App.esc(u.nombre || u.usuario) +
+              (isSelf ? ' <span class="badge neutral">tú</span>' : '') + '</div>' +
+            '<div class="xs muted mono">@' + App.esc(u.usuario) + '</div></div></div></td>' +
+          '<td><span class="badge ' + (u.super ? 'primary' : u.rol === 'admin' ? 'secondary' : 'neutral') + '">' +
+            App.esc(u.rolLabel || u.rol) + '</span></td>' +
+          '<td><div class="xs muted" style="margin-bottom:4px">' +
+            (u.super ? 'Todas las secciones'
+              : (secciones === 1 ? '1 sección' : secciones + ' secciones') + ' · ' +
+                (acciones === 1 ? '1 acción' : acciones + ' acciones')) + '</div>' +
+            '<div class="role-chips">' + chips + '</div></td>' +
+          '<td>' + (u.activo ? App.badge('Activo', 'success', 'check_circle') : App.badge('Inactivo', 'danger', 'block')) + '</td>' +
+          '<td class="xs muted">' + (u.ultimo_acceso ? App.esc(App.dateShort(u.ultimo_acceso) + ' ' + App.timeShort(u.ultimo_acceso)) : 'Nunca') + '</td>' +
+          '<td><div class="flex" style="gap:2px;justify-content:flex-end">' +
+            '<button class="btn btn-ghost btn-icon" data-act="user-edit" data-id="' + App.esc(u.id) + '" title="Editar">' + App.icon('edit') + '</button>' +
+            '<button class="btn btn-ghost btn-icon" data-act="user-reset-pass" data-id="' + App.esc(u.id) + '" title="Restablecer contraseña">' + App.icon('key') + '</button>' +
+            (isSelf ? '' :
+              '<button class="btn btn-ghost btn-icon" data-act="user-toggle" data-id="' + App.esc(u.id) + '" title="' +
+                (u.activo ? 'Desactivar' : 'Activar') + '">' + App.icon(u.activo ? 'block' : 'check_circle') + '</button>' +
+              '<button class="btn btn-ghost btn-icon danger" data-act="user-delete" data-id="' + App.esc(u.id) + '" title="Eliminar">' + App.icon('delete') + '</button>') +
+          '</div></td></tr>';
+      }).join('');
+
+      var roleCards = (data.roles || []).map(function (r) {
+        var keys = Object.keys(r.permisos || {});
+        return '<div class="role-card"><h4>' + App.esc(r.label) + '</h4>' +
+          '<div class="xs muted">' + App.esc(r.description || '') + '</div>' +
+          '<div class="role-chips">' + keys.map(function (k) {
+            return '<span class="badge neutral">' + App.esc(labels[k] || k) + '</span>';
+          }).join('') + '</div></div>';
+      }).join('');
+
+      return '' +
+        '<div class="page-head">' +
+          '<div><h2>Usuarios y permisos</h2>' +
+            '<p>Crea colaboradores, asígnales un rol y ajusta a qué secciones pueden entrar.</p></div>' +
+          '<div class="spacer"></div>' +
+          '<div class="page-actions">' +
+            '<button class="btn btn-ghost" data-act="change-password">' + App.icon('key') + 'Mi contraseña</button>' +
+            '<button class="btn btn-primary" data-act="user-new">' + App.icon('person_add') + 'Nuevo usuario</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="grid grid-3" style="margin-bottom:16px">' +
+          userStat('group', 'Usuarios', list.length, 'en el CRM') +
+          userStat('check_circle', 'Activos', activos, 'pueden iniciar sesión') +
+          userStat('verified_user', 'Super usuarios', supers, 'acceso total') +
+        '</div>' +
+        '<div class="card">' +
+          '<div class="card-head" style="margin-bottom:8px"><div><h3 class="card-title">Colaboradores</h3>' +
+            '<p class="card-sub">El super usuario administra las cuentas y sus permisos</p></div></div>' +
+          '<div class="table-wrap"><table class="data"><thead><tr>' +
+            '<th>Persona</th><th>Rol</th><th>Permisos</th><th>Estado</th><th>Último acceso</th><th class="right">Acciones</th>' +
+          '</tr></thead><tbody>' + (rows || '<tr><td colspan="6" class="muted">Sin usuarios</td></tr>') + '</tbody></table></div>' +
+        '</div>' +
+        '<div class="card" style="margin-top:16px">' +
+          '<div class="card-head" style="margin-bottom:14px"><div><h3 class="card-title">Roles predefinidos</h3>' +
+            '<p class="card-sub">Punto de partida al crear una cuenta; luego puedes ajustar cada permiso</p></div></div>' +
+          '<div class="grid grid-2" style="gap:12px">' + roleCards + '</div>' +
+        '</div>' +
+        '<div class="banner info" style="margin-top:16px">' + App.icon('shield') +
+          '<div class="xs">Solo el super usuario ve esta sección. Su cuenta no se puede eliminar y siempre debe quedar al menos un super usuario activo. ' +
+          'Los cambios de permisos se aplican al instante en el servidor; el colaborador verá el menú actualizado al recargar la página.</div></div>';
+    });
+  };
+
+  App.on('user-new', function () { openUserModal(null); });
+
+  App.on('user-edit', function (el) {
+    var user = findUser(el.getAttribute('data-id'));
+    if (!user) return App.toast('Usuario no encontrado', 'err');
+    openUserModal(user);
+    return undefined;
+  });
+
+  App.on('user-role', function (el) {
+    var role = userRole(el.value);
+    var form = document.getElementById('user-form');
+    if (!role || !form) return;
+    USERS_MODEL.sections.concat(USERS_MODEL.actions).forEach(function (p) {
+      var input = form.querySelector('input[name="perm_' + p.key + '"]');
+      if (input) input.checked = Boolean(role.permisos && role.permisos[p.key]);
+    });
+    return undefined;
+  });
+
+  App.on('user-save', function (el) {
+    var form = document.getElementById('user-form');
+    var values = App.formValues(form);
+    var id = el.getAttribute('data-id');
+    var payload = {
+      usuario: values.usuario,
+      nombre: values.nombre,
+      rol: values.rol,
+      activo: Boolean(values.activo),
+      permisos: permissionsFromForm(form, values)
+    };
+    if (!id) payload.password = values.password;
+    el.disabled = true;
+    var call = id
+      ? App.api('updateUser', Object.assign({ id: id }, payload))
+      : App.api('createUser', payload);
+    return call.then(function () {
+      App.closeModal();
+      App.toast(id ? 'Usuario actualizado' : 'Usuario creado', 'ok');
+      App.render();
+    }).catch(function (err) {
+      el.disabled = false;
+      App.toast(err.message || 'No se pudo guardar el usuario', 'err', 7000);
+    });
+  });
+
+  App.on('user-reset-pass', function (el) {
+    var user = findUser(el.getAttribute('data-id'));
+    if (!user) return App.toast('Usuario no encontrado', 'err');
+    App.modal({
+      title: 'Restablecer contraseña · ' + (user.nombre || user.usuario),
+      size: 'sm',
+      body: '<form id="reset-pass-form" class="flex-col" style="gap:12px">' +
+        '<div class="banner info">' + App.icon('info') +
+          '<div class="xs">Asigna una contraseña temporal. Al entrar, el CRM le pedirá cambiarla.</div></div>' +
+        '<label class="field"><span>Nueva contraseña temporal</span>' +
+          '<input type="password" name="password" autocomplete="new-password" minlength="6" required placeholder="Mínimo 6 caracteres"></label>' +
+      '</form>',
+      footer: '<button class="btn btn-ghost" data-act="close-modal">Cancelar</button>' +
+        '<button class="btn btn-primary" data-act="user-reset-save" data-id="' + App.esc(user.id) + '">' +
+          App.icon('key') + 'Restablecer</button>'
+    });
+    return undefined;
+  });
+
+  App.on('user-reset-save', function (el) {
+    var form = document.getElementById('reset-pass-form');
+    var values = App.formValues(form);
+    el.disabled = true;
+    return App.api('resetUserPassword', { id: el.getAttribute('data-id'), password: values.password })
+      .then(function () {
+        App.closeModal();
+        App.toast('Contraseña restablecida', 'ok');
+        App.render();
+      }).catch(function (err) {
+        el.disabled = false;
+        App.toast(err.message || 'No se pudo restablecer', 'err', 6000);
+      });
+  });
+
+  App.on('user-toggle', function (el) {
+    var user = findUser(el.getAttribute('data-id'));
+    if (!user) return undefined;
+    var next = !user.activo;
+    return App.confirm(
+      next ? 'Activar usuario' : 'Desactivar usuario',
+      next
+        ? 'Podrá volver a iniciar sesión con su contraseña.'
+        : 'Se cerrará su sesión y no podrá entrar hasta que lo actives de nuevo.',
+      next ? 'Activar' : 'Desactivar',
+      function () {
+        return App.api('updateUser', { id: user.id, activo: next }).then(function () {
+          App.toast(next ? 'Usuario activado' : 'Usuario desactivado', 'ok');
+          App.render();
+        });
+      }
+    );
+  });
+
+  App.on('user-delete', function (el) {
+    var user = findUser(el.getAttribute('data-id'));
+    if (!user) return undefined;
+    return App.confirm(
+      'Eliminar usuario',
+      'Se borra la cuenta de ' + (user.nombre || user.usuario) + '. No afecta a los pedidos ni a otros datos del CRM.',
+      'Eliminar',
+      function () {
+        return App.api('deleteUser', { id: user.id }).then(function () {
+          App.toast('Usuario eliminado', 'ok');
+          App.render();
+        });
+      }
+    );
+  });
+
+  App.on('change-password', function () {
+    var me = (App.state.boot && App.state.boot.user) || {};
+    App.modal({
+      title: 'Cambiar mi contraseña',
+      size: 'sm',
+      body: '<form id="my-pass-form" class="flex-col" style="gap:12px">' +
+        '<div class="xs muted">Cuenta: <b class="mono">@' + App.esc(me.usuario || '') + '</b></div>' +
+        '<label class="field"><span>Contraseña actual</span>' +
+          '<input type="password" name="currentPassword" autocomplete="current-password" required></label>' +
+        '<label class="field"><span>Nueva contraseña</span>' +
+          '<input type="password" name="password" autocomplete="new-password" minlength="6" required placeholder="Mínimo 6 caracteres"></label>' +
+        '<label class="field"><span>Repite la nueva contraseña</span>' +
+          '<input type="password" name="password2" autocomplete="new-password" minlength="6" required></label>' +
+      '</form>',
+      footer: '<button class="btn btn-ghost" data-act="close-modal">Cancelar</button>' +
+        '<button class="btn btn-primary" data-act="change-password-save">' + App.icon('lock_reset') + 'Guardar</button>'
+    });
+    return undefined;
+  });
+
+  App.on('change-password-save', function (el) {
+    var form = document.getElementById('my-pass-form');
+    var values = App.formValues(form);
+    if (values.password !== values.password2) {
+      App.toast('Las contraseñas nuevas no coinciden', 'err');
+      return undefined;
+    }
+    el.disabled = true;
+    return App.api('changePassword', { currentPassword: values.currentPassword, password: values.password })
+      .then(function () {
+        if (App.state.boot && App.state.boot.user) App.state.boot.user.debe_cambiar = false;
+        App.closeModal();
+        App.toast('Contraseña actualizada', 'ok');
+        App.renderShell();
+        App.render();
+      }).catch(function (err) {
+        el.disabled = false;
+        App.toast(err.message || 'No se pudo cambiar la contraseña', 'err', 7000);
+      });
+  });
+
   Views.settings = function () {
     return Promise.all([
       App.api('settingsData'),
@@ -15100,8 +15554,13 @@ var qrcode = function() {
 
             '<div class="card">' +
               '<div class="card-head" style="margin-bottom:12px"><div><h3 class="card-title">Acceso</h3>' +
-                '<p class="card-sub">Super usuario con sesión firmada; la lista de correos queda como referencia</p></div>' +
+                '<p class="card-sub">Los colaboradores y sus permisos se administran en Usuarios</p></div>' +
                 App.badge('Protegido', 'success') + '</div>' +
+              (App.canRoute('users')
+                ? '<div class="banner info" style="margin-bottom:12px;align-items:flex-start">' + App.icon('manage_accounts') +
+                  '<div class="xs grow">Crea cuentas, asigna roles y limita secciones desde la pantalla <b>Usuarios</b>.' +
+                  '<div style="margin-top:6px"><a class="btn btn-ghost btn-sm" href="#/users">' + App.icon('person_add') + 'Abrir Usuarios</a></div></div></div>'
+                : '') +
               '<label class="field"><span>Correos autorizados (separados por coma)</span>' +
                 '<textarea name="allowed_emails" rows="3" placeholder="persona1@dominio.com, persona2@dominio.com">' + App.esc(s.allowed_emails) + '</textarea></label>' +
               '<div class="xs muted" style="margin-top:6px">El acceso se valida con usuario y contraseña. Esta lista se conserva para la fase de correo.</div>' +
@@ -15375,11 +15834,12 @@ var qrcode = function() {
               '<div class="list-row"><span class="muted small grow">Icono de la app (favicon)<br>' +
                 '<span class="xs">' + (data.faviconUrl ? 'Configurado' : 'Se genera al abrir la app') + '</span></span>' +
                 '<button class="btn btn-ghost btn-sm" data-act="refresh-favicon">' + App.icon('restart_alt') + 'Regenerar</button></div>' +
-              ((App.state.boot && App.state.boot.settings && App.state.boot.settings.dry_run === false) ? '' :
-                '<div class="list-row"><span class="muted small grow">Datos de prueba</span>' +
-                  '<button class="btn btn-ghost btn-sm" data-act="reset-demo">' + App.icon('restart_alt') + 'Recargar demo</button></div>') +
-              '<div class="list-row"><span class="muted small grow">Borrar todo el contenido</span>' +
-                '<button class="btn btn-danger btn-sm" data-act="clear-data">' + App.icon('delete_forever') + 'Vaciar</button></div>' +
+              (!App.can('data') ? '' :
+                ((App.state.boot && App.state.boot.settings && App.state.boot.settings.dry_run === false) ? '' :
+                  '<div class="list-row"><span class="muted small grow">Datos de prueba</span>' +
+                    '<button class="btn btn-ghost btn-sm" data-act="reset-demo">' + App.icon('restart_alt') + 'Recargar demo</button></div>') +
+                '<div class="list-row"><span class="muted small grow">Borrar todo el contenido</span>' +
+                  '<button class="btn btn-danger btn-sm" data-act="clear-data">' + App.icon('delete_forever') + 'Vaciar</button></div>') +
             '</div>' +
           '</div>' +
         '</form>';
@@ -15765,6 +16225,10 @@ var qrcode = function() {
   }
 
   function open() {
+    if (App.state.boot && !App.can('ai')) {
+      App.toast('Tu usuario no tiene permiso para usar el asistente de IA', 'warn');
+      return;
+    }
     mount();
     document.getElementById('ai-chat').classList.add('open');
     var input = document.getElementById('ai-input');
@@ -16080,8 +16544,9 @@ var qrcode = function() {
     var fab = document.getElementById('ai-fab');
     if (!fab) return;
     var logged = !!document.querySelector('.app-shell');
-    fab.classList.toggle('show', logged);
-    if (!logged) close();
+    var allowed = !App.state.boot || App.can('ai');
+    fab.classList.toggle('show', logged && allowed);
+    if (!logged || !allowed) close();
   }, 1200);
   render();
 })();

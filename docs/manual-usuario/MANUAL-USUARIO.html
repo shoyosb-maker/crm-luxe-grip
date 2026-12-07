@@ -956,7 +956,23 @@
       </table>
 
       <h3>Acceso</h3>
-      <p><b>Correos autorizados</b> separados por coma. Es la lista blanca: quien no esté, ve “Acceso restringido”. Si se deja vacío, solo el propietario del script puede entrar. La etiqueta <span class="pill">Solo propietario</span> confirma que la lista está vacía.</p>
+      <p>El acceso es con <b>usuario y contraseña</b>. Las cuentas de los colaboradores y sus permisos se crean en la pantalla <b>Usuarios</b> (la ve solo el super usuario). La lista de <b>correos autorizados</b> se conserva como referencia para la fase de correo.</p>
+
+      <h3>Usuarios y permisos</h3>
+      <p>En el menú lateral, <b>Usuarios</b> abre la administración de cuentas. Solo el super usuario ve esta pantalla y ninguna cuenta de colaborador puede abrirla ni por URL.</p>
+      <table>
+        <thead><tr><th>Acción</th><th>Cómo funciona</th></tr></thead>
+        <tbody>
+          <tr><td><b>Nuevo usuario</b></td><td>Pide usuario (sin espacios), nombre completo y contraseña inicial de al menos 6 caracteres. Al guardar, la persona ya puede entrar.</td></tr>
+          <tr><td><b>Rol</b></td><td>Carga permisos de partida: Administrador, Ventas, Operaciones o Solo lectura. Después puedes marcar o desmarcar cada permiso.</td></tr>
+          <tr><td><b>Secciones</b></td><td>Cada pantalla del menú. Si falta el permiso, la sección desaparece del menú de esa persona.</td></tr>
+          <tr><td><b>Acciones sensibles</b></td><td>Crear y editar registros, usar la IA, enviar correos, eliminar registros y exportar/limpiar/cambiar modo.</td></tr>
+          <tr><td><b>Restablecer contraseña</b></td><td>Asigna una contraseña temporal; al entrar, el CRM avisa de que debe cambiarla.</td></tr>
+          <tr><td><b>Desactivar</b></td><td>Cierra su sesión al instante y le impide entrar sin borrar su historial.</td></tr>
+          <tr><td><b>Eliminar</b></td><td>Borra la cuenta. No afecta a pedidos, cotizaciones ni otros datos.</td></tr>
+        </tbody>
+      </table>
+      <p>El super usuario conserva acceso total, no se puede eliminar y siempre debe quedar al menos uno activo. Cada persona puede cambiar su propia contraseña con el botón de la <b>llave</b> al pie del menú.</p>
 
       <h3>Modo seguro</h3>
       <p>La casilla <b>“Simular envíos (no sale ningún correo)”</b>. Marcada, todo correo se registra como simulado. Desmárcala solo cuando las plantillas y los destinatarios estén validados.</p>

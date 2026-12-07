@@ -16,22 +16,28 @@ La copia en GitHub Pages sigue disponible en https://shoyosb-maker.github.io/crm
 
 En esta fase:
 
-- No usa Apps Script. El acceso está protegido con **un único super usuario** (`admin`).
+- No usa Apps Script. El acceso es por **usuario y contraseña**: un **super usuario** administra el CRM y crea las cuentas de los **colaboradores** con los permisos que decida.
 - **Los pedidos, cotizaciones, envíos, ajustes y diseños se guardan en el servidor** (SQLite + disco), compartidos entre navegadores y usuarios.
 - Los **archivos de diseño** (PNG, JPG, WEBP, SVG, PDF, AI, EPS) se guardan en disco y se pueden ver o descargar desde la ficha del pedido y desde la pestaña Bocetos.
 - **Pipeline, conversaciones, catálogo y cuotas de equipo** ya guardan sus cambios en el servidor y se comparten entre navegadores. Las acciones que ya eran simuladas (bandeja, automatizaciones, integraciones y métricas de analítica) siguen siendo demostración hasta implementar su lógica. Los valores iniciales son de demostración.
 - El backend de Apps Script sigue en `src/` como referencia histórica, pero ya no se usa.
 
-### Acceso
+### Acceso y usuarios
 
-- Usuario inicial: `admin` · contraseña inicial: `123`.
+- Super usuario inicial: `admin` · contraseña inicial: `123`.
+- **Usuarios** (solo visible para el super usuario) crea las cuentas de los colaboradores con **usuario y contraseña** (sin correo). Cada cuenta recibe un **rol** y un conjunto de permisos por sección y por acción sensible.
+- Roles de partida: **Administrador** (todo salvo Usuarios), **Ventas** (pipeline, cuentas, cotizaciones, conversaciones, correo e IA), **Operaciones** (inventario, envíos, cotizaciones y cronograma) y **Solo lectura** (consulta, sin crear ni editar).
+- Las secciones sin permiso **desaparecen del menú**; si alguien entra por URL a una sección no permitida ve un aviso de acceso restringido. El servidor también rechaza (`403`) los métodos que no le corresponden, incluida la escritura sin el permiso **Crear y editar**. El asistente de IA solo recibe y ejecuta las herramientas de las secciones y acciones habilitadas para esa persona.
+- El super usuario conserva acceso total, **no se puede eliminar** y siempre debe quedar al menos uno activo. Desactivar una cuenta cierra su sesión al instante.
+- Cada usuario puede **cambiar su propia contraseña** desde el botón `Llave` de la barra lateral. Cuando un administrador la restablece, el CRM pide cambiarla al entrar.
+- Las contraseñas se guardan cifradas con **scrypt** y sal aleatoria por usuario.
 - La sesión usa una cookie `HttpOnly`, `SameSite=Strict` y `Secure` cuando hay HTTPS.
-- **Cambia la contraseña en producción** (ver [Seguridad](#seguridad)).
+- **Cambia la contraseña del super usuario en producción**: hazlo desde la propia app (Cambiar mi contraseña) o con `ADMIN_RESET` (ver [Seguridad](#seguridad)).
 
 ### Arquitectura actual
 
 - **nginx**: sirve `index.html` y el manual en `/manual/` sobre HTTPS con HTTP/2, y publica la API en `/api/`.
-- **Node.js 22 + SQLite** (`server/`): API JSON en `127.0.0.1:8787`, servicio `luxe-grip-api`. La base vive en `/var/lib/luxe-grip/crm.db`.
+- **Node.js 22 + SQLite** (`server/`): API JSON en `127.0.0.1:8787`, servicio `luxe-grip-api`. La base vive en `/var/lib/luxe-grip/crm.db` e incluye la tabla `users` con roles y permisos.
 - **Navegador**: `index.html` llama a `/api/rpc/<método>`. Para entrar necesita el servidor (valida la sesión); si la API deja de responder ya dentro de la app, cae al modo local con `localStorage` para no bloquear la interfaz.
 - **GitHub**: fuente de verdad del código. El servidor se sincroniza solo cada 2 minutos.
 
@@ -64,6 +70,14 @@ Todas las llamadas son `POST /api/rpc/<método>` con JSON en el cuerpo y respond
 | `emailData` | Configuración, historial de correos y estadísticas del día. |
 | `inboxData`, `saveDraft`, `sendDraft`, `discardDraft`, `approveAllDrafts`, `processEmailQueue` | Bandeja IA sobre la tabla `emails`: editar, enviar de verdad, descartar y procesar el lote aprobado. |
 | `webhookInfo`, `webhookSelfTest`, `clearWebhookEvents` | Estado del webhook de Meta, prueba de token y firma, y limpieza del historial. |
+| `usersData` | Lista de usuarios, roles, catálogo de permisos y usuario actual. Solo super usuario. |
+| `createUser`, `updateUser`, `deleteUser`, `resetUserPassword` | Alta, edición, baja y contraseña temporal de colaboradores. Solo super usuario. |
+| `changePassword` | Cualquier usuario cambia su propia contraseña (pide la actual). |
+
+Cada método exige el permiso de su sección o acción (por ejemplo `inventoryData` requiere
+Inventario; `deleteCustomOrder`, Inventario + Eliminar; `aiAgent`, Usar la IA). Fuera de
+las secciones permitidas el servidor responde `403`, y las cuentas desactivadas pierden la
+sesión al momento.
 
 `GET /api/health` devuelve estado, conteos y `build` (la marca de la versión publicada),
 útil para monitoreo (público). La app compara ese `build` cada 90 s y, si cambió, muestra
@@ -391,7 +405,18 @@ si `rclone` o la configuración no existen: solo avisa y termina. Se ejecuta a l
 
 ### Seguridad
 
-- Credenciales iniciales: `admin` / `123`. Cámbialas con un *drop-in* de systemd:
+- Credenciales iniciales: `admin` / `123`. `ADMIN_USER` y `ADMIN_PASSWORD` **solo se usan
+  para crear el super usuario la primera vez** (cuando la tabla `users` está vacía). Después,
+  la contraseña se cambia desde la propia app (Cambiar mi contraseña) o con la recuperación
+  `ADMIN_RESET`.
+- Recuperación si se pierde la contraseña del super usuario: define
+  `ADMIN_PASSWORD` junto con `ADMIN_RESET=1` y reinicia el servicio. Al arrancar se
+  restablece esa contraseña y se reactiva la cuenta; después quita `ADMIN_RESET` para no
+  volver a aplicarla en cada reinicio.
+- Al arrancar con la contraseña por defecto, la app muestra un aviso para cambiarla.
+- Las contraseñas de todos los usuarios se guardan con **scrypt** (sal aleatoria por
+  usuario). Los permisos viven en la misma tabla `users`.
+- Un *drop-in* de systemd queda así:
 
 ```bash
 mkdir -p /etc/systemd/system/luxe-grip-api.service.d
@@ -502,7 +527,7 @@ node --experimental-sqlite server/server.js
 ```
 
 Por defecto escucha en `127.0.0.1:8787` y crea la base en `server/data/crm.db`.
-Entra en http://127.0.0.1:8787 con `admin` / `123` (o las credenciales que definas).
+Entra en http://127.0.0.1:8787 con `admin` / `123` (o las credenciales que definas) y crea los colaboradores en **Usuarios**.
 
 Variables:
 
@@ -511,7 +536,8 @@ Variables:
 | `PORT`, `HOST` | `8787`, `127.0.0.1` | Puerto y bind de la API. |
 | `DB_PATH` | `server/data/crm.db` | Ruta de SQLite. |
 | `FILES_DIR` | carpeta `files/` junto a la base | Archivos de diseño. |
-| `ADMIN_USER`, `ADMIN_PASSWORD` | `admin`, `123` | Credenciales del super usuario. |
+| `ADMIN_USER`, `ADMIN_PASSWORD` | `admin`, `123` | Credenciales del super usuario al crear la base. Luego se cambian en la app. |
+| `ADMIN_RESET=1` | desactivado | Recuperación: reescribe la contraseña del super usuario al arrancar. |
 | `AUTH_SECRET` | aleatorio por arranque | Firma de la cookie de sesión. |
 | `AUTH_TTL_HOURS` | `12` | Duración de la sesión. |
 | `SERVE_STATIC=1` | desactivado | Sirve `index.html` desde el mismo Node (solo desarrollo). |
@@ -534,7 +560,8 @@ Cualquier push a `main` se publica solo en el servidor en menos de 2 minutos:
 ├── index.html            # CRM (UI + lógica) que se publica en el servidor
 ├── server/               # API Node + SQLite
 │   ├── server.js         # HTTP, sesión, /api/rpc, /api/files, /api/health
-│   ├── auth.js           # login de super usuario y firma de sesión
+│   ├── auth.js           # sesiones firmadas, cookie y límite de intentos
+│   ├── users.js          # usuarios, contraseñas (scrypt), roles y permisos
 │   ├── api.js            # lógica de negocio (pedidos, cotizaciones, envíos, archivos)
 │   ├── db.js             # esquema, migraciones y datos iniciales
 │   ├── seed/             # cuentas, ajustes y marca iniciales
@@ -563,7 +590,7 @@ Documentación:
 
 - `index.html` no usa secretos: habla con `/api` en el mismo dominio y pide login.
 - La base de datos y los archivos viven en el servidor (`/var/lib/luxe-grip/`) y nunca se suben al repositorio.
-- Las credenciales se definen por variables de entorno (`ADMIN_USER`, `ADMIN_PASSWORD`, `AUTH_SECRET`), nunca en el código.
+- El super usuario se crea con variables de entorno (`ADMIN_USER`, `ADMIN_PASSWORD`, `AUTH_SECRET`), nunca en el código. Las cuentas de colaboradores y sus contraseñas viven en la base de datos.
 - `.clasp.json` está en `.gitignore`: contiene el Script ID de tu proyecto y no debe compartirse.
 - `.clasprc.json` (credenciales de clasp) vive en tu carpeta de usuario y nunca debe subirse.
 - Los tokens de Meta, USPS y demás se configuran desde **Ajustes** del CRM y se guardan en la base de datos del servidor, no en el código.

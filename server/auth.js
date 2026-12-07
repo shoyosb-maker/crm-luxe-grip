@@ -1,15 +1,13 @@
 'use strict';
 
 /**
- * Autenticación mínima de un solo super usuario.
- * Las credenciales se pueden cambiar con ADMIN_USER y ADMIN_PASSWORD.
- * Si no se define AUTH_SECRET, las sesiones se invalidan al reiniciar.
+ * Sesiones del CRM: token firmado en cookie HttpOnly.
+ * Las credenciales viven en la tabla `users` (ver users.js); aquí solo se
+ * emiten y validan los tokens y se limita la fuerza bruta por IP.
  */
 
 const crypto = require('node:crypto');
 
-const ADMIN_USER = process.env.ADMIN_USER || 'admin';
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '123';
 const SECRET = process.env.AUTH_SECRET || crypto.randomBytes(32).toString('hex');
 const TTL_HOURS = Math.max(1, Number(process.env.AUTH_TTL_HOURS) || 12);
 const MAX_ATTEMPTS = 8;
@@ -29,9 +27,12 @@ function sign(payload) {
   return crypto.createHmac('sha256', SECRET).update(payload).digest('base64url');
 }
 
-function issueToken() {
-  const payload = Buffer.from(JSON.stringify({ u: ADMIN_USER, exp: Date.now() + TTL_HOURS * 3600 * 1000 }))
-    .toString('base64url');
+/** Acuña un token para el usuario indicado (id de la tabla users). */
+function issueToken(user) {
+  const payload = Buffer.from(JSON.stringify({
+    u: String(user && user.id ? user.id : user),
+    exp: Date.now() + TTL_HOURS * 3600 * 1000
+  })).toString('base64url');
   return payload + '.' + sign(payload);
 }
 
@@ -42,23 +43,11 @@ function verifyToken(token) {
   if (!safeEqual(parts[1], sign(payload))) return null;
   try {
     const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-    if (!data || !data.exp || data.exp < Date.now()) return null;
+    if (!data || !data.u || !data.exp || data.exp < Date.now()) return null;
     return data;
   } catch (err) {
     return null;
   }
-}
-
-function checkCredentials(user, password) {
-  return safeEqual(user, ADMIN_USER) && safeEqual(password, ADMIN_PASSWORD);
-}
-
-function userInfo() {
-  return {
-    usuario: ADMIN_USER,
-    nombre: ADMIN_USER === 'admin' ? 'Administrador' : ADMIN_USER,
-    rol: 'Super usuario'
-  };
 }
 
 const attempts = new Map();
@@ -79,18 +68,11 @@ function resetAttempts(ip) {
   attempts.delete(String(ip || 'desconocido'));
 }
 
-function usingDefaultPassword() {
-  return process.env.ADMIN_PASSWORD ? false : true;
-}
-
 module.exports = {
   COOKIE_NAME,
   TTL_HOURS,
   issueToken,
   verifyToken,
-  checkCredentials,
-  userInfo,
   rateLimited,
-  resetAttempts,
-  usingDefaultPassword
+  resetAttempts
 };

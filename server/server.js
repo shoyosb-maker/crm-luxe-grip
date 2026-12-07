@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const api = require('./api');
 const auth = require('./auth');
+const users = require('./users');
 
 const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -71,8 +72,16 @@ function clientIp(req) {
   return forwarded || (req.socket && req.socket.remoteAddress) || '';
 }
 
+/**
+ * Devuelve la sesión con el usuario actual cargado desde la base. Si el
+ * usuario fue desactivado o borrado, la sesión deja de ser válida al momento.
+ */
 function sessionFrom(req) {
-  return auth.verifyToken(parseCookies(req.headers.cookie)[auth.COOKIE_NAME]);
+  const token = auth.verifyToken(parseCookies(req.headers.cookie)[auth.COOKIE_NAME]);
+  if (!token) return null;
+  const row = users.findById(token.u);
+  if (!row || !row.activo) return null;
+  return { u: token.u, exp: token.exp, user: users.toPublic(row) };
 }
 
 function sessionCookie(req, token, maxAge) {
@@ -157,7 +166,7 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/session' && req.method === 'GET') {
       const session = sessionFrom(req);
       return json(res, 200, session
-        ? { authenticated: true, user: auth.userInfo() }
+        ? { authenticated: true, user: session.user }
         : { authenticated: false });
     }
 
@@ -174,15 +183,17 @@ const server = http.createServer(async (req, res) => {
       } catch (err) {
         return json(res, 400, { error: 'JSON inválido' });
       }
-      const user = String((payload && (payload.usuario || payload.user)) || '').trim();
+      const usuario = String((payload && (payload.usuario || payload.user)) || '').trim();
       const password = String((payload && payload.password) || '');
-      if (!auth.checkCredentials(user, password)) {
-        console.warn(`Login fallido desde ${ip}`);
+      const row = users.authenticate(usuario, password);
+      if (!row) {
+        console.warn(`Login fallido desde ${ip} (${usuario || 'sin usuario'})`);
         return json(res, 401, { error: 'Usuario o contraseña incorrectos' });
       }
       auth.resetAttempts(ip);
-      const token = auth.issueToken();
-      return json(res, 200, { ok: true, user: auth.userInfo() }, {
+      users.touchLastAccess(row.id);
+      const token = auth.issueToken(row);
+      return json(res, 200, { ok: true, user: users.toPublic(row) }, {
         'Set-Cookie': sessionCookie(req, token, Math.round(auth.TTL_HOURS * 3600))
       });
     }
@@ -238,6 +249,15 @@ const server = http.createServer(async (req, res) => {
       return json(res, 404, { error: `Método no disponible: ${method}` });
     }
 
+    // Permisos: el super usuario pasa siempre; los colaboradores se limitan a
+    // las secciones y acciones que les haya habilitado el administrador.
+    if (users.SUPER_METHODS.has(method) && !session.user.super) {
+      return json(res, 403, { error: 'Solo el super usuario puede administrar usuarios' });
+    }
+    if (!users.canAccess(session.user, users.METHOD_RULES[method])) {
+      return json(res, 403, { error: 'No tienes permiso para esta acción' });
+    }
+
     const raw = await readBody(req);
     let payload = null;
     if (raw) {
@@ -253,7 +273,8 @@ const server = http.createServer(async (req, res) => {
     return json(res, 200, { result });
   } catch (err) {
     const message = (err && err.message) || 'Error interno';
-    const status = /no encontrad|no válid|inválid|no es un correo|escribe|falta |completa|agrega|no disponible|supera|permitid|vacío|ya se envi/i.test(message) ? 400 : 500;
+    const status = (err && err.status) ||
+      (/no encontrad|no válid|inválid|no es un correo|escribe|falta |completa|agrega|no disponible|supera|permitid|vacío|ya se envi|ya existe|permiso|contraseña|usuario|super usuario|correcta/i.test(message) ? 400 : 500);
     console.error(`${req.method} ${req.url} -> ${status}: ${message}`);
     try {
       return json(res, status, { error: message });
@@ -266,8 +287,8 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, HOST, () => {
   console.log(`API Luxe Grip escuchando en http://${HOST}:${PORT}`);
-  if (auth.usingDefaultPassword()) {
-    console.warn('Aviso: se está usando la contraseña por defecto. Define ADMIN_PASSWORD en producción.');
+  if (users.usingDefaultPassword()) {
+    console.warn('Aviso: el super usuario sigue con la contraseña por defecto (123). Cámbiala en el CRM.');
   }
   if (!process.env.AUTH_SECRET) {
     console.warn('Aviso: AUTH_SECRET no está definido; las sesiones se invalidan al reiniciar.');

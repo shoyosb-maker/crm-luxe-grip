@@ -1,0 +1,536 @@
+'use strict';
+
+/**
+ * Usuarios del CRM: super usuario y colaboradores.
+ * Las contraseñas se guardan con scrypt (sal aleatoria por usuario) y los
+ * permisos como un objeto JSON de claves conocidas.
+ */
+
+const crypto = require('node:crypto');
+const { db } = require('./db');
+
+/* Catálogo de permisos: secciones visibles y acciones sensibles. */
+const SECTIONS = [
+  { key: 'dashboard', label: 'Centro de mando', icon: 'space_dashboard' },
+  { key: 'pipeline', label: 'Pipeline', icon: 'view_kanban' },
+  { key: 'timeline', label: 'Cronograma', icon: 'calendar_month' },
+  { key: 'account', label: 'Cuentas 360°', icon: 'domain' },
+  { key: 'quotes', label: 'Cotizaciones', icon: 'receipt_long' },
+  { key: 'inventory', label: 'Inventario', icon: 'inventory_2' },
+  { key: 'inbox', label: 'Bandeja IA', icon: 'mark_email_unread' },
+  { key: 'chats', label: 'Conversaciones', icon: 'forum' },
+  { key: 'automations', label: 'Automatizaciones', icon: 'bolt' },
+  { key: 'analytics', label: 'Equipo y metas', icon: 'leaderboard' },
+  { key: 'integrations', label: 'Integraciones', icon: 'hub' },
+  { key: 'settings', label: 'Ajustes', icon: 'settings' }
+];
+
+const ACTIONS = [
+  { key: 'edit', label: 'Crear y editar registros', icon: 'edit' },
+  { key: 'ai', label: 'Usar el asistente de IA', icon: 'auto_awesome' },
+  { key: 'email', label: 'Enviar correos', icon: 'mail' },
+  { key: 'delete', label: 'Eliminar registros', icon: 'delete' },
+  { key: 'data', label: 'Exportar, limpiar datos y cambiar modo', icon: 'database' }
+];
+
+const ALL_KEYS = SECTIONS.map((s) => s.key).concat(ACTIONS.map((a) => a.key));
+
+const ROLES = [
+  {
+    key: 'super',
+    label: 'Super usuario',
+    description: 'Acceso total, incluida la gestión de usuarios.',
+    permissions: ALL_KEYS
+  },
+  {
+    key: 'admin',
+    label: 'Administrador',
+    description: 'Todo el CRM salvo la gestión de usuarios.',
+    permissions: ALL_KEYS
+  },
+  {
+    key: 'ventas',
+    label: 'Ventas',
+    description: 'Pipeline, cuentas, cotizaciones, conversaciones y correo.',
+    permissions: ['dashboard', 'pipeline', 'timeline', 'account', 'quotes', 'chats', 'inbox',
+      'analytics', 'edit', 'ai', 'email']
+  },
+  {
+    key: 'operaciones',
+    label: 'Operaciones',
+    description: 'Inventario, envíos, cotizaciones y cronograma.',
+    permissions: ['dashboard', 'timeline', 'inventory', 'quotes', 'analytics', 'edit', 'delete']
+  },
+  {
+    key: 'lectura',
+    label: 'Solo lectura',
+    description: 'Consulta de las pantallas principales, sin cambios ni envíos.',
+    permissions: ['dashboard', 'pipeline', 'timeline', 'account', 'quotes', 'inventory', 'analytics']
+  }
+];
+
+const ROLE_BY_KEY = new Map(ROLES.map((r) => [r.key, r]));
+
+function roleLabel(key) {
+  const role = ROLE_BY_KEY.get(String(key || ''));
+  return role ? role.label : 'Personalizado';
+}
+
+function rolePermissions(key) {
+  const role = ROLE_BY_KEY.get(String(key || ''));
+  return role ? role.permissions.slice() : [];
+}
+
+function rolesCatalog() {
+  return ROLES.map((role) => ({
+    key: role.key,
+    label: role.label,
+    description: role.description,
+    permisos: permissionsObject(role.permissions)
+  }));
+}
+
+function permissionsObject(keys) {
+  const out = {};
+  for (const key of ALL_KEYS) {
+    if (keys && (Array.isArray(keys) ? keys.indexOf(key) >= 0 : keys[key] === true)) out[key] = true;
+  }
+  return out;
+}
+
+function parsePermissions(raw) {
+  let value = raw;
+  if (typeof value === 'string') {
+    try {
+      value = JSON.parse(value || '{}');
+    } catch (err) {
+      value = {};
+    }
+  }
+  return permissionsObject(value);
+}
+
+/* ------------------------------------------------------------------ */
+/* Contraseñas                                                         */
+/* ------------------------------------------------------------------ */
+
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16);
+  const hash = crypto.scryptSync(String(password), salt, 64);
+  return 's1$' + salt.toString('base64url') + '$' + hash.toString('base64url');
+}
+
+function verifyPassword(stored, password) {
+  const parts = String(stored || '').split('$');
+  if (parts.length !== 3 || parts[0] !== 's1') return false;
+  try {
+    const salt = Buffer.from(parts[1], 'base64url');
+    const expected = Buffer.from(parts[2], 'base64url');
+    const actual = crypto.scryptSync(String(password), salt, expected.length);
+    return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+  } catch (err) {
+    return false;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Validación                                                          */
+/* ------------------------------------------------------------------ */
+
+function normalizeUsername(value) {
+  return String(value || '').trim().toLowerCase();
+}
+
+function assertUsername(value) {
+  const usuario = normalizeUsername(value);
+  if (usuario.length < 3) throw new Error('El usuario debe tener al menos 3 caracteres');
+  if (usuario.length > 64) throw new Error('El usuario no puede superar 64 caracteres');
+  if (!/^[a-z0-9][a-z0-9._@-]*$/.test(usuario)) {
+    throw new Error('El usuario solo admite letras, números, punto, guion y guion bajo (no válido)');
+  }
+  return usuario;
+}
+
+function assertPassword(value) {
+  const password = String(value || '');
+  if (password.length < 6) throw new Error('La contraseña debe tener al menos 6 caracteres');
+  if (password.length > 200) throw new Error('La contraseña es demasiado larga');
+  return password;
+}
+
+function assertName(value) {
+  const nombre = String(value || '').trim();
+  if (nombre.length < 2) throw new Error('Escribe el nombre de la persona');
+  if (nombre.length > 80) throw new Error('El nombre no puede superar 80 caracteres');
+  return nombre;
+}
+
+/* ------------------------------------------------------------------ */
+/* Consultas                                                           */
+/* ------------------------------------------------------------------ */
+
+function rowById(id) {
+  return db.prepare('SELECT * FROM users WHERE id = ?').get(String(id || '')) || null;
+}
+
+function rowByUsername(usuario) {
+  return db.prepare('SELECT * FROM users WHERE usuario = ? COLLATE NOCASE')
+    .get(normalizeUsername(usuario)) || null;
+}
+
+function initialsOf(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return 'LG';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function toPublic(row) {
+  if (!row) return null;
+  const rol = String(row.rol || 'lectura');
+  const superUser = rol === 'super';
+  return {
+    id: row.id,
+    usuario: row.usuario,
+    nombre: row.nombre,
+    rol,
+    rolLabel: roleLabel(rol),
+    super: superUser,
+    activo: Boolean(row.activo),
+    permisos: superUser ? permissionsObject(ALL_KEYS) : parsePermissions(row.permisos),
+    debe_cambiar: Boolean(row.debe_cambiar),
+    creado: row.creado || '',
+    actualizado: row.actualizado || '',
+    ultimo_acceso: row.ultimo_acceso || '',
+    avatar: initialsOf(row.nombre || row.usuario)
+  };
+}
+
+function listRows() {
+  return db.prepare('SELECT * FROM users ORDER BY rol = \'super\' DESC, nombre COLLATE NOCASE').all();
+}
+
+function listUsers() {
+  return listRows().map(toPublic);
+}
+
+function findById(id) {
+  return rowById(id);
+}
+
+function findByUsername(usuario) {
+  return rowByUsername(usuario);
+}
+
+/* Hash de relleno para que un usuario inexistente tarde lo mismo que uno real. */
+const DUMMY_HASH = hashPassword('luxe-grip-timing');
+
+function authenticate(usuario, password) {
+  const row = rowByUsername(usuario);
+  if (!row) {
+    verifyPassword(DUMMY_HASH, password);
+    return null;
+  }
+  if (!verifyPassword(row.password_hash, password)) return null;
+  if (!row.activo) return null;
+  return row;
+}
+
+function touchLastAccess(id) {
+  db.prepare('UPDATE users SET ultimo_acceso = ? WHERE id = ?').run(new Date().toISOString(), String(id));
+}
+
+/** true mientras el super usuario de la semilla siga con la contraseña inicial. */
+function usingDefaultPassword() {
+  if (process.env.ADMIN_PASSWORD) return false;
+  const row = rowByUsername(process.env.ADMIN_USER || 'admin');
+  return Boolean(row && row.debe_cambiar);
+}
+
+function countActiveSupers(excludingId) {
+  return Number(db.prepare(
+    "SELECT COUNT(*) AS n FROM users WHERE rol = 'super' AND activo = 1" +
+    (excludingId ? ' AND id <> ?' : '')
+  ).get(...(excludingId ? [String(excludingId)] : [])).n);
+}
+
+function assertCanLoseSuper(row, nextRol, nextActivo) {
+  const staysSuper = String(nextRol) === 'super' && nextActivo;
+  if (row.rol === 'super' && !staysSuper && countActiveSupers(row.id) === 0) {
+    throw new Error('Debe quedar al menos un super usuario activo');
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Altas y cambios                                                     */
+/* ------------------------------------------------------------------ */
+
+function createUser(payload) {
+  const p = payload || {};
+  const usuario = assertUsername(p.usuario || p.username);
+  const nombre = assertName(p.nombre || p.name);
+  const password = assertPassword(p.password);
+  const rol = ROLE_BY_KEY.has(String(p.rol)) ? String(p.rol) : 'lectura';
+  const permisos = p.permisos === undefined ? permissionsObject(rolePermissions(rol)) : parsePermissions(p.permisos);
+
+  if (rowByUsername(usuario)) throw new Error('Ya existe ese usuario');
+
+  const now = new Date().toISOString();
+  const id = 'USR-' + Date.now().toString(36).toUpperCase() + crypto.randomInt(10, 99);
+  db.prepare(`INSERT INTO users (id, usuario, nombre, rol, password_hash, activo, permisos,
+                                 debe_cambiar, creado, actualizado, ultimo_acceso)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')`)
+    .run(id, usuario, nombre, rol, hashPassword(password),
+      p.activo === false || String(p.activo) === 'false' ? 0 : 1,
+      JSON.stringify(permisos), p.debe_cambiar ? 1 : 0, now, now);
+
+  return { ok: true, user: toPublic(rowById(id)) };
+}
+
+function updateUser(payload) {
+  const p = payload || {};
+  const row = rowById(p.id);
+  if (!row) throw new Error('Usuario no encontrado');
+
+  const usuario = p.usuario === undefined ? row.usuario : assertUsername(p.usuario);
+  const nombre = p.nombre === undefined ? row.nombre : assertName(p.nombre);
+  const rol = p.rol === undefined || !ROLE_BY_KEY.has(String(p.rol)) ? row.rol : String(p.rol);
+  const activo = p.activo === undefined
+    ? Boolean(row.activo)
+    : !(p.activo === false || String(p.activo) === 'false');
+
+  if (row.rol === 'super' && rol !== 'super' && String(p.id) === String(p.actorId)) {
+    throw new Error('No puedes quitarte el rol de super usuario');
+  }
+  assertCanLoseSuper(row, rol, activo);
+
+  if (usuario !== row.usuario) {
+    const other = rowByUsername(usuario);
+    if (other && other.id !== row.id) throw new Error('Ya existe ese usuario');
+  }
+
+  let permisos;
+  if (p.permisos !== undefined) {
+    permisos = parsePermissions(p.permisos);
+  } else if (rol !== row.rol) {
+    permisos = permissionsObject(rolePermissions(rol));
+  } else {
+    permisos = parsePermissions(row.permisos);
+  }
+
+  db.prepare(`UPDATE users SET usuario = ?, nombre = ?, rol = ?, activo = ?, permisos = ?,
+                              actualizado = ? WHERE id = ?`)
+    .run(usuario, nombre, rol, activo ? 1 : 0, JSON.stringify(permisos), new Date().toISOString(), row.id);
+
+  return { ok: true, user: toPublic(rowById(row.id)) };
+}
+
+function deleteUser(payload) {
+  const p = payload || {};
+  const row = rowById(p.id);
+  if (!row) throw new Error('Usuario no encontrado');
+  if (String(row.id) === String(p.actorId)) throw new Error('No puedes eliminar tu propio usuario');
+  if (row.rol === 'super' && countActiveSupers(row.id) === 0) {
+    throw new Error('Debe quedar al menos un super usuario activo');
+  }
+  db.prepare('DELETE FROM users WHERE id = ?').run(row.id);
+  return { ok: true, eliminado: row.usuario };
+}
+
+function resetUserPassword(payload) {
+  const p = payload || {};
+  const row = rowById(p.id);
+  if (!row) throw new Error('Usuario no encontrado');
+  const password = assertPassword(p.password);
+  db.prepare('UPDATE users SET password_hash = ?, debe_cambiar = 1, actualizado = ? WHERE id = ?')
+    .run(hashPassword(password), new Date().toISOString(), row.id);
+  return { ok: true, user: toPublic(rowById(row.id)) };
+}
+
+function changePassword(payload, actor) {
+  const p = payload || {};
+  const row = rowById(actor && actor.id);
+  if (!row) throw new Error('Usuario no encontrado');
+  if (!verifyPassword(row.password_hash, p.currentPassword || p.actual)) {
+    throw new Error('La contraseña actual no es correcta');
+  }
+  const password = assertPassword(p.password || p.nueva);
+  db.prepare('UPDATE users SET password_hash = ?, debe_cambiar = 0, actualizado = ? WHERE id = ?')
+    .run(hashPassword(password), new Date().toISOString(), row.id);
+  return { ok: true, user: toPublic(rowById(row.id)) };
+}
+
+/* ------------------------------------------------------------------ */
+/* Autorización                                                        */
+/* ------------------------------------------------------------------ */
+
+function canAccess(actor, rule) {
+  if (!actor) return false;
+  if (actor.super) return true;
+  if (!rule) return true;
+  const permisos = actor.permisos || {};
+  if (Array.isArray(rule)) return rule.every((key) => Boolean(permisos[key]));
+  if (rule && Array.isArray(rule.any)) return rule.any.some((key) => Boolean(permisos[key]));
+  return true;
+}
+
+/* Métodos del API y los permisos que exigen. Array = todos; { any } = alguno. */
+const METHOD_RULES = {
+  inventoryData: ['inventory'],
+  customOrderDetail: ['inventory'],
+  customOrderOptions: ['inventory'],
+  createCustomOrder: ['inventory', 'edit'],
+  updateCustomOrder: ['inventory', 'edit'],
+  deleteCustomOrder: ['inventory', 'delete'],
+  uploadOrderFile: ['inventory', 'edit'],
+  deleteOrderFile: ['inventory', 'delete'],
+  createShipment: ['inventory', 'edit'],
+  shipmentData: ['inventory'],
+
+  quotesData: ['quotes'],
+  quoteDetail: ['quotes'],
+  createQuote: ['quotes', 'edit'],
+  addQuoteItem: ['quotes', 'edit'],
+  saveQuote: ['quotes', 'edit'],
+  sendQuote: ['quotes', 'edit'],
+  deleteQuote: ['quotes', 'delete'],
+
+  sendGuideToChat: ['chats', 'edit'],
+
+  analyticsData: ['analytics'],
+  citySales: ['analytics'],
+  saveUserQuotas: ['analytics', 'edit'],
+
+  timelineData: ['timeline'],
+
+  settingsData: { any: ['settings', 'integrations'] },
+  saveSettings: ['settings', 'edit'],
+  clearData: ['data'],
+  setOperationMode: ['data'],
+
+  createAccount: ['account', 'edit'],
+  accountDetail: ['account'],
+
+  aiConfig: { any: ['ai', 'settings'] },
+  aiSaveConfig: { any: ['ai', 'settings', 'edit'] },
+  aiAgent: ['ai'],
+  aiTest: ['ai'],
+  transcribeBuffer: ['ai'],
+
+  emailData: { any: ['email', 'settings'] },
+  emailConfig: { any: ['email', 'settings'] },
+  emailSaveConfig: { any: ['email', 'edit'] },
+  emailTest: { any: ['email', 'settings'] },
+  emailSend: ['email'],
+  emailDraft: ['email'],
+
+  inboxData: ['inbox'],
+  saveDraft: ['inbox', 'edit'],
+  sendDraft: ['inbox', 'email'],
+  discardDraft: ['inbox', 'edit'],
+  approveAllDrafts: ['inbox', 'email'],
+  processEmailQueue: ['inbox', 'email'],
+
+  webhookInfo: { any: ['integrations', 'settings'] },
+  webhookSelfTest: { any: ['integrations', 'settings'] },
+  clearWebhookEvents: { any: ['integrations', 'settings'] }
+};
+
+/* Solo el super usuario; se valida aparte en server.js. */
+const SUPER_METHODS = new Set([
+  'usersData', 'createUser', 'updateUser', 'deleteUser', 'resetUserPassword'
+]);
+
+/* Secciones de app_state y el permiso que exigen para leer o escribir. */
+const STATE_RULES = {
+  pipelineData: ['pipeline'],
+  dashboardData: ['dashboard'],
+  chatsData: ['chats'],
+  chatThreads: ['chats'],
+  audienceData: ['chats'],
+  inboxData: ['inbox'],
+  automationsData: ['automations'],
+  analyticsData: ['analytics'],
+  teamData: ['analytics'],
+  memberProfiles: ['analytics'],
+  citySales: ['analytics'],
+  integrationsData: ['integrations'],
+  catalog: ['inventory']
+};
+
+function canStateKey(actor, key) {
+  return canAccess(actor, STATE_RULES[key] || null);
+}
+
+/** Escribir una sección requiere el permiso de la sección y "Crear y editar". */
+function canEditStateKey(actor, key) {
+  return canAccess(actor, STATE_RULES[key] || null) && canAccess(actor, ['edit']);
+}
+
+/* ------------------------------------------------------------------ */
+/* Semilla del super usuario                                           */
+/* ------------------------------------------------------------------ */
+
+function ensureSeedUser() {
+  const total = Number(db.prepare('SELECT COUNT(*) AS n FROM users').get().n);
+  if (total === 0) {
+    const usuario = normalizeUsername(process.env.ADMIN_USER || 'admin');
+    const password = String(process.env.ADMIN_PASSWORD || '123');
+    const now = new Date().toISOString();
+    const id = 'USR-' + Date.now().toString(36).toUpperCase() + '01';
+    db.prepare(`INSERT INTO users (id, usuario, nombre, rol, password_hash, activo, permisos,
+                                   debe_cambiar, creado, actualizado, ultimo_acceso)
+                VALUES (?, ?, 'Administrador', 'super', ?, 1, ?, ?, ?, ?, '')`)
+      .run(id, usuario, hashPassword(password), JSON.stringify(permissionsObject(ALL_KEYS)),
+        process.env.ADMIN_PASSWORD ? 0 : 1, now, now);
+    console.log('Usuario super creado: ' + usuario);
+  }
+
+  // Recuperación: ADMIN_RESET=1 reescribe la contraseña del super indicado.
+  if (String(process.env.ADMIN_RESET || '') === '1' && process.env.ADMIN_PASSWORD) {
+    const usuario = normalizeUsername(process.env.ADMIN_USER || 'admin');
+    const row = rowByUsername(usuario);
+    const now = new Date().toISOString();
+    if (row) {
+      db.prepare('UPDATE users SET password_hash = ?, debe_cambiar = 0, activo = 1, actualizado = ? WHERE id = ?')
+        .run(hashPassword(process.env.ADMIN_PASSWORD), now, row.id);
+      console.log('Contraseña del super usuario restablecida por ADMIN_RESET');
+    } else {
+      db.prepare(`INSERT INTO users (id, usuario, nombre, rol, password_hash, activo, permisos,
+                                     debe_cambiar, creado, actualizado, ultimo_acceso)
+                  VALUES (?, ?, 'Administrador', 'super', ?, 1, ?, 0, ?, ?, '')`)
+        .run('USR-' + Date.now().toString(36).toUpperCase() + '02', usuario,
+          hashPassword(process.env.ADMIN_PASSWORD), JSON.stringify(permissionsObject(ALL_KEYS)), now, now);
+      console.log('Super usuario creado por ADMIN_RESET: ' + usuario);
+    }
+  }
+}
+
+ensureSeedUser();
+
+module.exports = {
+  SECTIONS,
+  ACTIONS,
+  ROLES,
+  rolesCatalog,
+  SUPER_METHODS,
+  METHOD_RULES,
+  toPublic,
+  listUsers,
+  findById,
+  findByUsername,
+  authenticate,
+  touchLastAccess,
+  usingDefaultPassword,
+  createUser,
+  updateUser,
+  deleteUser,
+  resetUserPassword,
+  changePassword,
+  canAccess,
+  canStateKey,
+  canEditStateKey,
+  roleLabel,
+  hashPassword,
+  verifyPassword
+};
