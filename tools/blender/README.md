@@ -7,22 +7,30 @@ El resultado que usa la web es `server/media/soldador.glb` (~1.4 MB, 20 huesos y
 ## 1. Rig (`1-rig.py`)
 
 - Importa el GLB original, limpia la malla y crea el armature:
-  `hips`, `spine`, `chest`, `neck`, `head`, brazos (`shoulder` / `upper_arm` / `forearm` /
-  `hand`) y piernas (`thigh` / `shin` / `foot`), todos en la pose A del modelo.
-- Pesa con *Automatic Weights* y luego corrige las islas sueltas del modelo de Tripo
-  (cordones del delantal, hebillas): cualquier isla pequeña pegada al centro del cuerpo
-  que hubiera quedado asignada a un brazo se reasigna rígida al hueso más cercano del
-  torso, y los vértices sin peso se cuelgan de su hueso más próximo.
+  `hips`, `spine`, `chest`, `neck`, `head`, clavículas y brazos
+  (`shoulder` / `upper_arm` / `forearm` / `hand`) y piernas (`thigh` / `shin` / `foot`),
+  con las articulaciones colocadas sobre el eje real del brazo medido en la malla.
+- **Roll alineado** en cada hueso (`align_roll`) para que el codo flexione en un solo eje:
+  brazos con el eje Z hacia atrás, piernas y columna hacia adelante.
+- Pesa con *Automatic Weights*, corrige las islas sueltas del modelo de Tripo (cordones
+  del delantal, hebillas) y **suaviza los pesos de hombro, brazo, antebrazo y mano**
+  (3 pasadas al 60% con los vértices vecinos), que es lo que quita el pinzamiento del
+  codo y del hombro al subir el brazo.
 
 ## 2. Animaciones (`2-animaciones.py`)
 
-Crea tres acciones con curvas de rotación por hueso (24 fps):
+Las poses se escriben **apuntando huesos a direcciones del mundo** (`apuntar()`), no con
+ángulos Euler a ojo: se indica hacia dónde va el brazo, el antebrazo y la mano, y el script
+calcula la rotación local respetando la cadena ya posada. Los ángulos están tomados de los
+rangos funcionales del hombro y del codo (abducción 40-50°, flexión 15-25°, flexión de codo
+20-45°, supinación moderada del antebrazo, giro de tronco 10° y de cabeza 13°).
 
 | Acción    | Uso | Duración |
 |-----------|-----|----------|
-| `Idle`    | respiración y balanceo suave, en bucle | 4 s |
-| `Saludo`  | abre los brazos hacia los lados y mira arriba (una vez) | 1,17 s |
-| `Abierto` | brazos abiertos con movimiento sutil, en bucle | 3 s |
+| `Idle`    | brazos junto al cuerpo con respiración y balanceo suave, en bucle | 4 s |
+| `Saludo`  | anticipo, barrido del brazo y **postura de presentar el chat** (brazo abierto hacia el panel, palma arriba, tronco y cabeza girados) | 1,2 s |
+| `Abierto` | mantiene esa postura con micro-movimiento mientras el chat está abierto | 3 s |
+
 
 ## 3. Exportar (`3-exportar-glb.py`)
 
@@ -47,3 +55,6 @@ rigueado está en el escritorio: `glb crm luxe grip/soldador-animado.blend`.
 muestra el `Idle` en bucle, con el clic reproduce `Saludo` y al terminar deja `Abierto`
 mientras el chat sigue abierto; al cerrar el chat vuelve a `Idle`. Si el navegador no
 tiene WebGL, ahorra datos o falla la descarga, el lanzador cae al botón circular de antes.
+
+La URL del modelo lleva `?v=` para invalidar la caché del navegador cuando se reexporta el
+GLB (subir el número al cambiar el modelo).

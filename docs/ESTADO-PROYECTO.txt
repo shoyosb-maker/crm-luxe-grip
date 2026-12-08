@@ -694,5 +694,19 @@ cambios ya persisten en el servidor.
                 Saludo y abre el chat, que al cerrarse devuelve al Idle.
                 Fallback al boton redondo si no hay WebGL o saveData.
               - Scripts del proceso en tools/blender.
+  2026-12-08  Rig y animaciones afinados (postura de presentar el chat):
+              - Articulaciones de brazo recolocadas sobre el eje real medido
+                en la malla, roll alineado en cada hueso (codo en un solo
+                eje) y suavizado de pesos de hombro/brazo/antebrazo/mano en
+                3 pasadas: desaparece el pinzamiento al subir el brazo.
+              - Poses autoradas apuntando huesos a direcciones del mundo, con
+                rangos funcionales del hombro y del codo (abduccion 40-50,
+                flexion 15-25, codo 20-45, tronco 10, cabeza 13).
+              - Idle con los brazos junto al cuerpo; Saludo hace anticipo,
+                barrido y termina presentando el chat con el brazo abierto,
+                palma arriba y el cuerpo girado hacia el panel; Abierto
+                mantiene esa postura con micro-movimiento.
+              - GLB reexportado (1.39 MB) con ?v=2 en la URL para invalidar
+                la cache del navegador.
 
 ==============================================================================

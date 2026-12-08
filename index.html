@@ -17300,7 +17300,7 @@ var qrcode = function() {
 
     var scene = new THREE.Scene();
     var camera = new THREE.PerspectiveCamera(30, 0.8, 0.1, 30);
-    camera.position.set(0.2, 0.7, 1.95);
+    camera.position.set(0.13, 0.7, 1.98);
     camera.lookAt(0, 0.5, 0);
 
     scene.add(new THREE.HemisphereLight(0xbcd6ff, 0x241708, 1.2));
@@ -17404,7 +17404,7 @@ var qrcode = function() {
     }).observe(panel, { attributes: true, attributeFilter: ['class'] });
 
     try {
-      var gltf = await new GLTFLoader().loadAsync('/api/media/soldador.glb');
+      var gltf = await new GLTFLoader().loadAsync('/api/media/soldador.glb?v=2');
       gltf.scene.traverse(function (o) {
         if (o.isMesh) {
           o.frustumCulled = false;
@@ -17458,7 +17458,7 @@ var qrcode = function() {
         raton.y += (raton.ty - raton.y) * 0.08;
         grupo.rotation.y = -0.34 + raton.x * 0.36;
         grupo.rotation.x = raton.y * 0.04;
-        camera.position.x = 0.2 + raton.x * 0.12;
+        camera.position.x = 0.13 + raton.x * 0.12;
         camera.position.y = 0.7 - raton.y * 0.05;
         camera.lookAt(0, 0.5, 0);
       }
