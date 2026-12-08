@@ -659,5 +659,17 @@ cambios ya persisten en el servidor.
                 variables CSS desde bootstrap. Panel con vista previa en el
                 botón Paleta de la barra lateral; disponible para todos.
               Probado en local (aislamiento por usuario) y en producción.
+  2026-12-07  Fondo animado y tarjetas de vidrio:
+              - server/media/fondo-loop.mp4: video original + reversa sin
+                fotogramas duplicados (ping-pong) 1280x720, sin audio,
+                2.4 MB, con poster.
+              - Fondo fijo detrás de la app con velo según el tema; se
+                pausa al ocultar la pestaña y se desactiva con
+                prefers-reduced-motion.
+              - Tarjetas, barra lateral y topbar translúcidas con
+                backdrop-filter; los colores salen del tema del usuario.
+              - GET /api/media/<archivo> publica esos medios (el despliegue
+                no copia /assets y nginx devuelve index.html en rutas
+                desconocidas). Verificado en producción.
 
 ==============================================================================

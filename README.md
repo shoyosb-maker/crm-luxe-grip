@@ -141,6 +141,31 @@ prueba; en **modo real** se procesan en vivo. Los últimos eventos se ven en Int
 - Volver a simulación muestra de nuevo el entorno de ejemplo; los registros reales siguen
   ahí, intactos.
 
+### Fondo animado y tarjetas de vidrio
+
+- El CRM usa un **video de fondo en bucle** (`server/media/fondo-loop.mp4`) que se ve a
+  través de las tarjetas translúcidas (`backdrop-filter`).
+- El bucle es *ping-pong*: primero el video original y luego el mismo video en reversa, sin
+  repetir el primer ni el último fotograma. Así el salto del final al principio es invisible.
+- Se genera con ffmpeg a partir del video original (1280×720, sin audio, ~2.4 MB) y se le
+  extrae un póster para evitar el parpadeo inicial:
+
+  ```bash
+  ffmpeg -i "video-original.mp4" -filter_complex \
+    "[0:v]scale=1280:-2,split[a][b];[b]reverse,trim=start_frame=1,setpts=PTS-STARTPTS[r];[a][r]concat=n=2:v=1:a=0[out]" \
+    -map "[out]" -an -c:v libx264 -crf 26 -preset slow -pix_fmt yuv420p -movflags +faststart server/media/fondo-loop.mp4
+  ffmpeg -i server/media/fondo-loop.mp4 -frames:v 1 -vf scale=1280:-2 -q:v 4 server/media/fondo-poster.jpg
+  ```
+
+- El servidor publica los medios en `GET /api/media/<archivo>` (solo imágenes y videos de
+  `server/media`, con caché de 1 día) porque nginx entrega `index.html` en rutas
+  desconocidas y no copia la carpeta `assets` en el despliegue.
+- El video se pausa cuando la pestaña no está visible y se desactiva con
+  `prefers-reduced-motion: reduce`. Los colores del velo salen del tema del usuario
+  (`--bg-rgb`, `--card-rgb`), así que el fondo combina con la apariencia elegida.
+
+
+
 ### Centro de mando en modo real
 
 - **Ingresos cerrados del trimestre** = envíos reales del trimestre en curso.
