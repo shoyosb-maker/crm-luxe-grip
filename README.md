@@ -188,13 +188,20 @@ prueba; en **modo real** se procesan en vivo. Los últimos eventos se ven en Int
   la escena gótica con el pergamino, el escudo y las velas. La ilustración vive en
   `server/media/login-escena.jpg` (829×1248, ~180 KB) y se muestra como una **tarjeta
   vertical alineada a la derecha** de la pantalla (`place-items: center` + `justify-items:
-  end`, esquinas redondeadas y sombra), con el ancho limitado por la altura disponible:
+  end`), con el ancho limitado por la altura disponible:
   `width: min(100%, (100dvh - 2 * --lg-pad) * .6643)`.
+- La tarjeta tiene **esquinas redondeadas** (`border-radius: clamp(22px, 2.8vw, 44px)`) y
+  **no lleva borde ni sombra exterior**: los cuatro lados se disuelven en el video con una
+  máscara (`mask-image` de tres capas con `mask-composite: intersect`: degradados laterales
+  al 6.5 %, verticales al 3.2 % y un radial al 76 %) y una sombra interior
+  (`.lg-stage::after`) que apaga el marco de la ilustración antes de desaparecer. Así el
+  acceso se ve como una sola escena y no como dos bloques pegados.
 - Detrás de la tarjeta corre el **video propio del acceso** (`pantalla de login crm luxe
   grip.mp4`): el ranchero de espaldas en el establo, con la lluvia y el ganado al fondo. Se
   ve a plena vista (`body.en-login .app-bg-video { opacity: 1; brightness(1.3) }`, con un
   velo más suave que el de la app) y sólo se oscurece hacia la derecha (`.lg-login::after`)
-  para que la tarjeta despegue. La tarjeta es **opaca**: no tiene transparencias.
+  para que la tarjeta despegue. El pergamino del centro va **opaco**: el formulario no tiene
+  transparencias.
 - El bucle del acceso es **directo, sin reversa**: el video se oscurece a negro (0.8 s) y la
   siguiente vuelta arranca desde negro (0.8 s), así el salto del final al principio no se
   nota. La escena va en `server/media/fondo-login.mp4` (1280×720, ~1.6 MB) y en el recorte

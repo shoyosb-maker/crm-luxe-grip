@@ -869,5 +869,20 @@ cambios ya persisten en el servidor.
                 .lg-login::after que oscurece solo hacia la tarjeta.
               - Con prefers-reduced-motion el poster fondo-login.jpg queda
                 como imagen fija. Probado en local en 1160x720 y 390x844.
+  2026-12-08  La tarjeta del acceso se integra en la escena:
+              - Esquinas redondeadas (border-radius clamp(22px, 2.8vw, 44px))
+                y sin borde ni sombra exterior: se quita el anillo
+                0 0 0 1px que marcaba el corte de la tarjeta.
+              - Los cuatro lados se disuelven con mask-image de tres capas y
+                mask-composite: intersect (laterales al 6.5 %, verticales al
+                3.2 % y radial al 76 %), con -webkit-mask-* de respaldo.
+              - .lg-stage::after añade una sombra interior
+                (inset 0 0 7cqw 1.6cqw rgba(0,0,0,.8)) para apagar el marco
+                de la ilustracion antes de desaparecer, y overflow: hidden
+                recorta el canvas de las velas en las esquinas.
+              - Sin la mascara el box-shadow exterior no se veia (la mascara
+                lo recorta), asi que se elimino.
+              - Probado en local en 1160x720 y 390x844 (iframe); el crest, las
+                velas y el pergamino quedan intactos.
 
 ==============================================================================
