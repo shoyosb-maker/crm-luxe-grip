@@ -799,5 +799,37 @@ cambios ya persisten en el servidor.
                 referencia para ajustar los objetivos.
               - GLB reexportado (1.40 MB) con ?v=6 en la URL.
                 Verificado en local abriendo y cerrando el chat.
+  2026-12-08  Login con el pergamino de la marca (diseño del usuario):
+              - server/media/login-pergamino.jpg y login-escudo.png salen del
+                diseno "Login - Luxe Grip and Cattle Brand": la hoja recortada
+                a 0.78 de aspecto y el escudo con alfa por luminancia.
+              - El panel es una capa aparte (.login-skin) al 88% con
+                backdrop-filter: el video se ve por debajo. Bordes disueltos
+                con mascara de cuatro lados y degradado radial en el escudo.
+              - Tipografia IM Fell English / IM Fell English SC, tinta sobre
+                papel, campos con linea inferior, boton de cuero con doble
+                filete y boton Ver/Ocultar de la contraseña.
+              - El ancho del panel se limita por altura de ventana para que el
+                pergamino no obligue a hacer scroll en pantallas bajas.
+              - Probado en local en 1160x720, 1440x900, 390x844 y con el error
+                de credenciales.
+  2026-12-08  El acceso pasa a ser el diseno original del usuario, opaco:
+              - server/media/login-escena.jpg (829x1248) con la escena gotica,
+                el pergamino, el escudo y las velas. Se muestra como poster
+                vertical centrado (aspect-ratio 829/1248, ancho
+                min(100%, 100dvh*.6643)) con la misma imagen difuminada a los
+                lados, igual que el diseno.
+              - El formulario va en porcentajes del poster con unidades cqw,
+                asi que todo escala junto. Tipografia IM Fell English/SC,
+                linea inferior en los campos, boton de cuero con doble filete
+                y boton Ver/Ocultar.
+              - Canvas con el fuego: parpadeo de las velas, brasas y polvo,
+                con zona protegida sobre el pergamino. Con
+                prefers-reduced-motion se pinta un fotograma fijo.
+              - Sin transparencias y sin video en el acceso: los bucles
+                fondo-login* y los recortes login-pergamino/login-escudo se
+                eliminan del repo (regenerables desde el video original).
+              - Probado en local en 1160x720, 1000x700 y 390x844, con error de
+                credenciales y con el boton Ver.
 
 ==============================================================================

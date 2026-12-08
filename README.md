@@ -184,35 +184,25 @@ prueba; en **modo real** se procesan en vivo. Los últimos eventos se ven en Int
 
 ### Pantalla de acceso
 
-- La pantalla de login tiene su **propio video de fondo** (`server/media/fondo-login.mp4`,
-  1280×720, ~2.2 MB) y un **panel de cristal anclado a la derecha**, con la misma lógica
-  *ping-pong* y su póster (`fondo-login.jpg`).
-- El panel **no tiene bordes ni tarjeta**: el `backdrop-filter` se recorta con una máscara
-  (`mask-composite: intersect`) para que el cristal se disuelva en el video por los cuatro
-  lados. Los campos son líneas de subrayado y el botón es una píldora dorada.
-- La marca y el título usan la serif **Cormorant Garamond** (Google Fonts, ya usado por la
-  app) en mayúsculas espaciadas, para un aire de marca de lujo; el resto sigue en la
-  tipografía del CRM.
-- El elemento `<video>` del fondo es único: `App.fondo.usar('login' | 'app')` cambia la
-  fuente según la pantalla (login o aplicación) y añade la clase `en-login` al `<body>`,
-  que es la que oscurece el velo a la derecha para que el panel se lea bien. Así no se
-  descargan ni se reproducen dos videos a la vez.
-- En pantallas de hasta 900 px se sirve un **recorte vertical** del mismo video
-  (`fondo-login-movil.mp4`, 720×1280) y el panel se ancla abajo. En teléfonos en horizontal
-  (alto ≤ 560 px) el panel pasa a una versión compacta sin subtítulo.
-- Si el usuario pide `prefers-reduced-motion: reduce`, no se descarga el video: se muestra
-  el póster fijo como imagen de fondo.
-
-  ```bash
-  ffmpeg -i "pantalla de login crm luxe grip.mp4" -filter_complex \
-    "[0:v]scale=1280:720:flags=lanczos,fps=24,split[a][b];[b]reverse,trim=start_frame=1,setpts=PTS-STARTPTS[r];[a][r]concat=n=2:v=1[v]" \
-    -map "[v]" -an -c:v libx264 -preset slow -crf 29 -pix_fmt yuv420p -movflags +faststart server/media/fondo-login.mp4
-  ffmpeg -i "pantalla de login crm luxe grip.mp4" -filter_complex \
-    "[0:v]crop=607:1080:280:0,scale=720:1280:flags=lanczos,fps=24,split[a][b];[b]reverse,trim=start_frame=1,setpts=PTS-STARTPTS[r];[a][r]concat=n=2:v=1[v]" \
-    -map "[v]" -an -c:v libx264 -preset slow -crf 29 -pix_fmt yuv420p -movflags +faststart server/media/fondo-login-movil.mp4
-  ffmpeg -i "pantalla de login crm luxe grip.mp4" -vf scale=1280:720:flags=lanczos -frames:v 1 -q:v 4 server/media/fondo-login.jpg
-  ffmpeg -i "pantalla de login crm luxe grip.mp4" -vf "crop=607:1080:280:0,scale=720:1280:flags=lanczos" -frames:v 1 -q:v 4 server/media/fondo-login-movil.jpg
-  ```
+- La pantalla de login es el **diseño de la marca** (`Login – Luxe Grip and Cattle Brand`):
+  la escena gótica con el pergamino, el escudo y las velas. La ilustración vive en
+  `server/media/login-escena.jpg` (829×1248, ~180 KB) y se muestra como un **póster
+  vertical centrado** (`aspect-ratio` 829/1248, ancho `min(100%, 100dvh * .6643)`), con la
+  misma imagen difuminada rellenando los lados en pantallas anchas.
+- El formulario va **sobre el pergamino**, en porcentajes del póster (`left 26%`, `width
+  48%`, `top 31%`, `height 42%`) con unidades `cqw` (`container-type: inline-size`), así que
+  todo el acceso escala como una sola pieza en cualquier pantalla.
+- Tipografía **IM Fell English / IM Fell English SC** (Google Fonts), tinta sobre el papel,
+  campos con línea inferior, botón de cuero con doble filete dorado y botón **Ver/Ocultar**
+  de la contraseña. El panel es **opaco**: no hay transparencias ni video detrás.
+- Un `<canvas>` dibuja el **fuego**: parpadeo de las tres velas, brasas y polvo dorado,
+  respetando una zona protegida (`205..815 × 222..782` del póster) para que nada caiga
+  sobre el pergamino. Con `prefers-reduced-motion: reduce` se pinta un fotograma fijo.
+- En el login no se descarga ningún video (`App.fondo.usar('login')` deja el reproductor
+  sin fuente y `body.en-login` oculta el fondo de la app).
+- Si más adelante se quiere volver al acceso con video, los comandos de ffmpeg para
+  regenerar los bucles están en el historial de git (commit `f92e4e8`); el video original
+  es `pantalla de login crm luxe grip.mp4`.
 
 
 
