@@ -1,4 +1,4 @@
-﻿==============================================================================
+==============================================================================
 LUXE GRIP CRM — ESTADO DEL PROYECTO
 Última actualización: 2026-12-07
 ==============================================================================
@@ -736,6 +736,6 @@ cambios ya persisten en el servidor.
                 inclinada hacia el puno y micro-balanceo en bucle de 4 s.
               - Saludo: sube los brazos y cruza hasta la pose final, con lo
                 que la transicion al bucle es continua.
-              - GLB reexportado (1.39 MB) con ?v=4 en la URL.
+              - GLB reexportado (1.39 MB) con ?v=5 en la URL.
 
 ==============================================================================

@@ -17405,7 +17405,7 @@ var qrcode = function() {
     }).observe(panel, { attributes: true, attributeFilter: ['class'] });
 
     try {
-      var gltf = await new GLTFLoader().loadAsync('/api/media/soldador.glb?v=4');
+      var gltf = await new GLTFLoader().loadAsync('/api/media/soldador.glb?v=5');
       gltf.scene.traverse(function (o) {
         if (o.isMesh) {
           o.frustumCulled = false;
