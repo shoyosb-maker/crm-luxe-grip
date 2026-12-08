@@ -182,6 +182,32 @@ prueba; en **modo real** se procesan en vivo. Los últimos eventos se ven en Int
   ffmpeg -ss 1 -i server/media/fondo-loop-movil.mp4 -frames:v 1 -q:v 4 server/media/fondo-poster-movil.jpg
   ```
 
+### Pantalla de acceso
+
+- La pantalla de login tiene su **propio video de fondo** (`server/media/fondo-login.mp4`,
+  1280×720, ~2.2 MB) y un **panel de cristal anclado a la izquierda** (`backdrop-filter`),
+  con la misma lógica *ping-pong* y su póster (`fondo-login.jpg`).
+- El elemento `<video>` del fondo es único: `App.fondo.usar('login' | 'app')` cambia la
+  fuente según la pantalla (login o aplicación) y añade la clase `en-login` al `<body>`,
+  que es la que oscurece el velo a la izquierda para que el panel se lea bien. Así no se
+  descargan ni se reproducen dos videos a la vez.
+- En pantallas de hasta 900 px se sirve un **recorte vertical** del mismo video
+  (`fondo-login-movil.mp4`, 720×1280) y el panel se ancla abajo. En teléfonos en horizontal
+  (alto ≤ 560 px) el panel pasa a una versión compacta sin subtítulo.
+- Si el usuario pide `prefers-reduced-motion: reduce`, no se descarga el video: se muestra
+  el póster fijo como imagen de fondo.
+
+  ```bash
+  ffmpeg -i "pantalla de login crm luxe grip.mp4" -filter_complex \
+    "[0:v]scale=1280:720:flags=lanczos,fps=24,split[a][b];[b]reverse,trim=start_frame=1,setpts=PTS-STARTPTS[r];[a][r]concat=n=2:v=1[v]" \
+    -map "[v]" -an -c:v libx264 -preset slow -crf 29 -pix_fmt yuv420p -movflags +faststart server/media/fondo-login.mp4
+  ffmpeg -i "pantalla de login crm luxe grip.mp4" -filter_complex \
+    "[0:v]crop=607:1080:280:0,scale=720:1280:flags=lanczos,fps=24,split[a][b];[b]reverse,trim=start_frame=1,setpts=PTS-STARTPTS[r];[a][r]concat=n=2:v=1[v]" \
+    -map "[v]" -an -c:v libx264 -preset slow -crf 29 -pix_fmt yuv420p -movflags +faststart server/media/fondo-login-movil.mp4
+  ffmpeg -i "pantalla de login crm luxe grip.mp4" -vf scale=1280:720:flags=lanczos -frames:v 1 -q:v 4 server/media/fondo-login.jpg
+  ffmpeg -i "pantalla de login crm luxe grip.mp4" -vf "crop=607:1080:280:0,scale=720:1280:flags=lanczos" -frames:v 1 -q:v 4 server/media/fondo-login-movil.jpg
+  ```
+
 
 
 ### Centro de mando en modo real

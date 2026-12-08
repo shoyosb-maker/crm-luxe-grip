@@ -199,6 +199,9 @@ cambios ya persisten en el servidor.
   [x] index.html sigue siendo un solo archivo, sin build.
   [x] Pantalla de acceso con usuario y contraseña; el resto no se muestra
       hasta iniciar sesión. Botón de cerrar sesión en la barra lateral.
+      El login tiene video de fondo propio (pantalla de login) y un panel
+      de cristal translúcido anclado a la izquierda; en el teléfono el panel
+      baja al pie de la pantalla (ver 9. BITÁCORA, 2026-12-08).
   [x] Adaptador fetch hacia /api/rpc: los métodos con backend real van al
       servidor; el resto sigue usando los datos de demostración locales.
   [x] Pipeline, chats, catálogo y cuotas de equipo sincronizan sus cambios
@@ -737,5 +740,20 @@ cambios ya persisten en el servidor.
               - Saludo: sube los brazos y cruza hasta la pose final, con lo
                 que la transicion al bucle es continua.
               - GLB reexportado (1.39 MB) con ?v=5 en la URL.
+  2026-12-08  Nueva pantalla de acceso con video propio y panel de cristal:
+              - server/media/fondo-login.mp4: bucle ping-pong 1280x720 sin
+                audio (2.2 MB) a partir de "pantalla de login crm luxe grip",
+                con poster fondo-login.jpg. Recorte vertical de 720x1280
+                (fondo-login-movil.mp4, 2.0 MB) para pantallas <= 900 px.
+              - El <video> del fondo es unico: App.fondo.usar('login'|'app')
+                cambia la fuente y pone la clase en-login en el body, que
+                oscurece el velo a la izquierda. No se descargan dos videos.
+              - Panel de acceso con backdrop-filter, borde e iluminacion
+                interior, anclado a la izquierda en escritorio y al pie en el
+                telefono; version compacta en horizontal (alto <= 560 px).
+                El logo del panel usa el favicon (window.APP_LOGO).
+              - Con prefers-reduced-motion no se descarga el video: se pinta
+                el poster fijo como fondo. Probado en local en escritorio,
+                iframe de 390x844 y 360x640, 844x390 y sin movimiento.
 
 ==============================================================================

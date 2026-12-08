@@ -80,6 +80,14 @@ body {
 #app { position: relative; z-index: 1; }
 @media (prefers-reduced-motion: reduce) {
   .app-bg-video { display: none; }
+  /* Sin movimiento se usa el póster fijo de la pantalla de acceso. */
+  body.en-login .app-bg {
+    background-image: url('/api/media/fondo-login.jpg');
+    background-size: cover; background-position: center;
+  }
+}
+@media (prefers-reduced-motion: reduce) and (max-width: 900px) {
+  body.en-login .app-bg { background-image: url('/api/media/fondo-login-movil.jpg'); }
 }
 a { color: inherit; text-decoration: none; }
 button { font-family: inherit; }
@@ -2144,6 +2152,122 @@ input[type=range] { width: 100%; accent-color: var(--primary); }
 .role-chips .badge { font-size: 10px; }
 .must-change { border-left-color: var(--primary) !important; }
 @media (max-width: 720px) { .perm-grid { grid-template-columns: 1fr; } }
+
+/* Pantalla de acceso: video a pantalla completa y panel de cristal a la izquierda. */
+body.en-login .app-bg-video { opacity: .85; filter: saturate(115%) contrast(104%); }
+body.en-login .app-bg-veil {
+  background:
+    linear-gradient(98deg, rgba(var(--bg-rgb), .74) 0%, rgba(var(--bg-rgb), .54) 30%, rgba(var(--bg-rgb), .2) 60%, rgba(var(--bg-rgb), .1) 100%),
+    linear-gradient(0deg, rgba(var(--bg-rgb), .5), transparent 48%);
+}
+.login-screen {
+  position: relative; z-index: 1;
+  min-height: 100vh; min-height: 100dvh;
+  display: flex; align-items: center; justify-content: flex-start;
+  padding: clamp(18px, 3.5vw, 64px);
+}
+.login-col { width: min(432px, 100%); display: flex; flex-direction: column; gap: 14px; }
+.login-panel {
+  position: relative; overflow: hidden;
+  padding: 30px 30px 26px; border-radius: 26px;
+  border: 1px solid rgba(255, 255, 255, .2);
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, .2) 0%, rgba(255, 255, 255, .07) 38%, rgba(255, 255, 255, .03) 68%, rgba(var(--bg-rgb), .2) 100%),
+    rgba(var(--bg-rgb), .16);
+  -webkit-backdrop-filter: blur(20px) saturate(155%);
+  backdrop-filter: blur(20px) saturate(155%);
+  box-shadow:
+    0 34px 80px -30px rgba(0, 0, 0, .9),
+    0 0 0 1px rgba(255, 255, 255, .04),
+    inset 0 1px 0 rgba(255, 255, 255, .3),
+    inset 0 -30px 60px -40px rgba(var(--primary-rgb), .5);
+  animation: loginIn .5s cubic-bezier(.22, .68, .35, 1) both;
+}
+.login-panel::after {
+  content: ''; position: absolute; left: -16%; top: -62%; width: 76%; height: 168%;
+  background: radial-gradient(50% 50% at 50% 50%, rgba(var(--primary-rgb), .26), transparent 72%);
+  pointer-events: none;
+}
+.login-panel > * { position: relative; z-index: 1; }
+@keyframes loginIn { from { opacity: 0; transform: translateY(14px) scale(.985); } }
+.login-brand { display: flex; align-items: center; gap: 11px; margin-bottom: 20px; }
+.login-logo {
+  width: 46px; height: 46px; flex: none; border-radius: 15px; padding: 3px;
+  display: grid; place-items: center; overflow: hidden;
+  background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 8px 22px -10px rgba(var(--primary-rgb), .8);
+  font-family: var(--font-display); font-weight: 700; font-size: 15px; color: #fff;
+}
+.login-logo img { width: 100%; height: 100%; object-fit: contain; display: block; border-radius: 12px; }
+.login-brand-name { font-family: var(--font-display); font-weight: 600; font-size: 15.5px; line-height: 1.15; color: #fff; }
+.login-brand-tag {
+  font-family: var(--font-mono); font-size: 9.5px; letter-spacing: .18em;
+  text-transform: uppercase; color: rgba(255, 210, 148, .85);
+}
+.login-title { font-family: var(--font-display); font-size: 24px; line-height: 1.15; margin: 0 0 6px; color: #fff; }
+.login-sub { margin: 0 0 18px; font-size: 12.5px; line-height: 1.5; color: rgba(233, 238, 245, .72); }
+.login-panel .login-field > span { color: rgba(233, 238, 245, .74); }
+.login-panel .login-field + .login-field { margin-top: 12px; }
+.login-panel .login-field input {
+  background: rgba(255, 255, 255, .07); color: #fff;
+  border: 1px solid rgba(255, 255, 255, .18); border-radius: 13px; padding: 11px 13px;
+  transition: border-color .16s, box-shadow .16s, background .16s;
+}
+.login-panel .login-field input::placeholder { color: rgba(233, 238, 245, .4); }
+.login-panel .login-field input:focus {
+  border-color: rgba(var(--primary-rgb), .85); background: rgba(255, 255, 255, .1);
+  box-shadow: 0 0 0 3px rgba(var(--primary-rgb), .18);
+}
+.login-panel .login-field input:-webkit-autofill {
+  -webkit-text-fill-color: #fff; -webkit-box-shadow: 0 0 0 60px rgba(46, 48, 56, .92) inset;
+}
+.login-error { min-height: 18px; margin-top: 10px; font-size: 11.5px; color: #FFB4A8; }
+.login-btn {
+  width: 100%; margin-top: 6px; padding: 13px 16px;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  border: 0; border-radius: 14px; cursor: pointer;
+  font-family: var(--font-display); font-weight: 600; font-size: 14px;
+  background: linear-gradient(135deg, #F7B24A, #E08A0C); color: #171B22;
+  box-shadow: 0 14px 30px -14px rgba(245, 165, 36, .85), inset 0 1px 0 rgba(255, 255, 255, .35);
+  transition: transform .15s, filter .15s;
+}
+.login-btn:hover:not([disabled]) { transform: translateY(-1px); filter: brightness(1.04); }
+.login-btn:active:not([disabled]) { transform: translateY(0); }
+.login-btn[disabled] { cursor: progress; filter: grayscale(.35) brightness(.9); }
+.login-btn .ms { font-size: 18px; }
+.login-foot {
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: .16em; text-transform: uppercase;
+  color: rgba(233, 238, 245, .45); padding-left: 4px;
+}
+@media (min-width: 1024px) {
+  /* En pantallas anchas se desplaza el encuadre para no tapar al soldador con el panel. */
+  body.en-login .app-bg-video { transform: scale(1.16) translateX(7%); }
+}
+@media (max-width: 860px) {
+  .login-screen { align-items: flex-end; justify-content: center; padding: 14px 14px max(14px, env(safe-area-inset-bottom)); }
+  .login-col { width: 100%; }
+  .login-panel { padding: 24px 22px 22px; border-radius: 22px; }
+  .login-title { font-size: 21px; }
+  .login-foot { text-align: center; padding-left: 0; }
+  body.en-login .app-bg-veil {
+    background:
+      linear-gradient(0deg, rgba(var(--bg-rgb), .92) 0%, rgba(var(--bg-rgb), .6) 44%, rgba(var(--bg-rgb), .14) 74%, rgba(var(--bg-rgb), .34) 100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-panel { animation: none; }
+}
+/* Teléfonos en horizontal: versión compacta para que quepa sin desplazarse. */
+@media (max-height: 560px) {
+  .login-screen { align-items: center; justify-content: flex-start; padding: 12px; }
+  .login-col { width: min(400px, 100%); gap: 8px; }
+  .login-panel { padding: 18px 20px 16px; border-radius: 18px; }
+  .login-brand { margin-bottom: 12px; }
+  .login-logo { width: 38px; height: 38px; border-radius: 12px; }
+  .login-title { font-size: 19px; }
+  .login-sub { display: none; }
+  .login-foot { display: none; }
+}
 </style>
 </head><body>
 <div class="app-bg" aria-hidden="true">
@@ -4116,29 +4240,56 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
   // Se aplica antes de pintar para no ver un parpadeo de colores.
   App.theme.apply(App.theme.cached() || THEME_DEFAULT);
 
-  // El video de fondo se pausa cuando la pestaña no se ve (ahorra batería).
-  (function () {
+  // El video de fondo se intercambia entre la app y la pantalla de acceso.
+  App.fondo = (function () {
     var video = document.getElementById('app-bg-video');
-    if (!video) return;
-
-    // El teléfono usa el bucle vertical (1.2 MB) y el escritorio el horizontal (2.4 MB).
     var compacto = window.matchMedia('(max-width: 900px)');
-    var aplicarFuente = function () {
-      var src = compacto.matches ? '/api/media/fondo-loop-movil.mp4' : '/api/media/fondo-loop.mp4';
+    var sinMovimiento = window.matchMedia('(prefers-reduced-motion: reduce)');
+    var actual = '';
+    // El teléfono usa el bucle vertical y el escritorio el horizontal.
+    var FUENTES = {
+      app: {
+        video: ['/api/media/fondo-loop.mp4', '/api/media/fondo-loop-movil.mp4'],
+        poster: ['/api/media/fondo-poster.jpg', '/api/media/fondo-poster-movil.jpg']
+      },
+      login: {
+        video: ['/api/media/fondo-login.mp4', '/api/media/fondo-login-movil.mp4'],
+        poster: ['/api/media/fondo-login.jpg', '/api/media/fondo-login-movil.jpg']
+      }
+    };
+
+    var cargar = function () {
+      if (!video || !actual) return;
+      var i = compacto.matches ? 1 : 0;
+      if (sinMovimiento.matches) {
+        // Sin animaciones: se deja el póster como imagen fija.
+        video.removeAttribute('src');
+        video.setAttribute('poster', FUENTES[actual].poster[i]);
+        video.load();
+        return;
+      }
+      var src = FUENTES[actual].video[i];
       if (video.getAttribute('src') === src) return;
-      video.setAttribute('poster', compacto.matches ? '/api/media/fondo-poster-movil.jpg' : '/api/media/fondo-poster.jpg');
+      video.setAttribute('poster', FUENTES[actual].poster[i]);
       video.setAttribute('src', src);
       video.load();
       var p = video.play();
       if (p && p.catch) p.catch(function () {});
     };
-    aplicarFuente();
-    if (compacto.addEventListener) compacto.addEventListener('change', aplicarFuente);
-    else if (compacto.addListener) compacto.addListener(aplicarFuente);
-    window.addEventListener('resize', aplicarFuente);
-    window.addEventListener('orientationchange', aplicarFuente);
 
+    var escuchar = function (mq, fn) {
+      if (!mq) return;
+      if (mq.addEventListener) mq.addEventListener('change', fn);
+      else if (mq.addListener) mq.addListener(fn);
+    };
+    escuchar(compacto, cargar);
+    escuchar(sinMovimiento, cargar);
+    window.addEventListener('resize', cargar);
+    window.addEventListener('orientationchange', cargar);
+
+    // El video se pausa cuando la pestaña no se ve (ahorra batería).
     document.addEventListener('visibilitychange', function () {
+      if (!video || !actual) return;
       if (document.hidden) {
         try { video.pause(); } catch (e) {}
       } else {
@@ -4147,12 +4298,20 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
     });
     // Algunos navegadores bloquean el autoplay hasta el primer gesto.
     var reanudar = function () {
-      if (video.paused) { try { video.play(); } catch (e) {} }
+      if (video && actual && video.paused) { try { video.play(); } catch (e) {} }
       document.removeEventListener('pointerdown', reanudar);
       document.removeEventListener('keydown', reanudar);
     };
     document.addEventListener('pointerdown', reanudar);
     document.addEventListener('keydown', reanudar);
+
+    return {
+      usar: function (modo) {
+        actual = modo === 'login' ? 'login' : 'app';
+        document.body.classList.toggle('en-login', actual === 'login');
+        cargar();
+      }
+    };
   })();
 
   App.renderShell = function () {
@@ -4481,6 +4640,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
       if (!boot) return;
       var pill = document.getElementById('lgcrm-local-pill');
       if (pill) pill.style.display = '';
+      if (App.fondo) App.fondo.usar('app');
       App.renderShell();
       App.render();
     }).catch(function (err) {
@@ -4493,23 +4653,29 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
     var root = document.getElementById('app');
     var pill = document.getElementById('lgcrm-local-pill');
     if (pill) pill.style.display = 'none';
+    if (App.fondo) App.fondo.usar('login');
     root.innerHTML =
-      '<div style="min-height:100vh;display:grid;place-items:center;padding:24px">' +
-        '<form id="login-form" class="card" style="max-width:390px;width:100%;padding:26px">' +
-          '<div class="brand" style="margin-bottom:20px">' +
-            '<div class="brand-mark">LG</div>' +
-            '<div><div class="brand-name">Luxe Grip</div><div class="brand-tag">CRM IA</div></div>' +
-          '</div>' +
-          '<h2 style="font-family:var(--font-display);font-size:22px;margin:0 0 4px">Iniciar sesión</h2>' +
-          '<p class="xs muted" style="margin:0 0 18px">Entra con el usuario y la contraseña que te dio el administrador.</p>' +
-          (message ? '<div class="banner info" style="margin-bottom:12px">' + esc(message) + '</div>' : '') +
-          '<label class="field"><span>Usuario</span>' +
-            '<input name="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></label>' +
-          '<label class="field" style="margin-top:10px"><span>Contraseña</span>' +
-            '<input name="password" type="password" autocomplete="current-password" required></label>' +
-          '<div id="login-error" class="xs" style="color:var(--error);min-height:18px;margin-top:8px"></div>' +
-          '<button class="btn btn-primary" type="submit" style="width:100%;margin-top:4px">' + icon('lock_open') + 'Entrar</button>' +
-        '</form>' +
+      '<div class="login-screen">' +
+        '<div class="login-col">' +
+          '<form id="login-form" class="login-panel">' +
+            '<div class="login-brand">' +
+              '<div class="login-logo">' +
+                (window.APP_LOGO ? '<img src="' + window.APP_LOGO + '" alt="Luxe Grip">' : 'LG') +
+              '</div>' +
+              '<div><div class="login-brand-name">Luxe Grip</div><div class="login-brand-tag">CRM IA</div></div>' +
+            '</div>' +
+            '<h2 class="login-title">Iniciar sesión</h2>' +
+            '<p class="login-sub">Entra con el usuario y la contraseña que te dio el administrador.</p>' +
+            (message ? '<div class="banner info" style="margin-bottom:12px">' + esc(message) + '</div>' : '') +
+            '<label class="field login-field"><span>Usuario</span>' +
+              '<input name="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></label>' +
+            '<label class="field login-field"><span>Contraseña</span>' +
+              '<input name="password" type="password" autocomplete="current-password" required></label>' +
+            '<div id="login-error" class="login-error"></div>' +
+            '<button class="login-btn" type="submit">' + icon('lock_open') + 'Entrar</button>' +
+          '</form>' +
+          '<div class="login-foot">Luxe Grip · Acceso privado</div>' +
+        '</div>' +
       '</div>';
 
     var form = document.getElementById('login-form');
