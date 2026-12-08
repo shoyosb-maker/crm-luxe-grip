@@ -38,6 +38,7 @@
   --font-body: 'Instrument Sans', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
   --sidebar: 244px;
+  --rail: 78px;
   --topbar: 64px;
   /* Acentos de las tarjetas KPI; el tema del usuario los reemplaza. */
   --te-accent-1: 255, 193, 116;
@@ -1339,6 +1340,60 @@ input[type=range] { width: 100%; accent-color: var(--primary); }
 .search-hit:hover { background: var(--container); }
 
 .mobile-toggle { display: none; }
+
+/* Menú lateral desplegable: riel de iconos y panel que se abre encima. */
+.side-tab { display: none; }
+@media (min-width: 901px) {
+  .sidebar {
+    position: fixed; left: 0; top: 0; bottom: 0; height: 100vh;
+    width: var(--rail); flex: 0 0 var(--rail);
+    padding: 14px 10px; z-index: 45;
+    transition: width .22s ease, padding .22s ease, box-shadow .22s ease;
+  }
+  .main { margin-left: var(--rail); }
+  .sidebar.open {
+    width: var(--sidebar); padding: 16px; z-index: 56;
+    box-shadow: 0 0 90px rgba(0, 0, 0, .55);
+  }
+  .sidebar:not(.open) .brand-copy,
+  .sidebar:not(.open) .cmd-key,
+  .sidebar:not(.open) .cmd-label,
+  .sidebar:not(.open) .nav-item .label,
+  .sidebar:not(.open) .user-copy,
+  .sidebar:not(.open) .side-actions,
+  .sidebar:not(.open) .sidebar-close { display: none; }
+  .sidebar:not(.open) .brand { justify-content: center; margin-bottom: 12px; }
+  .sidebar:not(.open) .cmd-button { justify-content: center; padding: 10px; }
+  .sidebar:not(.open) .cmd-button .flex { justify-content: center; }
+  .sidebar:not(.open) .nav-item { position: relative; justify-content: center; padding: 10px 0; }
+  .sidebar:not(.open) .nav-item .ms { margin: 0; }
+  .sidebar:not(.open) .nav-badge {
+    display: block; position: absolute; top: 5px; right: 13px;
+    width: 8px; height: 8px; min-width: 8px; padding: 0;
+    font-size: 0; border-radius: 50%;
+  }
+  .sidebar:not(.open) .sidebar-foot { justify-content: center; }
+  .sidebar:not(.open) .user-row { justify-content: center; }
+
+  .side-tab {
+    display: grid; place-items: center;
+    position: fixed; top: 50%; transform: translateY(-50%);
+    left: calc(var(--rail) - 13px);
+    width: 26px; height: 56px;
+    border: 1px solid rgba(255, 255, 255, .12); border-left: 0;
+    border-radius: 0 13px 13px 0;
+    background: rgba(var(--bg-rgb), .7);
+    -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+    color: var(--on-variant); cursor: pointer; z-index: 57;
+    transition: left .22s ease, color .2s;
+  }
+  .side-tab:hover { color: var(--primary); }
+  .side-tab .ms { transition: transform .22s ease; }
+  .sidebar.open ~ .side-tab { left: calc(var(--sidebar) - 13px); }
+  .sidebar.open ~ .side-tab .ms { transform: rotate(180deg); }
+}
+.app-shell.visor-mode .side-tab { display: none; }
+.nav-scrim.show { opacity: 1; pointer-events: auto; }
 
 @media (max-width: 1280px) {
   .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -3815,11 +3870,9 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
     state.route = route.name;
     state.params = route.params;
     var token = ++state.token;
-    var sidebar = document.getElementById('sidebar');
-    if (sidebar) {
-      sidebar.classList.remove('open');
-      var scrim = document.querySelector('.nav-scrim');
-      if (scrim) scrim.classList.remove('show');
+    if (document.getElementById('sidebar')) {
+      // Al cambiar de pantalla el menú vuelve a su riel (o se cierra en móvil).
+      App.toggleSidebar(false);
     }
 
     document.querySelectorAll('.nav-item').forEach(function (a) {
@@ -3876,7 +3929,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
         if (item.badge === 'drafts') count = boot.counts.drafts || 0;
         if (item.badge === 'chats') count = boot.counts.chats || 0;
       }
-      return '<a href="#/' + item.id + '" class="nav-item" data-route="' + item.id + '">' +
+      return '<a href="#/' + item.id + '" class="nav-item" data-route="' + item.id + '" title="' + esc(item.label) + '">' +
         icon(item.icon) + '<span class="label">' + esc(item.label) + '</span>' +
         (count ? '<span class="nav-badge" id="nav-badge-' + item.id + '">' + count + '</span>' : '') + '</a>';
     }).join('');
@@ -4060,25 +4113,25 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
                   ? '<img src="' + esc(window.APP_LOGO) + '" alt="' + esc(brand.name || 'Luxe Grip') + '">'
                   : esc(brand.monogram || 'LG')) +
               '</div>' +
-              '<div><div class="brand-name">' + esc(brand.name || 'Luxe Grip') + '</div>' +
+              '<div class="brand-copy"><div class="brand-name">' + esc(brand.name || 'Luxe Grip') + '</div>' +
               '<div class="brand-tag">' + esc(brand.tagline || 'CRM IA') + '</div></div>' +
               '<button class="btn btn-ghost btn-icon sidebar-close" data-act="sidebar-close" aria-label="Cerrar menú">' + icon('close') + '</button>' +
             '</div>' +
             '<button class="cmd-button" data-act="open-search">' +
-              '<span class="flex" style="gap:6px">' + icon('search') + '<span>Buscar…</span></span>' +
+              '<span class="flex" style="gap:6px">' + icon('search') + '<span class="cmd-label">Buscar…</span></span>' +
               '<span class="cmd-key">⌘K</span>' +
             '</button>' +
             '<nav class="nav" aria-label="Navegación principal">' + navHtml(boot) + '</nav>' +
           '</div>' +
           '<div class="sidebar-foot" style="flex-wrap:wrap;gap:8px">' +
-            '<div class="flex" style="gap:10px;align-items:center;width:100%;min-width:0">' +
+            '<div class="flex user-row" style="gap:10px;align-items:center;width:100%;min-width:0">' +
               avatar(user.nombre || 'Usuario') +
-              '<div class="grow" style="min-width:0">' +
+              '<div class="grow user-copy" style="min-width:0">' +
                 '<div class="small strong truncate">' + esc(user.nombre || 'Usuario') + '</div>' +
                 '<div class="xs muted truncate">' + esc(user.rol || '') + '</div>' +
               '</div>' +
             '</div>' +
-            '<div class="flex" style="gap:4px;width:100%;justify-content:flex-end">' +
+            '<div class="flex side-actions" style="gap:4px;width:100%;justify-content:flex-end">' +
               (App.can('settings') ? '<a href="#/settings" class="btn btn-ghost btn-icon" title="Ajustes">' + icon('settings') + '</a>' : '') +
               '<button class="btn btn-ghost btn-icon" data-act="open-theme" title="Apariencia: colores y tipografía">' + icon('palette') + '</button>' +
               '<button class="btn btn-ghost btn-icon" data-act="change-password" title="Cambiar mi contraseña">' + icon('key') + '</button>' +
@@ -4086,6 +4139,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
             '</div>' +
           '</div>' +
         '</aside>' +
+        '<button class="side-tab" data-act="toggle-sidebar" aria-label="Mostrar u ocultar el menú" aria-expanded="false" title="Mostrar u ocultar el menú">' + icon('chevron_right') + '</button>' +
         '<div class="nav-scrim" data-act="sidebar-close"></div>' +
         '<div class="main">' +
           '<header class="topbar">' +
@@ -4197,11 +4251,12 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
     if (!sidebar) return;
     var open = typeof force === 'boolean' ? force : !sidebar.classList.contains('open');
     sidebar.classList.toggle('open', open);
-    var shell = document.querySelector('.app-shell');
     var scrim = document.querySelector('.nav-scrim');
-    if (scrim) scrim.classList.toggle('show', open && !!shell && shell.classList.contains('visor-mode'));
+    if (scrim) scrim.classList.toggle('show', open);
     var toggle = document.querySelector('.mobile-toggle');
     if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    var tab = document.querySelector('.side-tab');
+    if (tab) tab.setAttribute('aria-expanded', open ? 'true' : 'false');
   };
   App.on('toggle-sidebar', function () { App.toggleSidebar(); });
   App.on('sidebar-close', function () { App.toggleSidebar(false); });
