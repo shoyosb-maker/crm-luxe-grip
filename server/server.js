@@ -179,14 +179,14 @@ const server = http.createServer(async (req, res) => {
   const pathname = url.pathname;
 
   try {
-    // Medios públicos (video de fondo, imágenes): nginx manda /api/ al servidor,
-    // así el video se sirve aunque el sitio no exponga /assets.
-    const assetMatch = pathname.match(/^\/api\/assets\/([A-Za-z0-9._/-]+)$/);
+    // Medios públicos (video de fondo, imágenes): viven en server/media porque
+    // el despliegue copia el servidor completo. nginx manda /api/ al Node.
+    const assetMatch = pathname.match(/^\/api\/media\/([A-Za-z0-9._-]+)$/);
     if (assetMatch && req.method === 'GET') {
-      const raizAssets = path.join(__dirname, '..', 'assets');
-      const file = path.join(raizAssets, assetMatch[1]);
+      const raizMedia = path.join(__dirname, 'media');
+      const file = path.join(raizMedia, assetMatch[1]);
       const ext = path.extname(file).toLowerCase();
-      if (!file.startsWith(raizAssets + path.sep) || !MIME_STATIC[ext] || !fs.existsSync(file)) {
+      if (!file.startsWith(raizMedia + path.sep) || !MIME_STATIC[ext] || !fs.existsSync(file)) {
         return json(res, 404, { error: 'Archivo no encontrado' });
       }
       const stat = fs.statSync(file);
