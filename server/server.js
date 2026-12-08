@@ -179,6 +179,28 @@ const server = http.createServer(async (req, res) => {
   const pathname = url.pathname;
 
   try {
+    // Medios públicos (video de fondo, imágenes): nginx manda /api/ al servidor,
+    // así el video se sirve aunque el sitio no exponga /assets.
+    const assetMatch = pathname.match(/^\/api\/assets\/([A-Za-z0-9._/-]+)$/);
+    if (assetMatch && req.method === 'GET') {
+      const raizAssets = path.join(__dirname, '..', 'assets');
+      const file = path.join(raizAssets, assetMatch[1]);
+      const ext = path.extname(file).toLowerCase();
+      if (!file.startsWith(raizAssets + path.sep) || !MIME_STATIC[ext] || !fs.existsSync(file)) {
+        return json(res, 404, { error: 'Archivo no encontrado' });
+      }
+      const stat = fs.statSync(file);
+      res.writeHead(200, {
+        'Content-Type': MIME_STATIC[ext],
+        'Content-Length': stat.size,
+        'Cache-Control': 'public, max-age=86400',
+        'Accept-Ranges': 'none',
+        'X-Content-Type-Options': 'nosniff'
+      });
+      const stream = fs.createReadStream(file);
+      stream.on('error', () => res.destroy());
+      return stream.pipe(res);
+    }
     if (serveStatic(req, res, pathname)) return;
 
     if (pathname === '/api/health' && req.method === 'GET') {
