@@ -200,8 +200,9 @@ cambios ya persisten en el servidor.
   [x] Pantalla de acceso con usuario y contraseña; el resto no se muestra
       hasta iniciar sesión. Botón de cerrar sesión en la barra lateral.
       El login tiene video de fondo propio (pantalla de login) y un panel
-      de cristal translúcido anclado a la izquierda; en el teléfono el panel
-      baja al pie de la pantalla (ver 9. BITÁCORA, 2026-12-08).
+      de cristal sin bordes anclado a la derecha, con marca y título en
+      serif Cormorant Garamond; en el teléfono el panel baja al pie de la
+      pantalla (ver 9. BITÁCORA, 2026-12-08).
   [x] Adaptador fetch hacia /api/rpc: los métodos con backend real van al
       servidor; el resto sigue usando los datos de demostración locales.
   [x] Pipeline, chats, catálogo y cuotas de equipo sincronizan sus cambios
@@ -755,5 +756,19 @@ cambios ya persisten en el servidor.
               - Con prefers-reduced-motion no se descarga el video: se pinta
                 el poster fijo como fondo. Probado en local en escritorio,
                 iframe de 390x844 y 360x640, 844x390 y sin movimiento.
+  2026-12-08  Panel de acceso movido a la derecha, sin bordes y con tipografia
+              de lujo:
+              - El panel pasa a la derecha (justify-content: flex-end) y el
+                velo oscurece ese lado; el soldador queda libre a la izquierda.
+              - Se quitan borde, anillo y caja del panel: una mascara de cuatro
+                lados (mask-composite: intersect) disuelve el cristal en el
+                video. Los campos quedan como lineas de subrayado y el boton
+                es una pildora dorada.
+              - Marca y titulo en Cormorant Garamond (mayusculas espaciadas)
+                anadida al link de Google Fonts que ya usa la app; el resto
+                sigue con las tipografias del CRM.
+              - En el telefono la mascara se reduce (22/18 px) para que el
+                texto no se vea atenuado. Probado en local en 1440x900,
+                414x896 y 844x390, con error de credenciales y sin movimiento.
 
 ==============================================================================

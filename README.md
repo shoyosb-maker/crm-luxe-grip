@@ -185,11 +185,17 @@ prueba; en **modo real** se procesan en vivo. Los últimos eventos se ven en Int
 ### Pantalla de acceso
 
 - La pantalla de login tiene su **propio video de fondo** (`server/media/fondo-login.mp4`,
-  1280×720, ~2.2 MB) y un **panel de cristal anclado a la izquierda** (`backdrop-filter`),
-  con la misma lógica *ping-pong* y su póster (`fondo-login.jpg`).
+  1280×720, ~2.2 MB) y un **panel de cristal anclado a la derecha**, con la misma lógica
+  *ping-pong* y su póster (`fondo-login.jpg`).
+- El panel **no tiene bordes ni tarjeta**: el `backdrop-filter` se recorta con una máscara
+  (`mask-composite: intersect`) para que el cristal se disuelva en el video por los cuatro
+  lados. Los campos son líneas de subrayado y el botón es una píldora dorada.
+- La marca y el título usan la serif **Cormorant Garamond** (Google Fonts, ya usado por la
+  app) en mayúsculas espaciadas, para un aire de marca de lujo; el resto sigue en la
+  tipografía del CRM.
 - El elemento `<video>` del fondo es único: `App.fondo.usar('login' | 'app')` cambia la
   fuente según la pantalla (login o aplicación) y añade la clase `en-login` al `<body>`,
-  que es la que oscurece el velo a la izquierda para que el panel se lea bien. Así no se
+  que es la que oscurece el velo a la derecha para que el panel se lea bien. Así no se
   descargan ni se reproducen dos videos a la vez.
 - En pantallas de hasta 900 px se sirve un **recorte vertical** del mismo video
   (`fondo-login-movil.mp4`, 720×1280) y el panel se ancla abajo. En teléfonos en horizontal
