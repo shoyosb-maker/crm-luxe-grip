@@ -4209,7 +4209,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
             '<button class="btn btn-ghost btn-sm guide-btn" id="guide-btn" data-act="open-guide" title="Guía de esta pantalla">' +
               icon('menu_book') + '<span class="guide-btn-txt">Guía</span></button>' +
             (boot.settings && boot.settings.dry_run
-              ? '<span class="badge warn sim-badge" title="Los webhooks se guardan como prueba y ningún correo sale">' + icon('science') + 'Modo simulación</span>'
+              ? '<span class="badge warn sim-badge" title="Los webhooks se guardan como prueba; los correos sí se envían">' + icon('science') + 'Modo simulación</span>'
               : '<span class="badge success sim-badge" title="Webhooks de Meta activos en vivo">' + icon('bolt') + 'Modo real</span>') +
             quotaHtml(boot) +
           '</header>' +
@@ -4767,12 +4767,12 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
           ['Borrador IA', 'Redactado, esperando tu revisión.'],
           ['En cola', 'Aprobado: sale en la próxima pasada automática (cada 5 minutos).'],
           ['Enviado', 'Salió de verdad por Gmail.'],
-          ['Simulado', 'Se registró pero no salió (modo simulación).'],
+          ['Simulado', 'Se registró pero no salió (solo aplica a mensajes de Meta en modo simulación).'],
           ['Error', 'No se pudo enviar; el motivo aparece en el editor.'],
           ['Descartado', 'Se decidió no enviarlo.']
         ] },
         { type: 'warn', text: '<b>Aprobar lote IA</b> aprueba todos los borradores de golpe. Úsalo solo cuando las plantillas y los destinatarios ya estén validados, y revisa la cuota del día (arriba a la derecha).' },
-        { type: 'tip', text: 'Con el modo simulación activo ningún correo sale de tu cuenta: ideal para probar secuencias sin riesgo.' }
+        { type: 'tip', text: 'El modo simulación afecta a los datos de trabajo y a los mensajes de Meta; los correos sí salen de tu cuenta, así que revisa los destinatarios antes de aprobar.' }
       ],
       quick: [{ route: 'automations', label: 'Ver Automatizaciones' }, { route: 'settings', label: 'Modo seguro y cuotas' }]
     },
@@ -11214,7 +11214,7 @@ var qrcode = function() {
           App.icon(q.dryRun ? 'science' : 'outbox') +
           '<div class="grow"><strong>' + (q.dryRun ? 'Modo simulación activo.' : 'Envío real activo.') + '</strong> ' +
             (q.dryRun
-              ? 'Los correos aprobados se registran como simulados y no salen de tu cuenta. Desactívalo en Ajustes cuando estés listo.'
+              ? 'Los datos de trabajo son de prueba, pero los correos sí salen por Gmail: revisa bien el destinatario antes de enviar.'
               : 'Se enviarán por Gmail respetando el límite diario.') + '</div>' +
           '<span class="mono xs nowrap">' + q.used + '/' + q.cap + ' hoy</span>' +
         '</div>' +
@@ -11345,10 +11345,10 @@ var qrcode = function() {
       });
     }
 
-    if (dry) return enviar();
     App.confirm(
       'Enviar correo',
-      'Saldrá ahora a ' + para + (payload.adjuntar_guia ? ' con la guía adjunta' : '') + '.',
+      'Saldrá ahora a ' + para + (payload.adjuntar_guia ? ' con la guía adjunta' : '') + '.' +
+        (dry ? ' Estás en modo simulación: el correo sale de verdad igual.' : ''),
       'Enviar',
       enviar
     );
@@ -11444,7 +11444,7 @@ var qrcode = function() {
               '<button class="btn btn-ghost btn-sm" data-act="mail-save" data-id="' + App.esc(e.id) + '">' +
                 App.icon('save') + 'Guardar</button>' +
               '<button class="btn btn-primary btn-sm" data-act="mail-send" data-id="' + App.esc(e.id) + '">' +
-                App.icon('send') + (q.dryRun ? 'Simular envío' : 'Enviar ahora') + '</button>'
+                App.icon('send') + 'Enviar ahora</button>'
             : '<span class="xs muted">Este correo ya fue procesado.</span>') +
         '</div>' +
       '</div>' +
@@ -11474,10 +11474,11 @@ var qrcode = function() {
     values.id = id;
     var dry = App.state.boot.settings.dry_run;
     App.confirm(
-      dry ? 'Simular envío' : 'Enviar correo',
-      dry ? 'El correo se marcará como simulado. No saldrá de tu cuenta.'
-        : 'Se enviará ahora a ' + values.asunto + '. Consume 1 destinatario de la cuota diaria.',
-      dry ? 'Simular' : 'Enviar',
+      'Enviar correo',
+      'Se enviará ahora a ' + (values.para || values.asunto || 'el destinatario') +
+        '. Consume 1 destinatario de la cuota diaria.' +
+        (dry ? ' Estás en modo simulación: el correo sale de verdad igual.' : ''),
+      'Enviar',
       function () {
         return App.api('sendDraft', values).then(function (res) {
           App.toast(res.simulated ? 'Envío simulado registrado' : 'Correo enviado', 'ok');
@@ -16154,16 +16155,16 @@ var qrcode = function() {
                 (s.dry_run ? App.badge('Simulación', 'warn', 'science') : App.badge('Real', 'success', 'bolt')) + '</div>' +
               '<div class="mode-switch">' +
                 '<button type="button" class="mode-opt' + (s.dry_run ? ' on' : '') + '" data-act="set-mode" data-mode="simulacion">' +
-                  App.icon('science') + '<b>Simulación</b><span>Nada sale ni se procesa</span></button>' +
+                  App.icon('science') + '<b>Simulación</b><span>Datos de prueba y Meta en pausa</span></button>' +
                 '<button type="button" class="mode-opt' + (s.dry_run ? '' : ' on') + '" data-act="set-mode" data-mode="real">' +
                   App.icon('bolt') + '<b>Real</b><span>Webhooks activos</span></button>' +
               '</div>' +
               '<div class="banner ' + (s.dry_run ? 'warn' : 'good') + '" style="margin-top:12px">' +
                 App.icon(s.dry_run ? 'science' : 'bolt') +
                 '<div>' + (s.dry_run
-                  ? '<b>Modo simulación.</b> Los eventos del webhook se guardan como prueba y ningún correo sale.'
+                  ? '<b>Modo simulación.</b> Los eventos del webhook se guardan como prueba y los mensajes de Meta no salen.'
                   : '<b>Modo real.</b> Meta puede verificar y entregar eventos en la Callback URL.') +
-                  '<div class="xs muted" style="margin-top:3px">Los correos salen por el Gmail configurado en <b>Correo saliente</b>; en simulación quedan marcados como simulados.</div>' +
+                  '<div class="xs muted" style="margin-top:3px">Los correos salen por el Gmail configurado en <b>Correo saliente</b> en los dos modos.</div>' +
                 '</div></div>' +
             '</div>' +
 

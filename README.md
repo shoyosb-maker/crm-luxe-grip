@@ -140,6 +140,12 @@ prueba; en **modo real** se procesan en vivo. Los últimos eventos se ven en Int
   dos sentidos.
 - Volver a simulación muestra de nuevo el entorno de ejemplo; los registros reales siguen
   ahí, intactos.
+- **Los correos salen en los dos modos.** El modo afecta a los datos de trabajo y a los
+  mensajes de Meta (WhatsApp/Instagram/Messenger), no al correo: `enviarCorreo` siempre
+  intenta el envío real por el Gmail configurado, también con datos de simulación, y deja
+  el registro en `enviado` o `error` (nunca en `simulado`). Para evitar rebotes se rechazan
+  con un mensaje claro las direcciones de dominios reservados (`*.test`, `*.invalid`,
+  `*.example`, `example.com`), que son las que usan algunos datos de ejemplo.
 
 ### Fondo animado y tarjetas de vidrio
 
@@ -239,10 +245,14 @@ Notas técnicas:
 - La guía de envío se adjunta como **PDF** (misma etiqueta 4×6 del CRM).
 - Límite: `daily_cap` correos por día (Ajustes → Envío y cuotas). El chip de la barra
   superior muestra los enviados de hoy.
-- En **modo simulación** los correos quedan con estado *Simulado* y no salen; la prueba de
-  credenciales sí intenta salir siempre.
+- En **modo simulación** los correos también salen: el modo limita los datos de trabajo y
+  los mensajes de Meta, no el correo. La interfaz lo avisa («los correos sí salen por
+  Gmail») y pide confirmación antes de enviar. Las direcciones de dominios reservados
+  (`*.test`, `*.invalid`, `*.example`, `example.com`) se rechazan con un aviso para no
+  generar rebotes.
 - Cada correo se guarda en la tabla `emails` con estado (`borrador`, `aprobado`, `enviado`,
-  `simulado`, `error`), el mensaje de error de Gmail y los adjuntos usados.
+  `error`; `simulado` solo aplica a mensajes de Meta), el mensaje de error de Gmail y los
+  adjuntos usados.
 - **Entrega y filtros de spam**: el remitente se muestra con el nombre de la marca (un
   «nombre visible» que sea un correo se ignora) y, cuando el remitente es un buzón público
   (Gmail, Outlook, Yahoo…), el `Message-ID` lo genera el propio servidor SMTP para no

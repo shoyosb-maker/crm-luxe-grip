@@ -708,5 +708,18 @@ cambios ya persisten en el servidor.
                 mantiene esa postura con micro-movimiento.
               - GLB reexportado (1.39 MB) con ?v=2 en la URL para invalidar
                 la cache del navegador.
+  2026-12-08  Los correos salen también en modo simulación:
+              - enviarCorreo ya no corta el envío cuando dry_run está activo:
+                siempre intenta el SMTP configurado y deja la fila en
+                enviado o error (nunca en simulado). Aplica a Bandeja IA,
+                cola de aprobados, cotizaciones, Redactar y al agente de IA.
+              - Se rechazan con aviso las direcciones de dominios reservados
+                (*.test, *.invalid, *.example, example.com) para no generar
+                rebotes desde los datos de ejemplo.
+              - Textos de la interfaz y del asistente actualizados: el modo
+                simulación afecta a los datos y a Meta, no al correo.
+              - Probado en local en simulación: el envío falla por SMTP
+                inexistente (antes respondía "simulado") y el dominio
+                reservado se bloquea con mensaje claro.
 
 ==============================================================================

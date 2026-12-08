@@ -248,7 +248,7 @@
       <ol class="steps">
         <li><b>Abre la dirección del CRM</b> (el enlace lo entrega el administrador). Funciona en Chrome, Edge o Safari, en computador y en tablet.</li>
         <li><b>Inicia sesión con tu correo de Google.</b> Solo entran los correos autorizados; si aparece “Acceso restringido”, pide que te agreguen en Ajustes → Acceso.</li>
-        <li><b>Revisa la franja superior.</b> Si dice <span class="pill">Modo simulación</span> los correos no salen de verdad: se registran como simulados. Es lo recomendado mientras se valida el sistema.</li>
+        <li><b>Revisa la franja superior.</b> Si dice <span class="pill">Modo simulación</span> los datos son de prueba, pero los correos sí salen de verdad por Gmail: revisa el destinatario antes de enviar. el sistema.</li>
         <li><b>Mira el contador de cuota</b> a la derecha de la franja: <code>0/80 enviados hoy</code>. Es el tope diario de correos. Google permite 100 por día en cuentas personales; el CRM se limita a 80 por seguridad.</li>
       </ol>
 
@@ -643,7 +643,7 @@
       <h3>Qué muestra</h3>
       <ul>
         <li><b>Cabecera:</b> “6 borradores IA listos · 2 en cola · 0 procesados hoy”.</li>
-        <li><b>Franja de estado:</b> en modo simulación avisa que los correos se registran como simulados; si el modo real está activo, avisa que se enviarán por Gmail. A la derecha, la cuota del día.</li>
+        <li><b>Franja de estado:</b> avisa que los correos salen por Gmail en los dos modos (en simulación los datos son de prueba); si el modo real está activo, además se reciben los eventos de Meta. A la derecha, la cuota del día.</li>
         <li><b>Filtros:</b> <span class="pill">Pendientes</span> (borradores, en cola y con error), <span class="pill">Procesados</span> (enviados y simulados) y <span class="pill">Todos</span>.</li>
         <li><b>Lista:</b> contacto, cuenta, asunto y estado del correo.</li>
       </ul>
@@ -681,12 +681,12 @@
           <tr><td><b>Actualizar</b></td><td>Vuelve a leer la bandeja (útil si otro compañero aprobó algo).</td></tr>
           <tr><td><b>Aprobar lote IA</b></td><td>Aprueba <b>todos</b> los borradores de una vez y los manda a la cola. Úsalo solo cuando ya validaste las plantillas.</td></tr>
           <tr><td><b>Guardar</b></td><td>Guarda los cambios del correo seleccionado sin enviarlo.</td></tr>
-          <tr><td><b>Simular envío</b> / Enviar</td><td>Procesa ese correo ahora. En modo simulación solo lo registra.</td></tr>
+          <tr><td><b>Simular envío</b> / Enviar</td><td>Procesa ese correo ahora y lo envía por Gmail.</td></tr>
           <tr><td><b>Descartar</b></td><td>Marca el correo como descartado y lo saca de pendientes.</td></tr>
           <tr><td><b>Registrar actividad</b></td><td>Anota en la cuenta lo que se habló (tipo, título, detalle).</td></tr>
         </tbody>
       </table>
-      <div class="warn"><b>Cuidado con “Aprobar lote”</b> Con el modo simulación desactivado y 20 borradores pendientes, ese botón programa 20 correos reales. Revisa primero el tono y los destinatarios, y respeta la cuota del día.</div>
+      <div class="warn"><b>Cuidado con “Aprobar lote”</b> Ese botón programa hasta 20 correos reales de golpe, salgan o no del modo simulación. Revisa primero el tono y los destinatarios, y respeta la cuota del día.</div>
 
       <h2 class="sec" id="chats"><span class="n">9.</span> Conversaciones (Messenger, Instagram y WhatsApp)</h2>
       <p class="lead">Los mensajes de las tres redes de Meta en una sola bandeja, para contestar sin salir del CRM y sin perder el hilo con el cliente.</p>

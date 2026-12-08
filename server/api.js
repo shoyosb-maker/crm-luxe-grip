@@ -3233,7 +3233,7 @@ const AI_TOOLS = [
   },
   {
     name: 'enviar_correo',
-    description: 'Envía un correo real desde el Gmail configurado (en modo simulación queda registrado como simulado). ' +
+    description: 'Envía un correo real desde el Gmail configurado, también en modo simulación (el entorno de datos no bloquea el envío). ' +
       'Puede adjuntar la guía PDF de un envío. Úsalo cuando el usuario pida mandar un correo a alguien.',
     parameters: {
       type: 'object',
@@ -3679,7 +3679,7 @@ const AI_TOOLS = [
   },
   {
     name: 'enviar_borrador',
-    description: 'Marca como enviado un correo de la Bandeja IA (en modo simulación queda como simulado).',
+    description: 'Envía un borrador de la Bandeja IA por correo real (sale aunque el CRM esté en modo simulación).',
     parameters: {
       type: 'object',
       properties: { id: { type: 'string' } },
@@ -3829,7 +3829,7 @@ const AI_SYSTEM = [
   '2) Antes de enviar un WhatsApp, responder una conversación o marcar un correo como enviado, confirma el destinatario y el texto, salvo que el usuario ya lo haya pedido de forma explícita.',
   '3) Los borradores de correo no se envían solos; avísalo. Para enviar un correo de verdad usa enviar_correo (y adjunta la guía con adjuntar_guia + envio_id si el cliente la pidió por correo).',
   '4) Eliminar oportunidades, cuentas o automatizaciones solo si el usuario lo pide de forma explícita.',
-  '5) En modo simulación (dry run) los envíos no salen: quedan como simulados. Dilo cuando aplique.',
+  '5) El modo simulación afecta a los datos de trabajo y a los mensajes de Meta, pero los correos sí salen de verdad por Gmail en los dos modos: avisa al usuario antes de enviar si el destinatario parece de prueba.',
   '6) Si el cliente pide su guía o su número de seguimiento, usa enviar_guia con el id de la conversación: genera el PDF de la etiqueta y lo adjunta al mensaje. Después confirma el número de guía.',
   '7) Si una herramienta devuelve error (por ejemplo WhatsApp sin configurar), explica qué falta y cómo resolverlo.',
   '8) Al terminar, resume en 1-3 líneas qué hiciste, en qué módulo quedó el cambio y qué datos usaste.',
@@ -4474,7 +4474,24 @@ function emailStoredAttachments(refs) {
 }
 
 /**
- * Envía un correo (o lo registra como simulado) y devuelve el registro.
+ * Dominios reservados para documentación o pruebas: el correo nunca llega.
+ * Se usan para avisar en vez de generar un rebote del servidor SMTP.
+ */
+const DOMINIOS_NO_ENTREGABLES = new Set([
+  'test', 'invalid', 'example', 'localhost', 'local', 'localdomain',
+  'example.com', 'example.net', 'example.org'
+]);
+
+function esCorreoNoEntregable(direccion) {
+  const dominio = String(direccion || '').split('@').pop().toLowerCase();
+  if (!dominio) return true;
+  if (DOMINIOS_NO_ENTREGABLES.has(dominio)) return true;
+  return /\.(test|invalid|example|local|localhost)$/.test(dominio);
+}
+
+/**
+ * Envía un correo y devuelve el registro. Sale siempre, esté el CRM en modo
+ * real o de simulación: el entorno de datos no bloquea el envío.
  * args: { para, cc, asunto, cuerpo, html, cuenta, contacto, accountId,
  *         adjuntar_guia, envio_id | guia, attachmentIds, origen, id }
  */
@@ -4532,20 +4549,12 @@ async function enviarCorreo(args) {
     emailInsert(record);
   }
 
-  const simulado = s.dry_run !== false;
-  if (simulado) {
-    emailUpdate(id, {
-      estado: 'simulado',
-      enviado_at: nowIso(),
-      error: 'Modo simulación: el correo no salió.'
-    });
-    return {
-      ok: true,
-      id,
-      simulado: true,
-      correo: emailView(emailRow(id)),
-      aviso: 'Modo simulación: el correo quedó registrado como simulado y no salió de la cuenta.'
-    };
+  const reservado = destinos.find((d) => esCorreoNoEntregable(d));
+  if (reservado) {
+    const msg = 'Ese contacto es de demostración y su correo (' + reservado +
+      ') no existe: escribe una dirección real para enviar.';
+    emailUpdate(id, { estado: 'error', error: msg });
+    throw new Error(msg);
   }
 
   if (emailsSentToday() >= s.daily_cap) {
