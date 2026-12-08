@@ -186,23 +186,29 @@ prueba; en **modo real** se procesan en vivo. Los últimos eventos se ven en Int
 
 - La pantalla de login es el **diseño de la marca** (`Login – Luxe Grip and Cattle Brand`):
   la escena gótica con el pergamino, el escudo y las velas. La ilustración vive en
-  `server/media/login-escena.jpg` (829×1248, ~180 KB) y se muestra como un **póster
-  vertical centrado** (`aspect-ratio` 829/1248, ancho `min(100%, 100dvh * .6643)`), con la
-  misma imagen difuminada rellenando los lados en pantallas anchas.
-- El formulario va **sobre el pergamino**, en porcentajes del póster (`left 26%`, `width
+  `server/media/login-escena.jpg` (829×1248, ~180 KB) y se muestra como una **tarjeta
+  vertical alineada a la derecha** de la pantalla (`place-items: center` + `justify-items:
+  end`, esquinas redondeadas y sombra), con el ancho limitado por la altura disponible:
+  `width: min(100%, (100dvh - 2 * --lg-pad) * .6643)`.
+- Detrás de la tarjeta se ve el **fondo animado de la app** (`fondo-loop.mp4` /
+  `fondo-loop-movil.mp4`) con más contraste (`body.en-login .app-bg-video { opacity: .8 }`)
+  y un degradado oscuro (`.lg-login::after`) que hace despegar la tarjeta. La tarjeta es
+  **opaca**: no tiene transparencias.
+- El formulario va **sobre el pergamino**, en porcentajes de la tarjeta (`left 26%`, `width
   48%`, `top 31%`, `height 42%`) con unidades `cqw` (`container-type: inline-size`), así que
   todo el acceso escala como una sola pieza en cualquier pantalla.
 - Tipografía **IM Fell English / IM Fell English SC** (Google Fonts), tinta sobre el papel,
   campos con línea inferior, botón de cuero con doble filete dorado y botón **Ver/Ocultar**
-  de la contraseña. El panel es **opaco**: no hay transparencias ni video detrás.
+  de la contraseña.
 - Un `<canvas>` dibuja el **fuego**: parpadeo de las tres velas, brasas y polvo dorado,
-  respetando una zona protegida (`205..815 × 222..782` del póster) para que nada caiga
+  respetando una zona protegida (`205..815 × 222..782` de la ilustración) para que nada caiga
   sobre el pergamino. Con `prefers-reduced-motion: reduce` se pinta un fotograma fijo.
-- En el login no se descarga ningún video (`App.fondo.usar('login')` deja el reproductor
-  sin fuente y `body.en-login` oculta el fondo de la app).
-- Si más adelante se quiere volver al acceso con video, los comandos de ffmpeg para
-  regenerar los bucles están en el historial de git (commit `f92e4e8`); el video original
-  es `pantalla de login crm luxe grip.mp4`.
+- En el acceso se reutiliza el mismo video que en la app (`App.fondo`), así que al entrar no
+  hay una segunda descarga. Con `prefers-reduced-motion: reduce` el video se oculta y
+  `.lg-login::before` deja el póster (`fondo-poster.jpg`) como imagen fija.
+- Si más adelante se quiere volver a un fondo exclusivo del login, los comandos de ffmpeg
+  para regenerar los bucles están en el historial de git (commit `f92e4e8`); el video
+  original es `pantalla de login crm luxe grip.mp4`.
 
 
 

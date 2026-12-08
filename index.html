@@ -2146,7 +2146,6 @@ input[type=range] { width: 100%; accent-color: var(--primary); }
 @media (max-width: 720px) { .perm-grid { grid-template-columns: 1fr; } }
 
 /* Pantalla de acceso: el pergamino de la marca (diseño original, opaco). */
-body.en-login .app-bg { display: none; }
 .lg-login {
   --ink: #2a170a;
   --ink-soft: #5c3d22;
@@ -2156,27 +2155,40 @@ body.en-login .app-bg { display: none; }
   --wax: #7a1f12;
   --night: #070504;
   --escena: url('/api/media/login-escena.jpg');
+  --lg-pad: clamp(10px, 2.4vw, 40px);
   position: fixed; inset: 0; z-index: 60;
-  display: grid; place-items: center;
+  display: grid; place-items: center; justify-items: end;
+  padding: var(--lg-pad);
   overflow: hidden;
-  background: var(--night);
+  background: transparent;
   color: var(--ink);
   font-family: 'IM Fell English', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
 }
-/* Relleno difuminado de la misma escena para las pantallas anchas. */
-.lg-login::before {
-  content: ''; position: absolute; inset: 0;
-  background: var(--escena) center / cover no-repeat;
-  filter: blur(28px) brightness(.35) saturate(.8);
-  transform: scale(1.15);
+/* Oscurecido del fondo para que la tarjeta despegue. */
+.lg-login::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, .18) 0%, rgba(0, 0, 0, .42) 52%, rgba(0, 0, 0, .74) 100%),
+    radial-gradient(120% 100% at 50% 50%, rgba(0, 0, 0, 0) 45%, rgba(0, 0, 0, .65) 100%);
+}
+/* El fondo animado se ve con más nitidez durante el acceso. */
+body.en-login .app-bg-video { opacity: .8; }
+@media (prefers-reduced-motion: reduce) {
+  /* Sin video: la escena queda como imagen fija. */
+  .lg-login::before {
+    content: ''; position: absolute; inset: 0;
+    background: url('/api/media/fondo-poster.jpg') center / cover no-repeat;
+    opacity: .5;
+  }
 }
 .lg-stage {
   position: relative; z-index: 1;
   aspect-ratio: 829 / 1248;
-  width: min(100%, calc(100dvh * .6643));
+  width: min(100%, calc((100dvh - var(--lg-pad) * 2) * .6643));
   container-type: inline-size;
   background: var(--escena) center / 100% 100% no-repeat;
-  box-shadow: 0 0 60px 10px rgba(0, 0, 0, .7);
+  border-radius: 6px;
+  box-shadow: 0 40px 90px -30px rgba(0, 0, 0, .95), 0 0 0 1px rgba(0, 0, 0, .55);
 }
 .lg-fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .lg-form {
@@ -4212,8 +4224,11 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
         video: ['/api/media/fondo-loop.mp4', '/api/media/fondo-loop-movil.mp4'],
         poster: ['/api/media/fondo-poster.jpg', '/api/media/fondo-poster-movil.jpg']
       },
-      // La pantalla de acceso usa su propia escena (imagen), sin video.
-      login: null
+      // La pantalla de acceso reutiliza la escena animada de la app.
+      login: {
+        video: ['/api/media/fondo-loop.mp4', '/api/media/fondo-loop-movil.mp4'],
+        poster: ['/api/media/fondo-poster.jpg', '/api/media/fondo-poster-movil.jpg']
+      }
     };
 
     var cargar = function () {

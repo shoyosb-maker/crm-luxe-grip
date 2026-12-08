@@ -199,10 +199,9 @@ cambios ya persisten en el servidor.
   [x] index.html sigue siendo un solo archivo, sin build.
   [x] Pantalla de acceso con usuario y contraseña; el resto no se muestra
       hasta iniciar sesión. Botón de cerrar sesión en la barra lateral.
-      El login tiene video de fondo propio (pantalla de login) y un panel
-      de cristal sin bordes anclado a la derecha, con marca y título en
-      serif Cormorant Garamond; en el teléfono el panel baja al pie de la
-      pantalla (ver 9. BITÁCORA, 2026-12-08).
+      El login es una tarjeta con la escena de la marca (pergamino, escudo
+      y velas) anclada a la derecha sobre el fondo animado de la app (ver
+      9. BITÁCORA, 2026-12-08).
   [x] Adaptador fetch hacia /api/rpc: los métodos con backend real van al
       servidor; el resto sigue usando los datos de demostración locales.
   [x] Pipeline, chats, catálogo y cuotas de equipo sincronizan sus cambios
@@ -831,5 +830,23 @@ cambios ya persisten en el servidor.
                 eliminan del repo (regenerables desde el video original).
               - Probado en local en 1160x720, 1000x700 y 390x844, con error de
                 credenciales y con el boton Ver.
+  2026-12-08  El acceso se coloca como tarjeta a la derecha de la pantalla:
+              - .lg-login pasa a ser una rejilla con justify-items: end y
+                relleno --lg-pad (clamp 10..40 px), asi la escena queda como
+                tarjeta con esquinas redondeadas y sombra a la derecha.
+              - El ancho se limita por la altura libre:
+                min(100%, (100dvh - 2*--lg-pad)*.6643). En movil ocupa el
+                ancho completo menos el relleno y se centra en vertical.
+              - Detras vuelve el fondo animado de la app (fondo-loop.mp4 y
+                fondo-loop-movil.mp4): App.fondo.login ya no es null y se
+                quita body.en-login .app-bg { display:none }. Durante el
+                acceso el video va a opacidad .8 y .lg-login::after añade un
+                degradado oscuro para que la tarjeta despegue.
+              - Con prefers-reduced-motion el video se oculta y
+                .lg-login::before pinta fondo-poster.jpg como imagen fija.
+              - El formulario, las velas y el canvas no cambian: siguen en
+                porcentajes/cqw de la tarjeta.
+              - Probado en local en 1160x720, 768x1024 y 390x844 (iframe), con
+                error de credenciales y con el boton Ver.
 
 ==============================================================================
