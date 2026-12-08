@@ -163,6 +163,18 @@ prueba; en **modo real** se procesan en vivo. Los últimos eventos se ven en Int
 - El video se pausa cuando la pestaña no está visible y se desactiva con
   `prefers-reduced-motion: reduce`. Los colores del velo salen del tema del usuario
   (`--bg-rgb`, `--card-rgb`), así que el fondo combina con la apariencia elegida.
+- En pantallas de hasta 900 px se usa un **bucle vertical propio**
+  (`server/media/fondo-loop-movil.mp4`, 720×1280, ~1.2 MB) con su póster
+  (`fondo-poster-movil.jpg`). El front elige la fuente con `matchMedia('(max-width: 900px)')`
+  y la cambia al girar el teléfono o redimensionar, de modo que cada dispositivo descarga
+  solo el video que va a mostrar:
+
+  ```bash
+  ffmpeg -i "fondo%20crm%20luxe%20grip%20mobil.mp4" -filter_complex \
+    "[0:v]scale=720:1280,fps=24,split[a][b];[b]reverse,trim=start_frame=1,setpts=PTS-STARTPTS[r];[a][r]concat=n=2:v=1[v]" \
+    -map "[v]" -an -c:v libx264 -crf 30 -preset slow -pix_fmt yuv420p -movflags +faststart server/media/fondo-loop-movil.mp4
+  ffmpeg -ss 1 -i server/media/fondo-loop-movil.mp4 -frames:v 1 -q:v 4 server/media/fondo-poster-movil.jpg
+  ```
 
 
 

@@ -671,5 +671,13 @@ cambios ya persisten en el servidor.
               - GET /api/media/<archivo> publica esos medios (el despliegue
                 no copia /assets y nginx devuelve index.html en rutas
                 desconocidas). Verificado en producción.
+  2026-12-07  Menu lateral desplegable y fondo vertical para movil:
+              - En escritorio el menu queda como riel de iconos (78 px) y se
+                despliega como panel superpuesto (244 px) con una pestana
+                lateral; se cierra al navegar, con Escape o clic fuera.
+              - server/media/fondo-loop-movil.mp4: mismo bucle ping-pong del
+                video vertical 720x1280 (1.2 MB) con su poster. El front
+                elige horizontal o vertical con matchMedia(max-width: 900px)
+                para que cada dispositivo descargue solo lo que muestra.
 
 ==============================================================================

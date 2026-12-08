@@ -2106,9 +2106,7 @@ input[type=range] { width: 100%; accent-color: var(--primary); }
 </style>
 </head><body>
 <div class="app-bg" aria-hidden="true">
-  <video class="app-bg-video" id="app-bg-video" autoplay muted loop playsinline preload="auto" poster="/api/media/fondo-poster.jpg">
-    <source src="/api/media/fondo-loop.mp4" type="video/mp4">
-  </video>
+  <video class="app-bg-video" id="app-bg-video" autoplay muted loop playsinline preload="auto"></video>
   <div class="app-bg-veil"></div>
 </div>
 <div id="app"><div class="empty" style="padding-top:120px">Cargando…</div></div>
@@ -4081,6 +4079,24 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
   (function () {
     var video = document.getElementById('app-bg-video');
     if (!video) return;
+
+    // El teléfono usa el bucle vertical (1.2 MB) y el escritorio el horizontal (2.4 MB).
+    var compacto = window.matchMedia('(max-width: 900px)');
+    var aplicarFuente = function () {
+      var src = compacto.matches ? '/api/media/fondo-loop-movil.mp4' : '/api/media/fondo-loop.mp4';
+      if (video.getAttribute('src') === src) return;
+      video.setAttribute('poster', compacto.matches ? '/api/media/fondo-poster-movil.jpg' : '/api/media/fondo-poster.jpg');
+      video.setAttribute('src', src);
+      video.load();
+      var p = video.play();
+      if (p && p.catch) p.catch(function () {});
+    };
+    aplicarFuente();
+    if (compacto.addEventListener) compacto.addEventListener('change', aplicarFuente);
+    else if (compacto.addListener) compacto.addListener(aplicarFuente);
+    window.addEventListener('resize', aplicarFuente);
+    window.addEventListener('orientationchange', aplicarFuente);
+
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) {
         try { video.pause(); } catch (e) {}
