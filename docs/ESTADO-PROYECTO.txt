@@ -679,5 +679,20 @@ cambios ya persisten en el servidor.
                 video vertical 720x1280 (1.2 MB) con su poster. El front
                 elige horizontal o vertical con matchMedia(max-width: 900px)
                 para que cada dispositivo descargue solo lo que muestra.
+  2026-12-08  Asistente 3D: el soldador abre el chat:
+              - Modelo de Tripo (soldador.glb) abierto en Blender 5.3:
+                armature de 20 huesos ajustado a la pose A, pesos
+                automaticos y correccion de las 22 islas sueltas que
+                quedaban pegadas a los brazos.
+              - Animaciones Idle (4 s), Saludo (1.2 s) y Abierto (3 s) y
+                export a server/media/soldador.glb con decimate a 20.8k
+                triangulos y texturas 1024/512 (1.4 MB).
+              - three.js vendorizado en server/media (three.module.min.js,
+                three.core.min.js, GLTFLoader.js, BufferGeometryUtils.js);
+                se carga solo tras el login, sin CDN.
+              - El boton IA se sustituye por el soldador; el clic reproduce
+                Saludo y abre el chat, que al cerrarse devuelve al Idle.
+                Fallback al boton redondo si no hay WebGL o saveData.
+              - Scripts del proceso en tools/blender.
 
 ==============================================================================

@@ -144,7 +144,8 @@ const MIME_STATIC = {
   '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
   '.mp4': 'video/mp4',
-  '.webm': 'video/webm'
+  '.webm': 'video/webm',
+  '.glb': 'model/gltf-binary'
 };
 
 function serveStatic(req, res, pathname) {

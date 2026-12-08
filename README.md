@@ -690,6 +690,20 @@ Cualquier push a `main` se publica solo en el servidor en menos de 2 minutos:
 
 Los archivos de `src/` se mantienen planos a propósito: Apps Script usa nombres planos (`Index`, `Code`, `JsInventory`, etc.).
 
+### Asistente 3D (soldador)
+
+El lanzador del asistente es un modelo GLB animado que se renderiza con `three.js`
+(vendorizado en `server/media`, sin CDN) y se carga sólo después de iniciar sesión:
+
+- `server/media/soldador.glb` — 20 800 triángulos, 20 huesos y los clips `Idle`, `Saludo`
+  y `Abierto` (~1.4 MB). El clic reproduce `Saludo` y deja `Abierto` mientras el chat esté
+  abierto; al cerrarlo vuelve a `Idle`.
+- `tools/blender/` — los tres scripts de Blender 5.3 (rig y pesos, animaciones y exportación)
+  que generan ese GLB a partir del modelo de Tripo. Ver
+  [tools/blender/README.md](tools/blender/README.md).
+- Si no hay WebGL, el usuario está en ahorro de datos o algo falla, se muestra el botón
+  redondo `IA` de siempre.
+
 Documentación:
 
 - [Estado del proyecto](docs/ESTADO-PROYECTO.txt) — qué está hecho y qué falta
