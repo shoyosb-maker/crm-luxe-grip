@@ -286,25 +286,21 @@ function seedIfEmpty() {
 seedIfEmpty();
 
 /**
- * Coherencia de datos de prueba: si una cuenta está marcada como demo, sus
- * pedidos, envíos y cotizaciones también lo están. Así el modo real nunca
- * muestra registros colgados de una cuenta de demostración.
+ * Coherencia entre entornos: pedidos, envíos y cotizaciones heredan la bandera
+ * `is_demo` de su cuenta, en ambos sentidos. Así el entorno real y el de
+ * simulación quedan aislados: marcar o desmarcar una cuenta arrastra sus
+ * registros al mismo entorno.
  */
 function syncDemoLinks() {
-  db.exec(`
-    UPDATE custom_orders SET is_demo = 1
-     WHERE account_id IN (SELECT id FROM accounts WHERE is_demo = 1);
-    UPDATE custom_orders SET is_demo = 1
-     WHERE is_demo = 0 AND cuenta IN (SELECT nombre FROM accounts WHERE is_demo = 1);
-    UPDATE shipments SET is_demo = 1
-     WHERE account_id IN (SELECT id FROM accounts WHERE is_demo = 1);
-    UPDATE shipments SET is_demo = 1
-     WHERE is_demo = 0 AND cuenta IN (SELECT nombre FROM accounts WHERE is_demo = 1);
-    UPDATE quotes SET is_demo = 1
-     WHERE account_id IN (SELECT id FROM accounts WHERE is_demo = 1);
-    UPDATE quotes SET is_demo = 1
-     WHERE is_demo = 0 AND cuenta IN (SELECT nombre FROM accounts WHERE is_demo = 1);
-  `);
+  const tables = ['custom_orders', 'shipments', 'quotes'];
+  for (const table of tables) {
+    db.exec(`
+      UPDATE ${table} SET is_demo = (SELECT a.is_demo FROM accounts a WHERE a.id = ${table}.account_id)
+       WHERE account_id <> '' AND account_id IN (SELECT id FROM accounts);
+      UPDATE ${table} SET is_demo = (SELECT a.is_demo FROM accounts a WHERE a.nombre = ${table}.cuenta LIMIT 1)
+       WHERE account_id = '' AND cuenta IN (SELECT nombre FROM accounts);
+    `);
+  }
 }
 
 syncDemoLinks();

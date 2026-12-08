@@ -1,6 +1,6 @@
 ﻿==============================================================================
 LUXE GRIP CRM — ESTADO DEL PROYECTO
-Última actualización: 2026-12-06
+Última actualización: 2026-12-07
 ==============================================================================
 
 Este documento registra lo construido, cómo está montado y qué falta.
@@ -629,5 +629,22 @@ cambios ya persisten en el servidor.
               calculan con datos reales; el equipo sale de Usuarios, las
               cuentas se asignan a un comercial (owner_id) y las cuotas son
               por usuario.
+  2026-12-07  Aislamiento real/simulación y ajustes de interfaz:
+              - Inventario pasa a llamarse Pedidos (menú, cabecera, guías).
+              - Cada entorno ve y modifica solo sus registros: pedidos,
+                cotizaciones, envíos y cuentas del otro entorno responden
+                "pertenece al otro entorno" y no se pueden abrir, editar ni
+                borrar; lo creado lleva la bandera del entorno activo.
+              - syncDemoLinks sincroniza la bandera de los registros con la
+                de su cuenta en los dos sentidos.
+              - Equipo y metas: solo el rol Ventas cuenta como vendedor; el
+                super usuario y operaciones quedan en su propia área.
+              - Agente de IA: selector "Datos: preguntar / reales /
+                simulación". Si no se elige, el agente pregunta y no recibe
+                herramientas; el entorno se aplica por conversación
+                (AsyncLocalStorage) sin afectar al resto del CRM.
+              - Ajustes ya no cambia el modo de operación al guardar
+                (se quita el checkbox oculto dry_run y saveSettings lo ignora).
+              Probado en local y en producción.
 
 ==============================================================================

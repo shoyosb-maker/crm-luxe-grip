@@ -8,6 +8,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { AsyncLocalStorage } = require('node:async_hooks');
 const { db, DB_PATH } = require('./db');
 const users = require('./users');
 const ai = require('./ai');
@@ -261,6 +262,8 @@ function uploadOrderFile(payload) {
 function deleteOrderFile(payload) {
   const meta = fileMeta(payload && (payload.id || payload.fileId));
   if (!meta) throw new Error('Archivo no encontrado');
+  const order = findOrder(meta.row.order_id);
+  if (!order) throw new Error('El archivo pertenece al otro entorno');
   unlinkQuiet(meta.filePath);
   db.prepare('DELETE FROM order_files WHERE id = ?').run(meta.row.id);
   return { ok: true };
@@ -654,14 +657,40 @@ function publicSettings() {
   };
 }
 
-/** true en modo real: las pantallas y cálculos ignoran los datos de prueba. */
+/**
+ * true en modo real. El agente de IA puede fijar el entorno por conversación
+ * (real o simulación) sin afectar a las demás peticiones del servidor.
+ */
+const envStore = new AsyncLocalStorage();
+
 function realMode() {
+  const scoped = envStore.getStore();
+  if (scoped === 'real' || scoped === 'simulacion') return scoped === 'real';
   return publicSettings().dry_run === false;
 }
 
-/** Sufijo SQL para excluir registros de prueba cuando el CRM está en real. */
+/**
+ * Entorno activo como bandera de `is_demo`: 0 = datos reales, 1 = datos de
+ * simulación. Cada entorno ve y modifica solo sus propios registros.
+ */
+function envFlag() {
+  return realMode() ? 0 : 1;
+}
+
+/** Sufijo SQL que limita la consulta al entorno activo (real o simulación). */
 function realOnly(column) {
-  return realMode() ? ` WHERE ${column || ''}is_demo = 0` : '';
+  return ` WHERE ${column || ''}is_demo = ${envFlag()}`;
+}
+
+/** Registro del entorno activo o error: nunca se toca lo del otro entorno. */
+function envRow(table, id, label) {
+  const row = db.prepare(`SELECT * FROM ${table} WHERE id = ?`).get(String(id || ''));
+  const name = label || 'Registro';
+  if (!row) throw new Error(name + ' no encontrado');
+  if (Boolean(row.is_demo) !== !realMode()) {
+    throw new Error(name + ' pertenece al otro entorno (' + (row.is_demo ? 'simulación' : 'real') + ')');
+  }
+  return row;
 }
 
 function quotaStatus() {
@@ -719,9 +748,7 @@ function bootstrap(payload, session) {
   const actor = session && session.user;
   const settings = bootstrapSettings(actor);
   const seed = brandSeed();
-  const accounts = settings.dry_run
-    ? Number(db.prepare('SELECT COUNT(*) AS n FROM accounts').get().n)
-    : Number(db.prepare('SELECT COUNT(*) AS n FROM accounts WHERE is_demo = 0').get().n);
+  const accounts = Number(db.prepare('SELECT COUNT(*) AS n FROM accounts' + realOnly()).get().n);
   const orders = Number(db.prepare('SELECT COUNT(*) AS n FROM custom_orders' + realOnly()).get().n);
   const quotes = Number(db.prepare('SELECT COUNT(*) AS n FROM quotes' + realOnly()).get().n);
   const shipments = Number(db.prepare('SELECT COUNT(*) AS n FROM shipments' + realOnly()).get().n);
@@ -765,8 +792,7 @@ function bootstrap(payload, session) {
 function accountDetail(payload) {
   const p = payload || {};
   const id = String(p.id || p.accountId || '');
-  const row = db.prepare('SELECT * FROM accounts WHERE id = ?').get(id);
-  if (!row) throw new Error('Cuenta no encontrada');
+  const row = envRow('accounts', id, 'Cuenta');
 
   const quotes = db.prepare('SELECT * FROM quotes WHERE (account_id = ? OR cuenta = ?)' +
     (realMode() ? ' AND is_demo = 0' : '') + ' ORDER BY created_at DESC')
@@ -812,11 +838,8 @@ function accountDetail(payload) {
 }
 
 function accountsList() {
-  // En modo real solo se ven las cuentas propias; en simulación, también las de ejemplo.
-  const real = publicSettings().dry_run === false;
-  const rows = real
-    ? db.prepare('SELECT * FROM accounts WHERE is_demo = 0 ORDER BY nombre COLLATE NOCASE').all()
-    : db.prepare('SELECT * FROM accounts ORDER BY nombre COLLATE NOCASE').all();
+  // Cada entorno ve solo sus propias cuentas: real las reales, simulación las de prueba.
+  const rows = db.prepare('SELECT * FROM accounts' + realOnly() + ' ORDER BY nombre COLLATE NOCASE').all();
   return rows
     .map((a) => ({
       id: a.id,
@@ -847,8 +870,7 @@ function assignableUsers() {
 /** Cambia el comercial asignado a una cuenta (y por tanto a sus ventas). */
 function updateAccountOwner(payload) {
   const p = payload || {};
-  const account = db.prepare('SELECT * FROM accounts WHERE id = ?').get(String(p.accountId || p.id || ''));
-  if (!account) throw new Error('Cuenta no encontrada');
+  const account = envRow('accounts', p.accountId || p.id, 'Cuenta');
   const owner = resolveOwner(p.ownerId, null);
   if (!owner.id) throw new Error('Selecciona un usuario activo');
   db.prepare('UPDATE accounts SET owner = ?, owner_id = ? WHERE id = ?').run(owner.nombre, owner.id, account.id);
@@ -927,7 +949,7 @@ function createAccount(payload, session) {
   const zip = String(p.zip || '').replace(/[^0-9]/g, '').slice(0, 5);
   const id = `CTE-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 90 + 10)}`;
   const owner = resolveOwner(p.ownerId, session);
-  const demo = realMode() ? 0 : 1;
+  const demo = envFlag();
   db.prepare(`INSERT INTO accounts
       (id, nombre, industria, tamano, direccion, ciudad, estado, zip, contacto, telefono,
        salud, arr, riesgo, owner, owner_id, created_at, is_demo)
@@ -1090,7 +1112,7 @@ function inventoryData() {
 function findOrder(id) {
   const row = db.prepare('SELECT * FROM custom_orders WHERE id = ?').get(String(id || ''));
   if (!row) return null;
-  if (realMode() && row.is_demo) return null;
+  if (Boolean(row.is_demo) !== !realMode()) return null;
   return row;
 }
 
@@ -1127,9 +1149,7 @@ function createCustomOrder(payload) {
   const material = text(p.material, 120);
   if (!material) throw new Error('Escribe en qué material se va a hacer');
 
-  const account = p.accountId
-    ? db.prepare('SELECT * FROM accounts WHERE id = ?').get(String(p.accountId))
-    : null;
+  const account = p.accountId ? envRow('accounts', p.accountId, 'Cuenta') : null;
   const cuenta = text(p.cuenta || (account ? account.nombre : ''), 200);
   if (!cuenta) throw new Error('Escribe el nombre del cliente');
 
@@ -1139,7 +1159,7 @@ function createCustomOrder(payload) {
   const id = nextId('custom_orders', 'PED');
   const now = nowIso();
   const imagen = validImage(p.imagenData || p.imagen);
-  const demo = account && account.is_demo ? 1 : (realMode() ? 0 : 1);
+  const demo = envFlag();
 
   db.prepare(`
     INSERT INTO custom_orders (id, numero, account_id, cuenta, contacto, telefono, producto, material,
@@ -1162,8 +1182,7 @@ function createCustomOrder(payload) {
 
 function updateCustomOrder(payload) {
   const p = payload || {};
-  const row = findOrder(p.id);
-  if (!row) throw new Error('Pedido no encontrado');
+  const row = envRow('custom_orders', p.id, 'Pedido');
 
   const sets = [];
   const values = [];
@@ -1212,8 +1231,7 @@ function updateCustomOrder(payload) {
 
 function deleteCustomOrder(payload) {
   const id = String((payload && payload.id) || '');
-  const row = findOrder(id);
-  if (!row) throw new Error('Pedido no encontrado');
+  const row = envRow('custom_orders', id, 'Pedido');
   removeFilesForOrder(id);
   db.prepare('DELETE FROM custom_orders WHERE id = ?').run(id);
   return { ok: true };
@@ -1295,7 +1313,7 @@ function quotesData() {
 function findQuote(id) {
   const row = db.prepare('SELECT * FROM quotes WHERE id = ?').get(String(id || ''));
   if (!row) return null;
-  if (realMode() && row.is_demo) return null;
+  if (Boolean(row.is_demo) !== !realMode()) return null;
   return row;
 }
 
@@ -1308,9 +1326,7 @@ function quoteDetail(payload) {
 
 function createQuote(payload) {
   const p = payload || {};
-  const account = p.accountId
-    ? db.prepare('SELECT * FROM accounts WHERE id = ?').get(String(p.accountId))
-    : null;
+  const account = p.accountId ? envRow('accounts', p.accountId, 'Cuenta') : null;
   const cuenta = text(p.cuenta || (account ? account.nombre : ''), 200);
   if (!cuenta) throw new Error('Selecciona o escribe el cliente de la cotización');
 
@@ -1318,7 +1334,7 @@ function createQuote(payload) {
   const numero = `#QT-${id.slice(4)}`;
   const now = nowIso();
   const validez = new Date(Date.now() + 30 * 86400000).toISOString();
-  const demo = account && account.is_demo ? 1 : (realMode() ? 0 : 1);
+  const demo = envFlag();
 
   db.prepare(`
     INSERT INTO quotes (id, numero, cuenta, account_id, estado, descuento, envio, moneda, validez, firmante, is_demo, created_at, updated_at)
@@ -1331,10 +1347,8 @@ function createQuote(payload) {
 
 function addQuoteItem(payload) {
   const p = payload || {};
-  const quote = findQuote(p.quoteId);
-  if (!quote) throw new Error('Cotización no encontrada');
-  const order = findOrder(p.orderId);
-  if (!order) throw new Error('Pedido no encontrado');
+  const quote = envRow('quotes', p.quoteId, 'Cotización');
+  const order = envRow('custom_orders', p.orderId, 'Pedido');
 
   const view = orderView(order);
   const count = Number(db.prepare('SELECT COUNT(*) AS n FROM quote_items WHERE quote_id = ?').get(quote.id).n);
@@ -1353,8 +1367,7 @@ function addQuoteItem(payload) {
 
 function saveQuote(payload) {
   const p = payload || {};
-  const quote = findQuote(p.id);
-  if (!quote) throw new Error('Cotización no encontrada');
+  const quote = envRow('quotes', p.id, 'Cotización');
 
   const sets = [];
   const values = [];
@@ -1376,8 +1389,7 @@ function saveQuote(payload) {
 
 function sendQuote(payload) {
   const p = payload || {};
-  const quote = findQuote(p.id);
-  if (!quote) throw new Error('Cotización no encontrada');
+  const quote = envRow('quotes', p.id, 'Cotización');
   db.prepare("UPDATE quotes SET estado = 'enviada_firma', updated_at = ? WHERE id = ?").run(nowIso(), quote.id);
   return { ok: true, quote: quoteView(db.prepare('SELECT * FROM quotes WHERE id = ?').get(quote.id)) };
 }
@@ -1387,8 +1399,7 @@ function sendQuote(payload) {
 function deleteQuote(payload) {
   const p = payload || {};
   const id = String(p.id || p.quoteId || '');
-  const quote = findQuote(id);
-  if (!quote) throw new Error('Cotización no encontrada');
+  const quote = envRow('quotes', id, 'Cotización');
   db.prepare('DELETE FROM quote_items WHERE quote_id = ?').run(quote.id);
   db.prepare('DELETE FROM quotes WHERE id = ?').run(quote.id);
   return { ok: true, eliminada: quote.id, numero: quote.numero, cuenta: quote.cuenta };
@@ -1433,9 +1444,7 @@ function createShipment(payload) {
   if (!direccion) throw new Error('Escribe la dirección de entrega');
   if (!ciudad || !estadoGeo || !zip) throw new Error('Completa ciudad, estado y ZIP');
 
-  const account = p.accountId
-    ? db.prepare('SELECT * FROM accounts WHERE id = ?').get(String(p.accountId))
-    : null;
+  const account = p.accountId ? envRow('accounts', p.accountId, 'Cuenta') : null;
   const carrier = text(p.transportista, 40) || 'USPS';
   const servicio = text(p.servicio, 60) || 'Priority Mail';
   const medidas = text(p.medidas, 120);
@@ -1450,7 +1459,7 @@ function createShipment(payload) {
   const pesoTexto = `${round2(peso)} kg${medidas ? ' · ' + medidas : ''}`;
   const destino = `${ciudad}, ${estadoGeo} ${zip}`;
   const now = nowIso();
-  const demo = picked.some((x) => x.order.is_demo) ? 1 : (realMode() ? 0 : 1);
+  const demo = envFlag();
 
   db.prepare(`
     INSERT INTO shipments (id, numero, account_id, cuenta, contacto, direccion, ciudad, estado_geo, zip,
@@ -1475,7 +1484,7 @@ function createShipment(payload) {
 function shipmentData(payload) {
   const id = String((payload && payload.id) || payload || '');
   const row = db.prepare('SELECT * FROM shipments WHERE id = ?').get(id);
-  if (!row || (realMode() && row.is_demo)) throw new Error('Envío no encontrado');
+  if (!row || Boolean(row.is_demo) !== !realMode()) throw new Error('Envío no encontrado');
   const s = shipmentView(row);
   const settings = publicSettings();
   const url = trackingUrl(s.transportista, s.guia);
@@ -1585,6 +1594,7 @@ function sellerRoster() {
       area,
       areaLabel: AREA_LABELS[area] || 'Ventas',
       sales: true,
+      vendedor: u.rol === 'ventas',
       user: true
     };
   });
@@ -1607,7 +1617,8 @@ function sellerRoster() {
       meta: num(m.meta),
       area,
       areaLabel: m.areaLabel || AREA_LABELS[area] || 'Ventas',
-      sales: true
+      sales: true,
+      vendedor: area === 'ventas'
     };
   });
   return map;
@@ -1673,6 +1684,9 @@ function buildAnalytics() {
       rol: known ? known.rol : '',
       avatar: known ? known.avatar : initialsOf(label),
       meta: known ? known.meta : 0,
+      // Solo los usuarios con rol de ventas cuentan como vendedores; el resto
+      // (super usuario, operaciones, lectura) aparece en su propia área.
+      vendedor: known ? Boolean(known.vendedor) : true,
       logrado: 0,
       pedidos: 0,
       ciudades: {}
@@ -1808,7 +1822,8 @@ function buildAnalytics() {
       logrado: s.logrado,
       pct: s.meta > 0 ? round2((s.logrado / s.meta) * 100) : 0,
       pedidos: s.pedidos,
-      ciudades: Object.keys(s.ciudades).length
+      ciudades: Object.keys(s.ciudades).length,
+      esVendedor: Boolean(s.vendedor)
     };
   }).sort((a, b) => b.logrado - a.logrado || a.nombre.localeCompare(b.nombre));
 
@@ -2334,6 +2349,7 @@ function realTeamData() {
       email: '',
       area,
       areaLabel: AREA_LABELS[area] || 'Ventas',
+      vendedor: Boolean(s.esVendedor),
       meta: s.meta,
       logrado: s.logrado,
       pct: s.pct,
@@ -2346,11 +2362,12 @@ function realTeamData() {
       retrasos: 0,
       oportunidades: 0,
       conversion: 0,
-      equipo: area === 'direccion' ? analytics.sellers.length : 0,
+      equipo: area === 'direccion' ? analytics.sellers.filter((x) => x.esVendedor).length : 0,
       logrado: area === 'direccion' ? analytics.kpis.closed : s.logrado
     };
   });
-  return { ok: true, areas: Object.values(areas), members, total: members.length, source: 'usuarios' };
+  const vendedores = members.filter((m) => m.area === 'ventas' && m.vendedor).length;
+  return { ok: true, areas: Object.values(areas), members, total: members.length, vendedores, source: 'usuarios' };
 }
 
 /** Propietario de una cuenta: usuario asignado o nombre histórico. */
@@ -2918,7 +2935,8 @@ async function runWhatsAppCommand(item) {
 
   let respuesta;
   try {
-    const res = await aiAgent({ history: [{ role: 'user', content: item.texto }], attachments: [] });
+    const entornoWa = realMode() ? 'real' : 'simulacion';
+    const res = await aiAgent({ history: [{ role: 'user', content: item.texto }], attachments: [], entorno: entornoWa });
     respuesta = String((res && res.reply) || 'Sin respuesta del agente.').slice(0, 3900);
   } catch (err) {
     respuesta = 'No pude procesar la orden: ' + String((err && err.message) || err);
@@ -3803,7 +3821,7 @@ const AI_READONLY_TOOLS = new Set([
 
 const AI_SYSTEM = [
   'Eres el agente de Luxe Grip CRM (marca de hebillas y accesorios de piel en EE. UU.).',
-  'Respondes en español, breve y directo, con datos reales del CRM.',
+  'Respondes en español, breve y directo, con datos del CRM.',
   'Puedes administrar todo el CRM con herramientas: pipeline (oportunidades), cuentas 360°, cotizaciones, pedidos de producción, envíos, catálogo de productos, Bandeja IA (correos), conversaciones de WhatsApp/Instagram/Messenger, automatizaciones y metas del equipo.',
   'Reglas:',
   '1) Nunca inventes datos: si falta información, usa una herramienta o dilo. Antes de modificar algo, busca el registro real (por id o nombre) con una herramienta de lectura.',
@@ -3816,7 +3834,8 @@ const AI_SYSTEM = [
   '8) Al terminar, resume en 1-3 líneas qué hiciste, en qué módulo quedó el cambio y qué datos usaste.',
   '9) Si la orden llega por WhatsApp, contesta en texto plano y muy breve (máximo 6 líneas), sin tablas ni markdown.',
   '10) Los audios que llegan se transcriben solos y el texto aparece en la conversación: si la transcripción falla, pide que lo repitan por escrito.',
-  '11) Si el usuario pide un audio ("mándame un audio", "dime esto en voz"), usa enviar_audio con el texto exacto que debe decirse; el audio queda en el chat.'
+  '11) Si el usuario pide un audio ("mándame un audio", "dime esto en voz"), usa enviar_audio con el texto exacto que debe decirse; el audio queda en el chat.',
+  '12) El CRM tiene dos entornos de datos separados: REAL (clientes, pedidos y ventas de verdad) y SIMULACIÓN (datos de prueba). Trabaja solo con el entorno que se te indique y nunca mezcles registros de uno con el otro; si no se indicó el entorno, pregunta antes de llamar cualquier herramienta.'
 ].join(' ');
 
 function readStateSection(key) {
@@ -5031,7 +5050,10 @@ function pipelineToolDelete(args) {
 /* --- Cuentas 360° -------------------------------------------------- */
 
 function accountFind(args) {
-  if (args.id) return db.prepare('SELECT * FROM accounts WHERE id = ?').get(String(args.id));
+  if (args.id) {
+    const byId = db.prepare('SELECT * FROM accounts WHERE id = ?').get(String(args.id));
+    return byId && Boolean(byId.is_demo) === !realMode() ? byId : null;
+  }
   const key = normKey(args.nombre);
   if (!key) return null;
   const rows = db.prepare('SELECT * FROM accounts' + realOnly() + ' ORDER BY nombre COLLATE NOCASE').all();
@@ -5771,6 +5793,7 @@ async function executeAiTool(name, args, actor) {
     case 'actualizar_envio': {
       const row = db.prepare('SELECT * FROM shipments WHERE id = ?').get(String(a.id || ''));
       if (!row) return { ok: false, error: 'Envío no encontrado' };
+      if (Boolean(row.is_demo) !== !realMode()) return { ok: false, error: 'Ese envío pertenece al otro entorno' };
       const estado = text(a.estado, 40);
       if (!estado) return { ok: false, error: 'Indica el nuevo estado del envío' };
       db.prepare('UPDATE shipments SET estado = ? WHERE id = ?').run(estado, row.id);
@@ -6140,19 +6163,37 @@ async function aiAgent(payload, session) {
 
   const model = ai.modelFor(provider, tier, cfg.models[provider]);
 
-  // Solo se ofrecen al modelo las herramientas que el usuario puede usar.
-  const herramientas = AI_TOOLS.filter((tool) => users.canAccess(actor, AI_TOOL_RULES[tool.name]));
+  // Entorno de datos elegido en el chat: real, simulación o preguntar.
+  const entornoPedido = String(p.entorno || '').toLowerCase();
+  const entorno = entornoPedido === 'real' || entornoPedido === 'simulacion' ? entornoPedido : '';
+  const preguntarEntorno = !entorno;
+  const entornoNota = entorno
+    ? ' [Entorno de datos activo: ' + (entorno === 'real' ? 'DATOS REALES' : 'DATOS DE SIMULACIÓN') +
+      '. Todas las herramientas trabajan solo sobre ese entorno; no menciones el otro.]'
+    : ' [Entorno de datos sin definir: en este turno no tienes herramientas. Pregunta al usuario si quiere trabajar con los datos reales o con los de simulación y espera su respuesta.]';
 
-  const result = await ai.runAgent({
+  // Solo se ofrecen al modelo las herramientas que el usuario puede usar.
+  const herramientas = preguntarEntorno
+    ? []
+    : AI_TOOLS.filter((tool) => users.canAccess(actor, AI_TOOL_RULES[tool.name]));
+
+  // El entorno elegido viaja en el contexto asíncrono de esta conversación,
+  // así ninguna otra petición del servidor queda afectada.
+  const runOpts = {
     provider,
     apiKey,
     model,
-    system: AI_SYSTEM,
+    system: AI_SYSTEM + entornoNota,
     history: limpio,
     tools: herramientas,
-    executeTool: (name, args) => executeAiTool(name, args, actor),
+    executeTool: (name, args) => (entorno
+      ? envStore.run(entorno, () => executeAiTool(name, args, actor))
+      : executeAiTool(name, args, actor)),
     baseUrl: aiBaseUrl()
-  });
+  };
+  const result = entorno
+    ? await envStore.run(entorno, () => ai.runAgent(runOpts))
+    : await ai.runAgent(runOpts);
 
   const steps = result.steps.map((s) => ({
     name: s.name,
@@ -6173,6 +6214,8 @@ async function aiAgent(payload, session) {
     model,
     tier,
     tarea,
+    entorno: entorno || '',
+    askEnv: preguntarEntorno,
     steps,
     // La interfaz recarga los módulos cuando el agente cambió algo.
     changed: steps.some((s) => s.ok && !AI_READONLY_TOOLS.has(s.name)),

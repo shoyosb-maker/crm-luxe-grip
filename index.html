@@ -1885,6 +1885,20 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
   border: 1px solid rgba(255, 255, 255, .14); background: transparent; color: var(--on-surface);
 }
 .ai-suggest:hover { background: rgba(255, 255, 255, .06); }
+.ai-env {
+  flex: none; font-size: 10px; padding: 5px 9px; border-radius: 99px; cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, .16); background: rgba(255, 255, 255, .04);
+  color: rgba(233, 238, 245, .9); font-family: var(--font-body); white-space: nowrap;
+}
+.ai-env:hover { background: rgba(255, 255, 255, .1); }
+.ai-env[data-env="real"] { border-color: rgba(86, 229, 169, .5); color: #56E5A9; }
+.ai-env[data-env="simulacion"] { border-color: rgba(245, 158, 11, .5); color: #F5B24B; }
+.ai-env-pick { display: flex; flex-wrap: wrap; gap: 6px; }
+.ai-env-tag {
+  display: inline-flex; align-items: center; gap: 4px; align-self: flex-start;
+  font-size: 9.5px; padding: 3px 8px; border-radius: 99px;
+  background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .12); color: var(--on-variant);
+}
 .ai-foot { display: flex; align-items: flex-end; gap: 8px; padding: 10px; border-top: 1px solid rgba(255, 255, 255, .08); }
 .ai-foot textarea {
   flex: 1; resize: none; height: 42px; min-height: 42px; max-height: 110px;
@@ -3653,7 +3667,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
     automations: { title: 'Automatizaciones', sub: 'Automatizaciones y secuencias IA' },
     analytics:   { title: 'Equipo y metas', sub: 'Analítica de equipo y metas' },
     quotes:      { title: 'Cotizaciones', sub: 'Cotizaciones y propuestas' },
-    inventory:   { title: 'Inventario', sub: 'Pedidos personalizados y despachos' },
+    inventory:   { title: 'Pedidos', sub: 'Pedidos personalizados y despachos' },
     integrations:{ title: 'Integraciones', sub: 'Centro de integraciones' },
     users:       { title: 'Usuarios', sub: 'Colaboradores, roles y permisos' },
     settings:    { title: 'Ajustes', sub: 'Configuración del CRM' }
@@ -3665,7 +3679,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
     { id: 'timeline', label: 'Cronograma', icon: 'calendar_month' },
     { id: 'account', label: 'Cuentas 360°', icon: 'domain' },
     { id: 'quotes', label: 'Cotizaciones', icon: 'receipt_long' },
-    { id: 'inventory', label: 'Inventario', icon: 'inventory_2' },
+    { id: 'inventory', label: 'Pedidos', icon: 'inventory_2' },
     { id: 'inbox', label: 'Bandeja IA', icon: 'mark_email_unread', badge: 'drafts' },
     { id: 'chats', label: 'Conversaciones', icon: 'forum', badge: 'chats' },
     { id: 'automations', label: 'Automatizaciones', icon: 'bolt' },
@@ -4278,7 +4292,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
     quotes: {
       title: 'Cotizaciones',
       icon: 'receipt_long',
-      intro: 'Propuestas armadas con los pedidos del inventario, descuento controlado, envío y firma electrónica.',
+      intro: 'Propuestas armadas con los pedidos, descuento controlado, envío y firma electrónica.',
       blocks: [
         { type: 'steps', title: 'Armar y enviar una propuesta', items: [
           'Elige la cotización en los botones de arriba (#QT-…).',
@@ -4288,7 +4302,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
           'Revisa el total neto (subtotal − descuento + envío).',
           'Pulsa <b>Vista previa</b> para ver el documento, luego <b>Imprimir / PDF</b>.',
           'Cierra la vista previa y pulsa <b>Enviar a firma</b>.',
-          'Para borrarla usa <b>Eliminar</b>: se pide confirmación y también se borran sus conceptos (los pedidos del inventario no se tocan).'
+          'Para borrarla usa <b>Eliminar</b>: se pide confirmación y también se borran sus conceptos (los pedidos no se tocan).'
         ] },
         { type: 'terms', title: 'Parámetros de la propuesta', items: [
           ['Descuento', 'Hasta 12% se aprueba solo. De 12% en adelante queda “requiere aprobación”.'],
@@ -4299,13 +4313,13 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
         ] },
         { type: 'warn', text: 'Si el descuento supera el 12% o el margen baja del 68%, consigue la aprobación antes de enviar a firma.' }
       ],
-      quick: [{ route: 'inventory', label: 'Ir a Inventario' }, { route: 'account', label: 'Ver la cuenta' }]
+      quick: [{ route: 'inventory', label: 'Ir a Pedidos' }, { route: 'account', label: 'Ver la cuenta' }]
     },
 
     inventory: {
-      title: 'Inventario y envíos',
+      title: 'Pedidos y envíos',
       icon: 'inventory_2',
-      intro: 'El inventario se arma solo con las peticiones que van llegando: cada pedido entra con su boceto y el material con el que se va a hacer. Los despachos salen con su guía desde una sola bodega (Hub Central).',
+      intro: 'Los pedidos entran con su boceto y el material con el que se van a hacer. Los despachos salen con su guía desde una sola bodega (Hub Central).',
       blocks: [
         { type: 'list', title: 'Las cuatro pestañas', items: [
           '<b>Pedidos personalizados:</b> cada petición con su cliente, su material, su boceto, su precio y su fecha de entrega. Es la vista principal.',
@@ -4319,7 +4333,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
           'Escribe <b>qué se va a crear</b>, el <b>material</b> en el que se va a hacer, el detalle (medidas, color, grabado), la cantidad y el precio.',
           'Sube el <b>boceto o una foto</b> del diseño: se guarda en el servidor y queda adjunto a la ficha del pedido.',
           'Define la <b>entrega comprometida</b>, la prioridad y el estado inicial.',
-          'Pulsa <b>Registrar en inventario</b>: el pedido aparece agendado en la pestaña con su material y su boceto.'
+          'Pulsa <b>Registrar pedido</b>: el pedido aparece agendado en la pestaña con su material y su boceto.'
         ] },
         { type: 'steps', title: 'Mover el pedido en producción', items: [
           'Haz clic en la tarjeta para abrir la <b>ficha del pedido</b>.',
@@ -4498,7 +4512,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
           'Meta Lead Ads: nuevo lead → crea la oportunidad en el Pipeline y valida el ZIP+4.'
         ] },
         { type: 'steps', title: 'Exportar una audiencia para ads', items: [
-          'Pulsa <b>Exportar audiencias</b> (también está en Cuentas 360° e Inventario).',
+          'Pulsa <b>Exportar audiencias</b> (también está en Cuentas 360° y Pedidos).',
           'Filtra el segmento: estado de envío, compradores, valor mínimo o producto comprado.',
           'Elige el formato: <b>Meta Ads</b>, <b>Google Ads</b> o CRM completo.',
           'Revisa la vista previa y pulsa <b>Descargar CSV</b> para Ads Manager o Google Ads.',
@@ -4523,7 +4537,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
           'Guarda. La persona ya puede iniciar sesión con el usuario y la contraseña que le des.'
         ] },
         { type: 'terms', title: 'Qué controla cada permiso', items: [
-          ['Secciones', 'Cada pantalla del menú: Centro de mando, Pipeline, Inventario, Cotizaciones, etc. Sin permiso, la sección desaparece del menú.'],
+          ['Secciones', 'Cada pantalla del menú: Centro de mando, Pipeline, Pedidos, Cotizaciones, etc. Sin permiso, la sección desaparece del menú.'],
           ['Crear y editar registros', 'Dar de alta y modificar pedidos, cotizaciones, cuentas, envíos y demás datos. Sin este permiso la cuenta queda en modo consulta.'],
           ['Usar la IA', 'Abrir el asistente flotante. La IA solo puede usar las secciones y acciones que tenga habilitadas la persona.'],
           ['Enviar correos', 'Enviar correos a clientes desde la Bandeja IA o las fichas.'],
@@ -4574,7 +4588,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
         'Revisa el <b>Centro de mando</b>: ahí está el pulso del negocio y la primera alerta que hay que atender.',
         'Entra a <b>Pipeline</b> y abre una tarjeta para ver el detalle de una oportunidad.',
         'En <b>Cuentas 360°</b> revisa el comité de compra de un cliente y registra una actividad de prueba.',
-        'En <b>Inventario</b> registra un pedido con material y boceto, y emite la etiqueta PDF de un pedido listo.',
+        'En <b>Pedidos</b> registra un pedido con material y boceto, y emite la etiqueta PDF de un pedido listo.',
         'En <b>Equipo y metas</b> abre el mapa, entra a un estado y haz clic en un edificio.'
       ] },
       { type: 'note', text: 'Los pedidos, cotizaciones y envíos se guardan en el servidor del CRM y los ven todos los usuarios.' },
@@ -9788,7 +9802,7 @@ var qrcode = function() {
           '<div class="card-head" style="margin-bottom:10px">' +
             '<div><h3 class="card-title">Diseños de pedidos</h3>' +
               '<p class="card-sub">Bocetos y archivos listos para ver o descargar</p></div>' +
-            '<button class="btn btn-ghost btn-sm" data-act="go-inventory">' + App.icon('inventory_2') + 'Ver inventario</button>' +
+            '<button class="btn btn-ghost btn-sm" data-act="go-inventory">' + App.icon('inventory_2') + 'Ver pedidos</button>' +
           '</div>' +
           (designList.length
             ? '<div class="boceto-grid">' + designList.map(designCard).join('') + '</div>'
@@ -12349,6 +12363,8 @@ var qrcode = function() {
       var d = res[0];
       lastCitySales = res[1] || {};
       var k = d.kpis;
+      // Solo los usuarios con rol de ventas cuentan como vendedores.
+      var sellersList = (d.sellers || []).filter(function (s) { return s.esVendedor !== false; });
       lastZones = d.zones || [];
       var maxZone = 0;
       lastZones.forEach(function (z) {
@@ -12356,7 +12372,7 @@ var qrcode = function() {
         if (value > maxZone) maxZone = value;
       });
 
-      var sellers = d.sellers.map(function (s) {
+      var sellers = sellersList.map(function (s) {
         var cls = s.pct >= 100 ? 'good' : s.pct >= 75 ? '' : 'bad';
         var variant = s.pct >= 100 ? 'success' : s.pct >= 75 ? 'warn' : 'danger';
         return '<button class="vp-row" data-act="team-member" data-id="' + App.esc(s.id) + '">' +
@@ -12409,7 +12425,7 @@ var qrcode = function() {
           '<div class="small" style="margin-top:2px">' + materialList.map(function (m) {
             return App.esc(m.nombre) + ' (' + m.piezas + ' piezas)';
           }).join(' · ') + '</div></div>' +
-          '<button class="btn btn-ghost btn-sm" data-act="go-inventory">Ver inventario</button></div>'
+          '<button class="btn btn-ghost btn-sm" data-act="go-inventory">Ver pedidos</button></div>'
       ) : '';
 
       function panel(pos, title, badgeText, bodyHtml) {
@@ -12455,15 +12471,15 @@ var qrcode = function() {
           '</div>' +
           panel('tl', 'Metas', 'Q4',
             stat('Cerrado Q4', App.money(k.closed), App.pct(k.achievedPct, 1) + ' de la meta', true) +
-            stat('Meta grupal', App.money(k.meta), d.sellers.filter(function (s) { return s.meta > 0; }).length + ' ejecutivos con meta') +
+            stat('Meta grupal', App.money(k.meta), sellersList.filter(function (s) { return s.meta > 0; }).length + ' ejecutivos con meta') +
             stat('Proyección cierre IA', App.pct(k.projectionPct, 1), App.money(k.projectionAmount) + ' estimados') +
             stat('Velocidad media', k.velocity + ' días', 'ciclo de venta cerrado') +
             stat('Tasa de respuesta', App.pct(k.responseRate, 1), 'cuentas que respondieron') +
-            '<div class="xs muted" style="margin-top:8px">Calculado con envíos y pedidos de Inventario</div>') +
-          panel('tr', 'Equipo', d.sellers.length + ' vendedores',
+            '<div class="xs muted" style="margin-top:8px">Calculado con los envíos y pedidos registrados</div>') +
+          panel('tr', 'Equipo', sellersList.length + ' vendedores',
             sellers + '<button class="vp-foot-btn" data-act="team-all">' + App.icon('groups') + 'Ver todo el equipo</button>') +
           panel('bl', 'Zonas', d.zones.length + ' estados',
-            (zones || '<div class="empty">Sin envíos registrados todavía.<div class="xs muted" style="margin-top:4px">Crea un pedido en Inventario y su orden de envío para verlo en el mapa.</div></div>') + materialsBanner) +
+            (zones || '<div class="empty">Sin envíos registrados todavía.<div class="xs muted" style="margin-top:4px">Crea un pedido en Pedidos y su orden de envío para verlo en el mapa.</div></div>') + materialsBanner) +
           panel('br', 'Canales e IA', 'Meta',
             channels + '<div class="vp-sep"></div>' + coaching) +
           '<div class="visor-legend">' +
@@ -12487,7 +12503,7 @@ var qrcode = function() {
             '</div>' +
             '<div class="vm-list">' +
               menuItem('tl', 'flag', 'Metas', 'Q4, proyección y velocidad') +
-              menuItem('tr', 'groups', 'Equipo', d.sellers.length + ' vendedores y avance') +
+              menuItem('tr', 'groups', 'Equipo', sellersList.length + ' vendedores y avance') +
               menuItem('bl', 'map', 'Zonas', d.zones.length + ' estados y materiales') +
               menuItem('br', 'hub', 'Canales e IA', 'Meta y coaching') +
             '</div>' +
@@ -12875,7 +12891,7 @@ var qrcode = function() {
   App.on('quote-add-product', function (el) {
     pickerQuoteId = el.getAttribute('data-id');
     App.modal({
-      title: 'Agregar pedido del inventario',
+      title: 'Agregar pedido',
       size: 'lg',
       body:
         '<input type="text" id="picker-search" placeholder="Buscar por número, producto, material o cliente…" autocomplete="off">' +
@@ -12901,7 +12917,7 @@ var qrcode = function() {
     App.api('customOrderOptions', { q: query }).then(function (d) {
       if (!d.items.length) {
         box.innerHTML = '<div class="empty" style="padding:24px">' + App.icon('search_off') +
-          'Sin pedidos que coincidan. Registra el pedido en Inventario primero.</div>';
+          'Sin pedidos que coincidan. Registra el pedido en Pedidos primero.</div>';
         return;
       }
       box.innerHTML = d.items.map(function (o) {
@@ -12937,7 +12953,7 @@ var qrcode = function() {
             '<label class="field"><span>Cliente</span><select name="accountId">' + options + '</select></label>' +
             '<label class="field"><span>Firmante</span>' +
               '<input type="text" name="firmante" placeholder="Quién firma la propuesta"></label>' +
-            '<div class="xs muted">La cotización arranca en borrador y sin partidas. Después agrega pedidos del inventario.</div>' +
+            '<div class="xs muted">La cotización arranca en borrador y sin partidas. Después agrega pedidos.</div>' +
           '</form>',
         footer: '<button class="btn btn-ghost" data-act="close-modal">Cancelar</button>' +
           '<button class="btn btn-primary" data-act="save-new-quote">' + App.icon('save') + 'Crear cotización</button>'
@@ -13116,7 +13132,7 @@ var qrcode = function() {
 
       return '' +
         '<div class="page-head">' +
-          '<div><h2>Inventario de pedidos</h2>' +
+          '<div><h2>Pedidos</h2>' +
             '<p>' + custom.activos + ' pedidos activos · ' + custom.enProduccion + ' en producción · ' +
               custom.listos + ' listos · ' + custom.conBoceto + ' con boceto · ' + custom.materiales + ' materiales</p></div>' +
           '<div class="spacer"></div>' +
@@ -14113,7 +14129,7 @@ var qrcode = function() {
     orderDraft.files = [];
 
     App.drawer({
-      title: 'Registrar pedido en inventario',
+      title: 'Registrar pedido',
       body:
         '<form id="order-form" class="flex-col" style="gap:16px" onsubmit="return false">' +
           '<input type="hidden" name="origen" value="' + App.esc(p.origen || 'Manual') + '">' +
@@ -14191,7 +14207,7 @@ var qrcode = function() {
           '</section>' +
         '</form>',
       footer: '<button class="btn btn-ghost" data-act="close-drawer">Cancelar</button>' +
-        '<button class="btn btn-primary" data-act="save-custom-order">' + App.icon('save') + 'Registrar en inventario</button>',
+        '<button class="btn btn-primary" data-act="save-custom-order">' + App.icon('save') + 'Registrar pedido</button>',
       onMount: function (root) {
         var fileInput = root.querySelector('#order-image');
         var preview = root.querySelector('#order-image-preview');
@@ -14295,7 +14311,7 @@ var qrcode = function() {
       } else if (res.warning) {
         App.toast('Pedido registrado, pero la imagen no se guardó: ' + res.warning, 'warn');
       } else {
-        App.toast('Pedido ' + res.order.numero + ' registrado en inventario', 'ok');
+        App.toast('Pedido ' + res.order.numero + ' registrado', 'ok');
       }
       App.render();
     }).catch(function (err) {
@@ -14576,7 +14592,7 @@ var qrcode = function() {
   App.on('order-delete', function (el) {
     var id = el.getAttribute('data-id');
     App.confirm('Eliminar pedido',
-      'Se borrará el pedido, su boceto y sus archivos de diseño del inventario. Esta acción no se puede deshacer.',
+      'Se borrará el pedido, su boceto y sus archivos de diseño. Esta acción no se puede deshacer.',
       'Eliminar', function () {
         return App.api('deleteCustomOrder', { id: id }).then(function () {
           App.render();
@@ -16116,7 +16132,7 @@ var qrcode = function() {
   });
 
   App.on('reset-demo', function () {
-    App.confirm('Recargar datos demo', 'Se reemplazarán las cuentas, oportunidades, correos y envíos por los datos de demostración. El inventario de pedidos quedará vacío. Los ajustes y correos autorizados se conservan.', 'Recargar', function () {
+    App.confirm('Recargar datos demo', 'Se reemplazarán las cuentas, oportunidades, correos y envíos por los datos de demostración. Los pedidos quedarán vacíos. Los ajustes y correos autorizados se conservan.', 'Recargar', function () {
       return App.api('resetDemo').then(function () {
         App.toast('Datos demo recargados', 'ok');
         App.api('bootstrap').then(function (boot) { App.state.boot = boot; App.renderShell(); App.render(); });
@@ -16205,11 +16221,33 @@ var qrcode = function() {
   if (!App) return;
 
   var STORE = 'lgcrm.ai.history.v1';
+  var ENV_STORE = 'lgcrm.ai.env.v1';
   var MAX = 40;
   var history = [];
   try { history = JSON.parse(localStorage.getItem(STORE) || '[]') || []; } catch (e) { history = []; }
+  // Entorno de datos del chat: 'preguntar' (por defecto), 'real' o 'simulacion'.
+  var envChoice = 'preguntar';
+  try {
+    var guardado = localStorage.getItem(ENV_STORE);
+    if (guardado === 'real' || guardado === 'simulacion' || guardado === 'preguntar') envChoice = guardado;
+  } catch (e) { envChoice = 'preguntar'; }
   var busy = false;
   var mounted = false;
+
+  var ENV_LABEL = { preguntar: 'Datos: preguntar', real: 'Datos: reales', simulacion: 'Datos: simulación' };
+
+  function envLabelText() { return ENV_LABEL[envChoice] || ENV_LABEL.preguntar; }
+
+  function setEnv(value) {
+    envChoice = (value === 'real' || value === 'simulacion') ? value : 'preguntar';
+    try { localStorage.setItem(ENV_STORE, envChoice); } catch (e) {}
+    var btn = document.getElementById('ai-env');
+    if (btn) {
+      btn.textContent = envLabelText();
+      btn.setAttribute('data-env', envChoice);
+    }
+    return envChoice;
+  }
 
   function icon(name) { return '<span class="ms" aria-hidden="true">' + name + '</span>'; }
   function esc(v) { return App.esc ? App.esc(v) : String(v === undefined || v === null ? '' : v); }
@@ -16225,6 +16263,7 @@ var qrcode = function() {
         '<header class="ai-head">' +
           '<span class="ai-dot"></span>' +
           '<div class="grow"><b>Asistente Luxe Grip</b><div class="ai-sub" id="ai-sub">Listo para ayudarte</div></div>' +
+          '<button class="ai-env" id="ai-env" data-act="ai-env-cycle" data-env="' + envChoice + '" title="Elegir si la IA usa los datos reales o los de simulación">' + envLabelText() + '</button>' +
           '<button class="ai-icon-btn" data-act="ai-chat-clear" title="Limpiar chat">' + icon('delete_sweep') + '</button>' +
           '<button class="ai-icon-btn" data-act="ai-chat-close" title="Cerrar">' + icon('close') + '</button>' +
         '</header>' +
@@ -16291,8 +16330,18 @@ var qrcode = function() {
           return '<audio controls preload="none" src="' + esc(a.inlineUrl || a.url || '') + '"></audio>';
         }).join('') + '</div>'
       : '';
+    var env = m.meta && m.meta.entorno
+      ? '<div class="ai-env-tag">' + icon(m.meta.entorno === 'real' ? 'bolt' : 'science') +
+          (m.meta.entorno === 'real' ? ' Datos reales' : ' Datos de simulación') + '</div>'
+      : '';
+    var elegir = m.meta && m.meta.askEnv
+      ? '<div class="ai-env-pick">' +
+          '<button class="ai-suggest" data-act="ai-env-pick" data-env="real">' + icon('bolt') + ' Usar datos reales</button>' +
+          '<button class="ai-suggest" data-act="ai-env-pick" data-env="simulacion">' + icon('science') + ' Usar datos de simulación</button>' +
+        '</div>'
+      : '';
     return '<div class="ai-msg' + (m.role === 'user' ? ' me' : '') + '">' +
-      '<div class="ai-bubble">' + fmt(m.content) + files + '</div>' + reproductores + chips + meta + '</div>';
+      '<div class="ai-bubble">' + fmt(m.content) + files + '</div>' + reproductores + elegir + env + chips + meta + '</div>';
   }
 
   /** Markdown mínimo: negritas y viñetas (sin inyectar HTML del modelo). */
@@ -16393,7 +16442,8 @@ var qrcode = function() {
     render();
     var payload = {
       history: history.slice(-16).map(function (m) { return { role: m.role, content: m.content }; }),
-      attachments: adjuntos.map(function (a) { return a.id; })
+      attachments: adjuntos.map(function (a) { return a.id; }),
+      entorno: envChoice
     };
     App.api('aiAgent', payload).then(function (res) {
       busy = false;
@@ -16401,6 +16451,7 @@ var qrcode = function() {
         role: 'assistant',
         content: res.reply,
         meta: { provider: res.providerLabel || res.provider, model: res.model, tier: res.tier, tarea: res.tarea,
+          entorno: res.entorno || '', askEnv: !!res.askEnv,
           steps: res.steps || [],
           audios: (res.adjuntos || []).map(function (a) { return { url: a.url, inlineUrl: a.inlineUrl, nombre: a.nombre }; }) }
       });
@@ -16437,6 +16488,21 @@ var qrcode = function() {
     render();
   });
   App.on('ai-suggest', function (el) { send(el.getAttribute('data-text')); });
+
+  /* Entorno de datos del asistente: preguntar (por defecto), real o simulación. */
+  App.on('ai-env-cycle', function () {
+    var orden = ['preguntar', 'real', 'simulacion'];
+    var next = orden[(orden.indexOf(envChoice) + 1) % orden.length];
+    setEnv(next);
+    toast(next === 'preguntar'
+      ? 'El asistente te preguntará si usar datos reales o de simulación'
+      : 'El asistente usará los datos ' + (next === 'real' ? 'reales' : 'de simulación'), 'ok');
+  });
+  App.on('ai-env-pick', function (el) {
+    var env = el.getAttribute('data-env');
+    setEnv(env);
+    send(env === 'real' ? 'Trabaja con los datos reales.' : 'Trabaja con los datos de simulación.');
+  });
 
   /* Adjuntos del chat de IA */
   App.on('ai-attach-pick', function () {

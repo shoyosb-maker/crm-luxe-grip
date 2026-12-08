@@ -1,6 +1,6 @@
 # Luxe Grip CRM
 
-CRM comercial y de inventario sobre pedido. Incluye pipeline, cuentas 360°, cotizaciones, inventario de pedidos personalizados (boceto + material), conversaciones, automatizaciones, analítica y envíos.
+CRM comercial y de pedidos sobre pedido. Incluye pipeline, cuentas 360°, cotizaciones, pedidos personalizados (boceto + material), conversaciones, automatizaciones, analítica y envíos.
 
 ## CRM en producción (servidor Hetzner)
 
@@ -26,7 +26,7 @@ En esta fase:
 
 - Super usuario inicial: `admin` · contraseña inicial: `123`.
 - **Usuarios** (solo visible para el super usuario) crea las cuentas de los colaboradores con **usuario y contraseña** (sin correo). Cada cuenta recibe un **rol** y un conjunto de permisos por sección y por acción sensible.
-- Roles de partida: **Administrador** (todo salvo Usuarios), **Ventas** (pipeline, cuentas, cotizaciones, conversaciones, correo e IA), **Operaciones** (inventario, envíos, cotizaciones y cronograma) y **Solo lectura** (consulta, sin crear ni editar).
+- Roles de partida: **Administrador** (todo salvo Usuarios), **Ventas** (pipeline, cuentas, cotizaciones, conversaciones, correo e IA), **Operaciones** (pedidos, envíos, cotizaciones y cronograma) y **Solo lectura** (consulta, sin crear ni editar).
 - Las secciones sin permiso **desaparecen del menú**; si alguien entra por URL a una sección no permitida ve un aviso de acceso restringido. El servidor también rechaza (`403`) los métodos que no le corresponden, incluida la escritura sin el permiso **Crear y editar**. El asistente de IA solo recibe y ejecuta las herramientas de las secciones y acciones habilitadas para esa persona.
 - El super usuario conserva acceso total, **no se puede eliminar** y siempre debe quedar al menos uno activo. Desactivar una cuenta cierra su sesión al instante.
 - Cada usuario puede **cambiar su propia contraseña** desde el botón `Llave` de la barra lateral. Cuando un administrador la restablece, el CRM pide cambiarla al entrar.
@@ -61,7 +61,7 @@ Todas las llamadas son `POST /api/rpc/<método>` con JSON en el cuerpo y respond
 | `uploadOrderFile`, `deleteOrderFile` | Alta y borrado de archivos de diseño de un pedido. |
 | `statesData`, `saveState` | Estado compartido de pipeline, chats, catálogo, equipo, etc. |
 | `createAttachment`, `deleteAttachment`, `attachmentsFor` | Adjuntos del chat de IA y de las conversaciones (audio, imagen, documento); el binario vive en `/var/lib/luxe-grip/files` y se sirve por `/api/files/<id>`. |
-| `analyticsData`, `citySales` | Equipo y metas y mapa de ventas calculados con los envíos y pedidos del inventario. |
+| `analyticsData`, `citySales` | Equipo y metas y mapa de ventas calculados con los envíos y pedidos. |
 | `timelineData` | Cronograma: envíos por fecha de entrega (ETA) y pedidos por fecha comprometida, con guía, estado y días restantes. |
 | `saveUserQuotas` | Guarda las metas por vendedor (equipo). |
 | `emailConfig`, `emailSaveConfig` | Correo saliente: remitente, nombre, contraseña de aplicación, servidor y puerto (la contraseña se guarda enmascarada). |
@@ -75,14 +75,14 @@ Todas las llamadas son `POST /api/rpc/<método>` con JSON en el cuerpo y respond
 | `changePassword` | Cualquier usuario cambia su propia contraseña (pide la actual). |
 | `assignableUsers` | Usuarios activos para asignar cuentas y ventas. |
 | `updateAccountOwner` | Cambia el comercial asignado a una cuenta. |
-| `realDashboardData` | Centro de mando calculado con inventario, cotizaciones y pipeline reales. |
+| `realDashboardData` | Centro de mando calculado con pedidos, cotizaciones y pipeline reales. |
 | `realTeamData`, `realMemberProfile` | Equipo y perfiles calculados desde Usuarios y ventas reales. |
 | `realAudienceData` | Audiencias para exportar construidas con cuentas y envíos reales. |
 | `realGlobalSearch` | Buscador de cuentas, contactos, oportunidades y cotizaciones reales. |
 | `demoData`, `setAccountsDemo` | Lista y marca/desmarca cuentas y sus registros como datos de prueba. |
 
 Cada método exige el permiso de su sección o acción (por ejemplo `inventoryData` requiere
-Inventario; `deleteCustomOrder`, Inventario + Eliminar; `aiAgent`, Usar la IA). Fuera de
+Pedidos; `deleteCustomOrder`, Pedidos + Eliminar; `aiAgent`, Usar la IA). Fuera de
 las secciones permitidas el servidor responde `403`, y las cuentas desactivadas pierden la
 sesión al momento.
 
@@ -102,16 +102,23 @@ prueba; en **modo real** se procesan en vivo. Los últimos eventos se ven en Int
 
 ### Modos: simulación y real
 
-- **Simulación** (por defecto): la app muestra los datos de ejemplo (oportunidades, equipo,
-  conversaciones, bandeja, audiencias, catálogo) y todas las cuentas. Sirve para practicar.
-  Lo que se crea en simulación se guarda marcado como **dato de prueba** (`is_demo = 1`).
+- **Simulación** (por defecto): la app muestra solo el entorno de ejemplo (oportunidades,
+  equipo, conversaciones, bandeja, audiencias, catálogo y cuentas marcadas como prueba).
+  Sirve para practicar. Lo que se crea en simulación se guarda marcado como **dato de
+  prueba** (`is_demo = 1`).
 - **Real**: se ocultan los ejemplos y todos los registros marcados como prueba. Al activarlo
   se vacían las secciones de `app_state` con datos de ejemplo. Solo aparecen los registros
   reales: cuentas, pedidos, cotizaciones, envíos y oportunidades creados en modo real.
+- **Aislamiento total**: cada entorno ve y modifica solo sus propios registros. Un pedido,
+  cotización, envío o cuenta del otro entorno no se puede abrir, editar ni borrar desde el
+  entorno activo (la API responde «pertenece al otro entorno») y todo lo que se crea lleva
+  la bandera del entorno activo.
 - **Datos de prueba**: en **Ajustes → Datos de prueba** se marcan o desmarcan cuentas
-  (y sus pedidos, envíos y cotizaciones) para ocultarlas en real sin borrar nada. El modo
-  real también oculta automáticamente cualquier registro ligado a una cuenta de ejemplo.
-- Volver a simulación muestra todo de nuevo; los registros reales siguen ahí.
+  (y sus pedidos, envíos y cotizaciones) para moverlas de entorno sin borrar nada. Al
+  arrancar, el servidor sincroniza la bandera de esos registros con la de su cuenta en los
+  dos sentidos.
+- Volver a simulación muestra de nuevo el entorno de ejemplo; los registros reales siguen
+  ahí, intactos.
 
 ### Centro de mando en modo real
 
@@ -127,10 +134,13 @@ prueba; en **modo real** se procesan en vivo. Los últimos eventos se ven en Int
 ### Equipo y metas
 
 La pantalla **Equipo y metas** (y su mapa por estado/ciudad) se calcula en el servidor con
-el inventario y los usuarios del CRM.
+los pedidos y los usuarios del CRM.
 
 - **Equipo** = usuarios activos de **Usuarios** (más comerciales externos que ya tengan
   ventas o cuota). Cada usuario aparece aunque todavía no tenga ventas.
+- **Vendedores** = solo los usuarios con rol **Ventas**; el super usuario, operaciones y
+  lectura aparecen en su propia área (Dirección/Bodega) y no suman en el conteo de
+  vendedores.
 - **Comercial de cada venta** = usuario asignado a la cuenta (`accounts.owner_id`). Se
   asigna desde **Cuentas 360 → selector Comercial** o al crear la cuenta. Si una cuenta
   antigua solo tiene un nombre de responsable, se intenta emparejar con un usuario.
@@ -143,7 +153,7 @@ el inventario y los usuarios del CRM.
 - **Ver todo el equipo** y el perfil de cada persona salen de los usuarios y sus ventas
   reales (no de datos de demostración).
 - Sin envíos registrados la pantalla queda en cero y avisa que hay que crear pedidos en
-  Inventario: así los números siempre coinciden con el inventario.
+  **Pedidos**: así los números siempre coinciden con los pedidos.
 
 ### Correo saliente (Gmail)
 
@@ -184,9 +194,9 @@ Notas técnicas:
 - **Agente IA**: herramienta `enviar_correo` (con `adjuntar_guia` + `envio_id` si el cliente
   pidió su guía por correo) y `crear_borrador_correo` para dejarlo en la Bandeja.
 
-### Inventario: formas de ver la lista
+### Pedidos: formas de ver la lista
 
-En **Inventario → Pedidos personalizados** hay un selector de vista (se recuerda en el
+En **Pedidos → Pedidos personalizados** hay un selector de vista (se recuerda en el
 navegador con `localStorage`):
 
 - **Completa**: fichas grandes, una debajo de otra (como antes).
@@ -210,7 +220,7 @@ destino, ETA, estado y valor). Los filtros por estado, el buscador y las accione
   con tres vistas: **Entregas** (fecha ETA del envío), **Pedidos** (fecha comprometida) y
   **Creación** (cuándo se registró el envío o el pedido). Al tocar un día se listan sus
   registros con su estado y el botón **Guía** (PDF) o **Pedido**.
-- Todo sale de `timelineData`, es decir, del inventario real: no hay fechas duplicadas ni
+- Todo sale de `timelineData`, es decir, de los pedidos y envíos reales: no hay fechas duplicadas ni
   datos de ejemplo en modo real.
 
 ### Agente de IA
@@ -229,6 +239,15 @@ destino, ETA, estado y valor). Los filtros por estado, el buscador y las accione
   general y, si tampoco hay, al primer proveedor con clave (`ai.resolveProvider`).
 - Las **imágenes** del chat se mandan al proveedor de visión (`vision`); los **PDF** solo los
   lee Anthropic.
+- **Entorno de datos del chat**: el asistente funciona en los dos entornos, pero nunca los
+  mezcla. El botón del encabezado del chat (**Datos: preguntar / reales / simulación**)
+  elige con qué datos trabaja:
+  - **preguntar** (por defecto): el agente no recibe herramientas y primero pregunta si
+    usar los datos reales o los de simulación; el chat muestra dos botones para responder.
+  - **reales** o **simulación**: todas las herramientas (leer y escribir) se ejecutan solo
+    sobre ese entorno; lo que cree el agente queda en ese entorno.
+  El entorno viaja por conversación (`AsyncLocalStorage`), así que no afecta al resto de
+  usuarios ni al modo de operación del CRM. Las órdenes por WhatsApp usan el modo actual.
 - **Qwen tiene un servidor por tipo de plan** y la clave solo funciona en el suyo:
   `sk-…` (pago por uso) → `dashscope-intl.aliyuncs.com`; `sk-sp-…` (Token/Coding Plan)
   → `token-plan.ap-southeast-1.maas.aliyuncs.com` o `coding-intl.dashscope.aliyuncs.com`.

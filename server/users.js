@@ -16,7 +16,7 @@ const SECTIONS = [
   { key: 'timeline', label: 'Cronograma', icon: 'calendar_month' },
   { key: 'account', label: 'Cuentas 360°', icon: 'domain' },
   { key: 'quotes', label: 'Cotizaciones', icon: 'receipt_long' },
-  { key: 'inventory', label: 'Inventario', icon: 'inventory_2' },
+  { key: 'inventory', label: 'Pedidos', icon: 'inventory_2' },
   { key: 'inbox', label: 'Bandeja IA', icon: 'mark_email_unread' },
   { key: 'chats', label: 'Conversaciones', icon: 'forum' },
   { key: 'automations', label: 'Automatizaciones', icon: 'bolt' },
@@ -58,7 +58,7 @@ const ROLES = [
   {
     key: 'operaciones',
     label: 'Operaciones',
-    description: 'Inventario, envíos, cotizaciones y cronograma.',
+    description: 'Pedidos, envíos, cotizaciones y cronograma.',
     permissions: ['dashboard', 'timeline', 'inventory', 'quotes', 'analytics', 'edit', 'delete']
   },
   {

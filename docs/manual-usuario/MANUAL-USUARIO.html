@@ -207,7 +207,7 @@
       <li><a href="#pipeline"><span class="num">4</span>Pipeline</a></li>
       <li><a href="#cuentas"><span class="num">5</span>Cuentas 360°</a></li>
       <li><a href="#cotizaciones"><span class="num">6</span>Cotizaciones</a></li>
-      <li><a href="#inventario"><span class="num">7</span>Inventario y envíos</a></li>
+      <li><a href="#inventario"><span class="num">7</span>Pedidos y envíos</a></li>
       <li><a href="#bandeja"><span class="num">8</span>Bandeja IA</a></li>
       <li><a href="#chats"><span class="num">9</span>Conversaciones</a></li>
       <li><a href="#automatizaciones"><span class="num">10</span>Automatizaciones</a></li>
@@ -242,7 +242,7 @@
     <div class="wrap">
 
       <h2 class="sec" id="intro"><span class="n">1.</span> Qué es y cómo se abre</h2>
-      <p class="lead">El CRM es una aplicación web donde vive todo el ciclo comercial: los clientes, las oportunidades, las cotizaciones, el inventario, los envíos con su guía y los correos de seguimiento.</p>
+      <p class="lead">El CRM es una aplicación web donde vive todo el ciclo comercial: los clientes, las oportunidades, las cotizaciones, los pedidos, los envíos con su guía y los correos de seguimiento.</p>
 
       <h3>Cómo entrar</h3>
       <ol class="steps">
@@ -252,7 +252,8 @@
         <li><b>Mira el contador de cuota</b> a la derecha de la franja: <code>0/80 enviados hoy</code>. Es el tope diario de correos. Google permite 100 por día en cuentas personales; el CRM se limita a 80 por seguridad.</li>
       </ol>
 
-      <div class="note"><b>Datos de práctica</b> El CRM arranca con datos de demostración (15 cuentas, 9 oportunidades, 3 cotizaciones y 18 envíos). El <b>inventario de pedidos arranca vacío</b>: se llena con las peticiones reales. Si tu pantalla está vacía, ve a <b>Ajustes → Datos → Recargar demo</b>.</div>
+      <div class="note"><b>Datos de práctica</b> El CRM arranca con datos de demostración (15 cuentas, 9 oportunidades, 3 cotizaciones y 18 envíos). La sección <b>Pedidos arranca vacía</b>: se llena con las peticiones reales. Si tu pantalla está vacía, ve a <b>Ajustes → Datos → Recargar demo</b>.</div>
+      <div class="note"><b>Dos entornos separados</b> El CRM tiene <b>datos reales</b> y <b>datos de simulación</b> que nunca se mezclan: cada entorno muestra y modifica solo lo suyo. En <b>Ajustes → Modo de operación</b> cambias de entorno y en <b>Ajustes → Datos de prueba</b> mueves cuentas (con sus pedidos, envíos y cotizaciones) de un entorno al otro sin borrar nada.</div>
 
       <h3>Dos ideas que se repiten</h3>
       <div class="cards">
@@ -275,7 +276,7 @@
           <tr><td>Pipeline</td><td>El tablero de oportunidades por etapa. Aquí se mueve la venta.</td></tr>
           <tr><td>Cuentas 360°</td><td>Todo un cliente en una pantalla: historial, contactos, oportunidades, cotizaciones.</td></tr>
           <tr><td>Cotizaciones</td><td>Propuestas con descuento, envío, margen y firma.</td></tr>
-          <tr><td>Inventario</td><td>Pedidos personalizados con boceto y material, galería de bocetos, materiales a preparar, órdenes de envío, guías y etiqueta PDF.</td></tr>
+          <tr><td>Pedidos</td><td>Pedidos personalizados con boceto y material, galería de bocetos, materiales a preparar, órdenes de envío, guías y etiqueta PDF.</td></tr>
           <tr><td>Bandeja IA <span class="pill">6</span></td><td>Borradores de correo listos para revisar y enviar. El número son los pendientes.</td></tr>
           <tr><td>Conversaciones <span class="pill">4</span></td><td>Chats de Messenger, Instagram y WhatsApp con los mensajes sin leer en el contador.</td></tr>
           <tr><td>Automatizaciones</td><td>Secuencias que trabajan solas (disparador → decisión → acción).</td></tr>
@@ -309,6 +310,14 @@
 
       <h3>Encabezado de cada vista</h3>
       <p>Siempre tiene el mismo orden: nombre de la vista, una línea que la describe, el estado del sistema (<span class="pill">Modo simulación</span>) y la cuota de correos. A la derecha, los botones de acción de esa vista.</p>
+
+      <h3>Asistente IA y sus dos entornos</h3>
+      <p>El botón flotante <b>IA</b> (abajo a la derecha) abre el asistente, que puede consultar y modificar todo el CRM. En su encabezado está el selector <b>“Datos: preguntar / reales / simulación”</b>:</p>
+      <ul>
+        <li><b>preguntar</b> (por defecto): antes de tocar nada, el asistente pregunta si quieres usar los datos reales o los de simulación y muestra dos botones para responder.</li>
+        <li><b>reales</b> o <b>simulación</b>: todas las consultas y cambios del asistente se hacen solo en ese entorno; lo que cree queda ahí.</li>
+      </ul>
+      <p>Los dos entornos son independientes: lo que se crea en simulación nunca aparece ni modifica los datos reales, y al revés. El selector del chat no cambia el modo de operación del CRM para los demás usuarios.</p>
 
       <hr class="sep">
 
@@ -453,7 +462,7 @@
       <div class="tip"><b>Antes de una llamada</b> Abre la cuenta → pestaña Contactos para ver quién decide y su postura → lee la línea de tiempo (lo último que pasó) → mira el copiloto (qué sugiere) → registra la llamada al terminar.</div>
 
       <h2 class="sec" id="cotizaciones"><span class="n">6.</span> Cotizaciones</h2>
-      <p class="lead">Propuestas armadas con los pedidos del inventario, descuento controlado, envío y firma.</p>
+      <p class="lead">Propuestas armadas con los pedidos, descuento controlado, envío y firma.</p>
       <figure>
         <a href="img/quotes.png" target="_blank" rel="noopener" title="Abrir la imagen a tamaño completo"><img src="img/quotes.png" alt="Cotizaciones"></a>
         <figcaption>Cotizaciones: resumen, margen, firma, conceptos y total neto.</figcaption>
@@ -475,7 +484,7 @@
       </table>
 
       <h3>Conceptos de la propuesta</h3>
-      <p>Tabla con Concepto, Cantidad, Precio unitario y Subtotal. El botón <b>“Agregar pedido”</b> abre el buscador del inventario: escribe el número de pedido, el producto, el material o el cliente, y pulsa <b>Agregar</b>. El pedido entra con su producto, su material, su cantidad y su precio real.</p>
+      <p>Tabla con Concepto, Cantidad, Precio unitario y Subtotal. El botón <b>“Agregar pedido”</b> abre el buscador de pedidos: escribe el número de pedido, el producto, el material o el cliente, y pulsa <b>Agregar</b>. El pedido entra con su producto, su material, su cantidad y su precio real.</p>
 
       <h3>Resumen financiero y envío</h3>
       <p>Subtotal de lista − descuento + envío = <b>Total neto</b>. El envío se elige en una lista:</p>
@@ -500,11 +509,11 @@
 
       <div class="note"><b>Regla de descuento</b> Hasta 12% se aprueba solo. De 12% en adelante el sistema lo marca como “requiere aprobación” y el margen se revisa contra el 68% mínimo antes de firmar.</div>
 
-      <h2 class="sec" id="inventario"><span class="n">7.</span> Inventario y envíos</h2>
+      <h2 class="sec" id="inventario"><span class="n">7.</span> Pedidos y envíos</h2>
       <p class="lead">Cuatro pestañas: los pedidos personalizados con su boceto y su material, la galería de bocetos, los materiales a preparar y la torre de envíos con sus guías.</p>
       <figure>
-        <a href="img/inventory.png" target="_blank" rel="noopener" title="Abrir la imagen a tamaño completo"><img src="img/inventory.png" alt="Inventario"></a>
-        <figcaption>Inventario: indicadores de pedidos, pestañas y los botones “Registrar pedido” y “Nueva orden de envío”.</figcaption>
+        <a href="img/inventory.png" target="_blank" rel="noopener" title="Abrir la imagen a tamaño completo"><img src="img/inventory.png" alt="Pedidos"></a>
+        <figcaption>Pedidos: indicadores de pedidos, pestañas y los botones “Registrar pedido” y “Nueva orden de envío”.</figcaption>
       </figure>
 
       <h3>Los cuatro indicadores</h3>
@@ -520,7 +529,7 @@
       <p>Debajo de los indicadores se recuerda la regla del negocio: <b>1 bodega central (Hub Central) que despacha a todo el país</b>.</p>
 
       <h3>Pestaña Pedidos personalizados</h3>
-      <p>Es la vista principal: el inventario de Luxe Grip se arma solo con las peticiones que van llegando. Cada pedido se registra con su ficha, su cliente, el <b>material</b> con el que se va a hacer, su precio, su fecha de entrega y el <b>boceto o imagen</b> de lo que se va a crear.</p>
+      <p>Es la vista principal: los pedidos de Luxe Grip se arman solos con las peticiones que van llegando. Cada pedido se registra con su ficha, su cliente, el <b>material</b> con el que se va a hacer, su precio, su fecha de entrega y el <b>boceto o imagen</b> de lo que se va a crear.</p>
       <p>Cada pedido aparece como una tarjeta con miniatura del boceto, número (<code>#PED-9001</code>), estado, cliente, material, cantidad, total, prioridad, avance de producción y fecha de entrega. Arriba puedes filtrar por estado (<b>Activos</b>, <b>Todos</b>, Recibido, Diseño, Aprobado, En producción, Listo, Enviado, Cancelado) o buscar por pedido, cliente, producto o material.</p>
       <ol class="steps">
         <li>Pulsa <b>Registrar pedido</b>.</li>
@@ -528,7 +537,7 @@
         <li>Escribe <b>qué se va a crear</b>, el <b>material</b> en el que se va a hacer (con sugerencias o texto libre), el detalle (medidas, color, grabado), la cantidad y el precio.</li>
         <li>Sube el <b>boceto o una foto</b> del diseño con “Subir imagen o foto del boceto”. La imagen se comprime en el navegador y se guarda en Drive.</li>
         <li>Define la <b>entrega comprometida</b>, la prioridad y el estado inicial.</li>
-        <li>Pulsa <b>Registrar en inventario</b>.</li>
+        <li>Pulsa <b>Registrar pedido</b>.</li>
       </ol>
       <p>Al hacer clic en una tarjeta se abre la <b>ficha del pedido</b>: imagen del boceto a la izquierda y, a la derecha, el material, el cliente, la entrega, el avance, el dinero (precio, total, anticipo y saldo), el boceto descrito, las notas internas y el formulario <b>Actualizar producción</b>. Desde ahí puedes avanzar el estado (Recibido → Diseño → Aprobado → En producción → Listo → Enviado), cambiar el material, la fecha, la prioridad, la cantidad o el precio, reemplazar el boceto, abrir la Cuenta 360° o eliminar el pedido.</p>
       <div class="note"><b>Estados del pedido</b> <b>Recibido</b> es el pedido tomado; <b>Diseño</b> es cuando se prepara el boceto; <b>Aprobado</b>, cuando el cliente lo acepta; <b>En producción</b>, cuando está en el taller; <b>Listo</b>, cuando puede despacharse; <b>Enviado</b>, cuando ya salió con su guía; <b>Cancelado</b>, cuando no sigue.</div>
@@ -770,6 +779,7 @@
       <h3>La vista</h3>
       <p>Es la única vista a pantalla completa: la barra lateral se oculta y se abre con el botón de menú (arriba a la izquierda). Cada estado es una pieza del puzzle; el color indica ventas (de gris grafito a oro, según el volumen).</p>
       <p>El <b>equipo</b> son los usuarios activos de la sección <b>Usuarios</b>. Cada cuenta tiene un <b>comercial asignado</b> en Cuentas 360 y sus envíos cuentan para esa persona. En modo real no aparecen nombres, metas ni ventas de demostración; si una persona aún no tiene ventas, aparece en cero.</p>
+      <p>Solo los usuarios con rol <b>Ventas</b> cuentan como <b>vendedores</b> y suman en las metas; el super usuario, operaciones y solo lectura aparecen en su propia área (Dirección, Bodega) y no inflan el conteo de vendedores.</p>
 
       <h3>Barra de herramientas</h3>
       <table>
@@ -888,7 +898,7 @@
 
       <h4>Paso a paso</h4>
       <ol class="steps">
-        <li>Abre <b>Integraciones → Exportar audiencias</b> (también hay un botón <b>Audiencias</b> en Cuentas 360° e Inventario).</li>
+        <li>Abre <b>Integraciones → Exportar audiencias</b> (también hay un botón <b>Audiencias</b> en Cuentas 360° y Pedidos).</li>
         <li>Filtra el segmento: estado de envío, compradores o sin compra, valor mínimo, producto comprado y última compra desde.</li>
         <li>Elige el formato de descarga: <b>Meta Ads</b>, <b>Google Ads</b> o <b>CRM completo</b>. Debajo de los botones aparece el encabezado exacto que tendrá el archivo.</li>
         <li>Revisa la vista previa: cuántos contactos entran, cuántos tienen email y teléfono, y el importe de las cuentas.</li>
@@ -1041,8 +1051,8 @@
         <li><b>Avanza la etapa</b> arrastrando la tarjeta cuando el cliente responda.</li>
         <li><b>Cotiza.</b> En Cotizaciones elige la propuesta de esa cuenta, ajusta el descuento con los chips y agrega productos con “Agregar producto”.</li>
         <li><b>Envía.</b> “Vista previa” para revisar el documento, luego “Imprimir / PDF” para el cliente y “Enviar a firma” para la firma.</li>
-        <li><b>Registra el pedido.</b> Inventario → “Registrar pedido”: cliente, producto a crear, boceto o imagen, precio y fecha de entrega → “Registrar en inventario”.</li>
-        <li><b>Prepara el paquete.</b> Cuando el pedido esté Listo, Inventario → “Nueva orden de envío”: cliente, dirección, peso, productos con cantidades y transportista → “Crear envío y guía”.</li>
+        <li><b>Registra el pedido.</b> Pedidos → “Registrar pedido”: cliente, producto a crear, boceto o imagen, precio y fecha de entrega → “Registrar pedido”.</li>
+        <li><b>Prepara el paquete.</b> Cuando el pedido esté Listo, Pedidos → “Nueva orden de envío”: cliente, dirección, peso, productos con cantidades y transportista → “Crear envío y guía”.</li>
         <li><b>Imprime la etiqueta.</b> Torre de envíos → “Ver guía y tracking” → “Emitir guía PDF” → “Descargar PDF”.</li>
         <li><b>Da seguimiento.</b> Cuando el cliente responda, el correo entra a la Bandeja IA y la actividad queda en la Cuenta 360°.</li>
       </ol>
@@ -1067,7 +1077,7 @@
 
       <h3>D. Preparar materiales y despachar</h3>
       <ol class="steps">
-        <li>Inventario → pestaña <b>Materiales</b>: revisa cuántas piezas de cada material piden los pedidos activos.</li>
+        <li>Pedidos → pestaña <b>Materiales</b>: revisa cuántas piezas de cada material piden los pedidos activos.</li>
         <li>Compra o aparta el material y avanza el pedido a <b>En producción</b> en su ficha.</li>
         <li>Cuando el pedido esté terminado, cámbialo a <b>Listo</b>.</li>
         <li>Despacha con “Nueva orden de envío”; el pedido pasa a Enviado automáticamente.</li>
@@ -1125,7 +1135,7 @@
           <tr><td>Escribe la dirección de entrega / la ciudad / el estado / el ZIP</td><td>Falta un dato de la dirección.</td><td>Complétalo (el estado va en dos letras).</td></tr>
           <tr><td>Escribe el peso del paquete en kg</td><td>Peso vacío o en cero.</td><td>Escribe el peso real del paquete.</td></tr>
           <tr><td>El pedido #… aún no está listo para enviar</td><td>Se intentó despachar un pedido que no está en estado Listo.</td><td>Abre su ficha y avanza el estado hasta Listo.</td></tr>
-          <tr><td>Pedido personalizado no encontrado</td><td>El pedido se eliminó o el enlace quedó viejo.</td><td>Actualiza el inventario y vuelve a seleccionarlo.</td></tr>
+          <tr><td>Pedido personalizado no encontrado</td><td>El pedido se eliminó o el enlace quedó viejo.</td><td>Actualiza la lista de pedidos y vuelve a seleccionarlo.</td></tr>
           <tr><td>Escribe en qué material se va a hacer</td><td>El pedido se quiso guardar sin material.</td><td>Escribe o elige el material en el formulario.</td></tr>
           <tr><td>El valor debe ser mayor que cero</td><td>Oportunidad sin importe.</td><td>Captura el valor estimado en USD.</td></tr>
           <tr><td>La cuenta es obligatoria</td><td>Oportunidad sin cliente.</td><td>Escribe el nombre de la cuenta.</td></tr>
