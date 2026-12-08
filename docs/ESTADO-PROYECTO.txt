@@ -884,5 +884,19 @@ cambios ya persisten en el servidor.
                 lo recorta), asi que se elimino.
               - Probado en local en 1160x720 y 390x844 (iframe); el crest, las
                 velas y el pergamino quedan intactos.
+  2026-12-08  El acceso deja ver el fondo y el boton pasa a texto:
+              - La ilustracion se mueve a .lg-stage::before con
+                --lg-velo: .78 (opacity), asi el video se adivina a traves
+                del papel y el formulario sigue en otra capa, nitido.
+              - --ink-soft pasa de #5c3d22 a #4a2f16 para mantener la
+                legibilidad del texto pequeno sobre el papel translucido.
+              - .lg-enter deja de ser una caja de cuero: ahora son letras en
+                versalitas con letter-spacing .26em, color #6a4520 y una
+                linea fina (::after) que se alarga al pasar el raton; el
+                hover oscurece a #43280f y el foco conserva el anillo.
+              - El texto de carga cambia de "Verificando..." a "Entrando..."
+                para que quepa con el nuevo espaciado.
+              - Probado en local en 1160x720 y 390x844, con el estado de
+                carga, el error de credenciales y el boton Ver.
 
 ==============================================================================

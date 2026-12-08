@@ -2145,15 +2145,11 @@ input[type=range] { width: 100%; accent-color: var(--primary); }
 .must-change { border-left-color: var(--primary) !important; }
 @media (max-width: 720px) { .perm-grid { grid-template-columns: 1fr; } }
 
-/* Pantalla de acceso: el pergamino de la marca (diseño original, opaco). */
+/* Pantalla de acceso: el pergamino de la marca sobre el video del rancho. */
 .lg-login {
   --ink: #2a170a;
-  --ink-soft: #5c3d22;
-  --gold: #d9a84e;
-  --gold-deep: #b8832f;
-  --leather: #1d130c;
+  --ink-soft: #4a2f16;
   --wax: #7a1f12;
-  --night: #070504;
   --escena: url('/api/media/login-escena.jpg');
   --lg-pad: clamp(10px, 2.4vw, 40px);
   position: fixed; inset: 0; z-index: 60;
@@ -2186,11 +2182,12 @@ body.en-login .app-bg-veil {
 }
 .lg-stage {
   --lg-radius: clamp(22px, 2.8vw, 44px);
+  --lg-velo: .78;
   position: relative; z-index: 1;
   aspect-ratio: 829 / 1248;
   width: min(100%, calc((100dvh - var(--lg-pad) * 2) * .6643));
   container-type: inline-size;
-  background: var(--escena) center / 100% 100% no-repeat;
+  background: transparent;
   border-radius: var(--lg-radius);
   overflow: hidden;
   /* Los bordes se disuelven en el video: la tarjeta no termina en un corte recto. */
@@ -2204,6 +2201,13 @@ body.en-login .app-bg-veil {
     radial-gradient(132% 116% at 50% 50%, #000 76%, transparent 100%);
   -webkit-mask-composite: source-in;
   mask-composite: intersect;
+}
+/* La ilustración va en su propia capa para poder dejarla algo translúcida
+   sin tocar el texto del formulario. */
+.lg-stage::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: var(--escena) center / 100% 100% no-repeat;
+  opacity: var(--lg-velo);
 }
 /* Sombra interior: los bordes de la tarjeta se apagan antes de disolverse. */
 .lg-stage::after {
@@ -2250,16 +2254,24 @@ body.en-login .app-bg-veil {
   min-height: 1.4em; margin: -1.4cqw 0 1.6cqw; text-align: center;
   font-size: max(13px, 3.2cqw); color: var(--wax); font-style: italic;
 }
+/* Entrar como texto: sin caja, sólo unas letras espaciadas sobre el papel. */
 .lg-enter {
-  width: 100%; cursor: pointer; font: inherit; font-size: max(17px, 4.2cqw); letter-spacing: .06em;
-  color: #ecc77f; background: var(--leather);
-  border: 1px solid var(--gold-deep); outline: 1px solid rgba(217, 168, 78, .35); outline-offset: -5px;
-  padding: 2.2cqw 0; border-radius: 2px;
-  transition: background .25s, color .25s, box-shadow .25s;
+  align-self: center; position: relative; margin-top: .8cqw; padding: 1.4cqw .6cqw;
+  background: none; border: 0; border-radius: 0; cursor: pointer;
+  font: inherit; font-size: max(15px, 3.6cqw); letter-spacing: .26em; text-transform: uppercase;
+  color: #6a4520;
+  transition: color .3s, letter-spacing .3s;
 }
-.lg-enter:hover { background: #2a1b10; box-shadow: 0 0 18px rgba(217, 168, 78, .35); }
-.lg-enter:focus-visible { outline: 2px solid var(--wax); outline-offset: 3px; }
-.lg-enter[disabled] { opacity: .7; cursor: progress; }
+.lg-enter::after {
+  content: ''; position: absolute; left: 50%; bottom: .4cqw; width: 44%; height: 1px;
+  background: currentColor; opacity: .35;
+  transform: translateX(-50%) scaleX(.55);
+  transition: transform .35s ease, opacity .35s ease;
+}
+.lg-enter:hover { color: #43280f; letter-spacing: .3em; }
+.lg-enter:hover::after { transform: translateX(-50%) scaleX(1); opacity: .65; }
+.lg-enter:focus-visible { outline: 2px solid var(--wax); outline-offset: 5px; }
+.lg-enter[disabled] { opacity: .55; cursor: progress; letter-spacing: .2em; }
 @media (prefers-reduced-motion: reduce) { .lg-form { transition: none; } }
 </style>
 </head><body>
@@ -4839,7 +4851,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
       var button = form.querySelector('button[type="submit"]');
       var error = document.getElementById('login-error');
       button.disabled = true;
-      button.textContent = 'Verificando…';
+      button.textContent = 'Entrando…';
       error.textContent = '';
       fetch('/api/login', {
         method: 'POST',

@@ -200,8 +200,9 @@ prueba; en **modo real** se procesan en vivo. Los últimos eventos se ven en Int
   grip.mp4`): el ranchero de espaldas en el establo, con la lluvia y el ganado al fondo. Se
   ve a plena vista (`body.en-login .app-bg-video { opacity: 1; brightness(1.3) }`, con un
   velo más suave que el de la app) y sólo se oscurece hacia la derecha (`.lg-login::after`)
-  para que la tarjeta despegue. El pergamino del centro va **opaco**: el formulario no tiene
-  transparencias.
+  para que la tarjeta despegue. La ilustración va en su propia capa
+  (`.lg-stage::before`) con `--lg-velo: .78`: el fondo se adivina a través del papel y el
+  formulario queda en otra capa, así el texto se mantiene nítido.
 - El bucle del acceso es **directo, sin reversa**: el video se oscurece a negro (0.8 s) y la
   siguiente vuelta arranca desde negro (0.8 s), así el salto del final al principio no se
   nota. La escena va en `server/media/fondo-login.mp4` (1280×720, ~1.6 MB) y en el recorte
@@ -225,8 +226,9 @@ prueba; en **modo real** se procesan en vivo. Los últimos eventos se ven en Int
   48%`, `top 31%`, `height 42%`) con unidades `cqw` (`container-type: inline-size`), así que
   todo el acceso escala como una sola pieza en cualquier pantalla.
 - Tipografía **IM Fell English / IM Fell English SC** (Google Fonts), tinta sobre el papel,
-  campos con línea inferior, botón de cuero con doble filete dorado y botón **Ver/Ocultar**
-  de la contraseña.
+  campos con línea inferior y botón **Ver/Ocultar** de la contraseña. El acceso se envía con
+  **Entrar como texto** (.lg-enter): versalitas espaciadas (.26em) sobre una línea fina
+  que se alarga al pasar el ratón, sin caja ni relleno; mientras carga dice *Entrando…*.
 - Un `<canvas>` dibuja el **fuego**: parpadeo de las tres velas, brasas y polvo dorado,
   respetando una zona protegida (`205..815 × 222..782` de la ilustración) para que nada caiga
   sobre el pergamino. Con `prefers-reduced-motion: reduce` se pinta un fotograma fijo.
