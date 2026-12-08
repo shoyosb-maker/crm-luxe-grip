@@ -58,25 +58,26 @@ REPOSO = {
 
 PENSANDO = {
     "girar": {
-        "hips": [(Z, -2)],
-        "spine": [(Z, -3), (X, 1.5)],
-        "chest": [(Z, -6), (X, 3)],
-        "head": [(Z, -8), (X, 9), (Y, 11)],
-        "shoulder.L": [(Z, -3)],
+        "hips": [(Z, 2)],
+        "spine": [(Z, 2), (X, 1.5)],
+        "chest": [(Z, 3), (X, 2)],
+        "head": [(Z, -3), (X, 7), (Y, 8)],
+        "shoulder.R": [(Z, 4)],
+        "shoulder.L": [(Z, 3)],
     },
     "brazos": {
-        "upper_arm.L": (-0.60, -0.72, 0.05),
-        "forearm.L": (0.72, 0.22, 0.66),
-        "hand.L": (0.80, 0.18, 0.56),
-        "upper_arm.R": (0.30, -0.10, -0.95),
-        "forearm.R": (0.22, -0.45, -0.86),
-        "hand.R": (0.20, -0.50, -0.84),
+        "upper_arm.R": (-0.32, -0.90, -0.28),
+        "forearm.R": (-0.62, 0.26, 0.74),
+        "hand.R": (-0.58, 0.22, 0.78),
+        "upper_arm.L": (-0.23, -0.59, -0.78),
+        "forearm.L": (0.90, -0.24, 0.36),
+        "hand.L": (0.93, -0.20, 0.30),
     },
-    "giros": {"forearm.L": -30, "hand.L": -45},
+    "giros": {"forearm.R": 25, "hand.R": 20, "forearm.L": -15},
 }
 
 ANTICIPA = {
-    "girar": {"chest": [(Z, -2)], "head": [(Z, -3), (X, 2)]},
+    "girar": {"chest": [(Z, 1)], "head": [(Z, -2), (X, 2)]},
     "brazos": {
         "upper_arm.L": (-0.29, -0.02, -0.96),
         "forearm.L": (-0.21, -0.36, -0.91),
@@ -89,21 +90,21 @@ ANTICIPA = {
 
 SOBREPASA = {
     "girar": {
-        "hips": [(Z, -3)],
-        "spine": [(Z, -4), (X, 1)],
-        "chest": [(Z, -9), (X, 1)],
-        "head": [(Z, -11), (X, 3), (Y, 4)],
-        "shoulder.L": [(Z, -5)],
+        "hips": [(Z, 2)],
+        "spine": [(Z, 2), (X, 1)],
+        "chest": [(Z, 3), (X, 1)],
+        "head": [(Z, -4), (X, 4), (Y, 5)],
+        "shoulder.R": [(Z, 6)],
     },
     "brazos": {
-        "upper_arm.L": (-0.70, -0.66, 0.16),
-        "forearm.L": (0.66, 0.16, 0.73),
-        "hand.L": (0.76, 0.12, 0.64),
-        "upper_arm.R": (0.31, -0.02, -0.95),
-        "forearm.R": (0.26, -0.26, -0.93),
-        "hand.R": (0.24, -0.32, -0.92),
+        "upper_arm.R": (-0.20, -0.95, -0.24),
+        "forearm.R": (-0.50, 0.16, 0.85),
+        "hand.R": (-0.45, 0.12, 0.88),
+        "upper_arm.L": (-0.25, -0.62, -0.74),
+        "forearm.L": (0.80, -0.30, 0.52),
+        "hand.L": (0.84, -0.28, 0.46),
     },
-    "giros": {"forearm.L": -24, "hand.L": -40},
+    "giros": {"forearm.R": 20, "hand.R": 16, "forearm.L": -12},
 }
 
 
@@ -177,16 +178,16 @@ act.frame_start, act.frame_end = 1, 28
 act = nueva_accion("Pensando")
 key_pose(1, PENSANDO)
 key_pose(22, mezcla(PENSANDO, {
-    "girar": {"chest": [(Z, -6), (X, 4)], "head": [(Z, -9), (X, 9), (Y, 9)]},
-    "brazos": {"forearm.L": (0.69, 0.28, 0.66), "hand.L": (0.78, 0.24, 0.58)},
+    "girar": {"chest": [(Z, 3), (X, 3.4)], "head": [(Z, -4), (X, 9), (Y, 9)]},
+    "brazos": {"forearm.R": (-0.55, 0.30, 0.78), "hand.R": (-0.52, 0.26, 0.81)},
 }))
 key_pose(46, mezcla(PENSANDO, {
-    "girar": {"chest": [(Z, -5), (X, 2)], "head": [(Z, -7), (X, 5), (Y, 6)]},
-    "brazos": {"forearm.L": (0.75, 0.17, 0.64), "hand.L": (0.83, 0.13, 0.54)},
+    "girar": {"chest": [(Z, 2.4), (X, 1.4)], "head": [(Z, -2), (X, 5), (Y, 7)]},
+    "brazos": {"forearm.R": (-0.61, 0.20, 0.76), "hand.R": (-0.58, 0.16, 0.80)},
 }))
 key_pose(70, mezcla(PENSANDO, {
-    "girar": {"chest": [(Z, -6), (X, 3.4)], "head": [(Z, -8), (X, 8), (Y, 8)]},
-    "brazos": {"forearm.L": (0.70, 0.25, 0.67)},
+    "girar": {"chest": [(Z, 3), (X, 2.6)], "head": [(Z, -3), (X, 8), (Y, 8)]},
+    "brazos": {"forearm.R": (-0.57, 0.27, 0.77)},
 }))
 key_pose(96, PENSANDO)
 act.frame_start, act.frame_end = 1, 96
@@ -195,5 +196,5 @@ arm.animation_data.action = bpy.data.actions["Idle"]
 bpy.context.scene.render.fps = FPS
 for a in bpy.data.actions:
     print("ACCION", a.name, tuple(a.frame_range))
-bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "soldador_anim3.blend"))
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "soldador_anim4.blend"))
 print("GUARDADO_ANIM")

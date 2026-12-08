@@ -2,7 +2,7 @@ import bpy, os
 
 OUT = os.environ.get("SOLDADOR_WORK", os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".work")))
 MEDIA = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "server", "media"))
-bpy.ops.wm.open_mainfile(filepath=os.path.join(OUT, "soldador_anim2.blend"))
+bpy.ops.wm.open_mainfile(filepath=os.path.join(OUT, "soldador_anim4.blend"))
 body = bpy.data.objects["Soldador"]
 
 bpy.context.view_layer.objects.active = body
@@ -43,4 +43,4 @@ bpy.ops.export_scene.gltf(
     export_lights=False,
 )
 print("EXPORTADO", os.path.getsize(filepath))
-bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "soldador_final2.blend"))
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "soldador_final4.blend"))

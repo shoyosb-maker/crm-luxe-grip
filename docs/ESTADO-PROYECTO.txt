@@ -728,5 +728,14 @@ cambios ya persisten en el servidor.
                 puno bajo el menton, asi la transicion al bucle es continua.
               - Se quito la antigua postura de presentar el chat (Abierto).
                 GLB reexportado (1.39 MB) con ?v=3 en la URL.
+  2026-12-08  Pose de brazos cruzados con el puno en el menton (referencia):
+              - Pesos de brazos con 5 pasadas de suavizado al 55%: el codo
+                dobla casi 150 grados sin pinzarse en hombro ni codo.
+              - Pensando: brazos cruzados sobre el pecho, puno derecho en el
+                menton, antebrazo izquierdo horizontal por debajo, cabeza
+                inclinada hacia el puno y micro-balanceo en bucle de 4 s.
+              - Saludo: sube los brazos y cruza hasta la pose final, con lo
+                que la transicion al bucle es continua.
+              - GLB reexportado (1.39 MB) con ?v=4 en la URL.
 
 ==============================================================================

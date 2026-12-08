@@ -14,8 +14,8 @@ El resultado que usa la web es `server/media/soldador.glb` (~1.4 MB, 20 huesos y
   brazos con el eje Z hacia atrás, piernas y columna hacia adelante.
 - Pesa con *Automatic Weights*, corrige las islas sueltas del modelo de Tripo (cordones
   del delantal, hebillas) y **suaviza los pesos de hombro, brazo, antebrazo y mano**
-  (3 pasadas al 60% con los vértices vecinos), que es lo que quita el pinzamiento del
-  codo y del hombro al subir el brazo.
+  (5 pasadas al 55% con los vértices vecinos), que es lo que quita el pinzamiento del
+  codo y del hombro al doblar el brazo para cruzarlo sobre el pecho.
 
 ## 2. Animaciones (`2-animaciones.py`)
 
@@ -28,8 +28,16 @@ rangos funcionales del hombro y del codo (abducción 40-50°, flexión 15-25°, 
 | Acción    | Uso | Duración |
 |-----------|-----|----------|
 | `Idle`    | brazos junto al cuerpo con respiración y balanceo suave, en bucle | 4 s |
-| `Saludo`  | anticipo, subida del brazo y apoyo del puño bajo el mentón (una vez) | 1,17 s |
-| `Pensando` | se queda pensando: puño bajo el mentón, cabeza inclinada, micro-balanceo y respiración, en bucle | 4 s |
+| `Saludo`  | anticipo, subida de los brazos y cruce hasta apoyar el puño en el mentón (una vez) | 1,17 s |
+| `Pensando` | se queda pensando con los brazos cruzados y el puño en el mentón, con micro-balanceo y respiración, en bucle | 4 s |
+
+- El suavizado de pesos de los brazos son **5 pasadas al 55%** sobre los vértices vecinos:
+  es lo que permite doblar el codo casi 150° en la pose de brazos cruzados sin que el
+  hombro ni el codo se pincen.
+- El modelo tiene los brazos cortos (antebrazo 0,118 y mano 0,078 sobre una altura de 1):
+  por eso el codo queda a la altura del pecho en lugar de colgar a la cintura como en una
+  persona real; es la pose más parecida que permite la malla.
+
 
 
 ## 3. Exportar (`3-exportar-glb.py`)

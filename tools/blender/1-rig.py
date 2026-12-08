@@ -155,7 +155,7 @@ for e in me.edges:
     adj[b].append(a)
 
 W = [dict((g.group, g.weight) for g in v.groups) for v in me.vertices]
-for _ in range(3):
+for _ in range(5):
     nuevo = []
     for i, w in enumerate(W):
         vecinos = adj[i]
@@ -164,7 +164,7 @@ for _ in range(3):
             actual = w.get(g, 0.0)
             if vecinos:
                 media = sum(W[j].get(g, 0.0) for j in vecinos) / len(vecinos)
-                actual += 0.6 * (media - actual)
+                actual += 0.55 * (media - actual)
             acc[g] = actual
         nuevo.append(acc)
     W = nuevo
