@@ -200,8 +200,9 @@ cambios ya persisten en el servidor.
   [x] Pantalla de acceso con usuario y contraseña; el resto no se muestra
       hasta iniciar sesión. Botón de cerrar sesión en la barra lateral.
       El login es una tarjeta con la escena de la marca (pergamino, escudo
-      y velas) anclada a la derecha sobre el fondo animado de la app (ver
-      9. BITÁCORA, 2026-12-08).
+      y velas) anclada a la derecha, con el video del rancho bajo la lluvia
+      de fondo (bucle directo con transición a negro, ver 9. BITÁCORA,
+      2026-12-08).
   [x] Adaptador fetch hacia /api/rpc: los métodos con backend real van al
       servidor; el resto sigue usando los datos de demostración locales.
   [x] Pipeline, chats, catálogo y cuotas de equipo sincronizan sus cambios
@@ -848,5 +849,25 @@ cambios ya persisten en el servidor.
                 porcentajes/cqw de la tarjeta.
               - Probado en local en 1160x720, 768x1024 y 390x844 (iframe), con
                 error de credenciales y con el boton Ver.
+  2026-12-08  Fondo propio del acceso: el rancho bajo la lluvia:
+              - server/media/fondo-login.mp4 (1280x720, 1.6 MB) y
+                fondo-login-movil.mp4 (720x1280, 1.2 MB) salen de
+                "pantalla de login crm luxe grip.mp4" (1920x1080, 24 fps,
+                10 s, con audio): el ranchero de espaldas en el establo, la
+                lluvia y el ganado al fondo.
+              - El bucle es directo, sin reversa: fade a negro de 0.8 s al
+                final y fade de entrada de 0.8 s al empezar, asi el salto del
+                final al principio no se nota (se comprobo la luminancia:
+                Y=1.2 al inicio, ~35 en el cuerpo, Y=1.7 a 9.95 s).
+              - El recorte vertical toma 608x1080 desde x=160 para dejar al
+                ranchero y el escudo de la chaqueta centrados.
+              - App.fondo.login pasa a usar estos archivos (antes reutilizaba
+                el video de la app) y la version va como ?v=3 porque la cache
+                de medios dura 1 dia.
+              - El fondo del acceso se ve con opacidad 1 y brightness(1.3),
+                con el velo de la app mas suave y un degradado en
+                .lg-login::after que oscurece solo hacia la tarjeta.
+              - Con prefers-reduced-motion el poster fondo-login.jpg queda
+                como imagen fija. Probado en local en 1160x720 y 390x844.
 
 ==============================================================================

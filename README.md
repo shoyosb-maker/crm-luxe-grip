@@ -190,10 +190,30 @@ prueba; en **modo real** se procesan en vivo. Los últimos eventos se ven en Int
   vertical alineada a la derecha** de la pantalla (`place-items: center` + `justify-items:
   end`, esquinas redondeadas y sombra), con el ancho limitado por la altura disponible:
   `width: min(100%, (100dvh - 2 * --lg-pad) * .6643)`.
-- Detrás de la tarjeta se ve el **fondo animado de la app** (`fondo-loop.mp4` /
-  `fondo-loop-movil.mp4`) con más contraste (`body.en-login .app-bg-video { opacity: .8 }`)
-  y un degradado oscuro (`.lg-login::after`) que hace despegar la tarjeta. La tarjeta es
-  **opaca**: no tiene transparencias.
+- Detrás de la tarjeta corre el **video propio del acceso** (`pantalla de login crm luxe
+  grip.mp4`): el ranchero de espaldas en el establo, con la lluvia y el ganado al fondo. Se
+  ve a plena vista (`body.en-login .app-bg-video { opacity: 1; brightness(1.3) }`, con un
+  velo más suave que el de la app) y sólo se oscurece hacia la derecha (`.lg-login::after`)
+  para que la tarjeta despegue. La tarjeta es **opaca**: no tiene transparencias.
+- El bucle del acceso es **directo, sin reversa**: el video se oscurece a negro (0.8 s) y la
+  siguiente vuelta arranca desde negro (0.8 s), así el salto del final al principio no se
+  nota. La escena va en `server/media/fondo-login.mp4` (1280×720, ~1.6 MB) y en el recorte
+  vertical `fondo-login-movil.mp4` (720×1280, ~1.2 MB) para pantallas de hasta 900 px, con
+  sus pósteres `fondo-login.jpg` y `fondo-login-movil.jpg`:
+
+  ```bash
+  ffmpeg -i "pantalla de login crm luxe grip.mp4" -filter_complex \
+    "[0:v]scale=1280:720,fps=24,fade=t=in:st=0:d=0.8,fade=t=out:st=9.2:d=0.8[v]" \
+    -map "[v]" -an -c:v libx264 -crf 26 -preset slow -pix_fmt yuv420p -movflags +faststart server/media/fondo-login.mp4
+  ffmpeg -i "pantalla de login crm luxe grip.mp4" -filter_complex \
+    "[0:v]crop=608:1080:160:0,scale=720:1280,fps=24,fade=t=in:st=0:d=0.8,fade=t=out:st=9.2:d=0.8[v]" \
+    -map "[v]" -an -c:v libx264 -crf 28 -preset slow -pix_fmt yuv420p -movflags +faststart server/media/fondo-login-movil.mp4
+  ffmpeg -ss 1.6 -i server/media/fondo-login.mp4 -frames:v 1 -q:v 4 server/media/fondo-login.jpg
+  ffmpeg -ss 1.6 -i server/media/fondo-login-movil.mp4 -frames:v 1 -q:v 4 server/media/fondo-login-movil.jpg
+  ```
+
+- El recorte vertical toma 608×1080 desde `x=160`, que deja al ranchero y el escudo de la
+  chaqueta en el centro del encuadre.
 - El formulario va **sobre el pergamino**, en porcentajes de la tarjeta (`left 26%`, `width
   48%`, `top 31%`, `height 42%`) con unidades `cqw` (`container-type: inline-size`), así que
   todo el acceso escala como una sola pieza en cualquier pantalla.
@@ -203,12 +223,11 @@ prueba; en **modo real** se procesan en vivo. Los últimos eventos se ven en Int
 - Un `<canvas>` dibuja el **fuego**: parpadeo de las tres velas, brasas y polvo dorado,
   respetando una zona protegida (`205..815 × 222..782` de la ilustración) para que nada caiga
   sobre el pergamino. Con `prefers-reduced-motion: reduce` se pinta un fotograma fijo.
-- En el acceso se reutiliza el mismo video que en la app (`App.fondo`), así que al entrar no
-  hay una segunda descarga. Con `prefers-reduced-motion: reduce` el video se oculta y
-  `.lg-login::before` deja el póster (`fondo-poster.jpg`) como imagen fija.
-- Si más adelante se quiere volver a un fondo exclusivo del login, los comandos de ffmpeg
-  para regenerar los bucles están en el historial de git (commit `f92e4e8`); el video
-  original es `pantalla de login crm luxe grip.mp4`.
+- Con `prefers-reduced-motion: reduce` el video se oculta y `.lg-login::before` deja el
+  póster (`fondo-login.jpg`) como imagen fija del acceso.
+- Al entrar, `App.fondo.usar('app')` cambia al video de la app (`fondo-loop.mp4`) y devuelve
+  la opacidad y el velo normales. Las URLs del acceso llevan `?v=3` para no servir copias
+  viejas desde la caché de 1 día.
 
 
 
