@@ -20,7 +20,6 @@ def reset():
 
 
 def girar(nombre, rots):
-    """Rotación en espacio del armature alrededor de la cabeza del hueso."""
     pb = arm.pose.bones[nombre]
     R = mathutils.Matrix.Identity(3)
     for eje, grados in rots:
@@ -31,7 +30,6 @@ def girar(nombre, rots):
 
 
 def apuntar(nombre, direccion, giro=0.0):
-    """Orienta el hueso en el mundo hacia esa dirección (respeta la cadena ya posada)."""
     pb = arm.pose.bones[nombre]
     bpy.context.view_layer.update()
     m = pb.matrix.copy()
@@ -41,13 +39,11 @@ def apuntar(nombre, direccion, giro=0.0):
     if giro:
         q = mathutils.Quaternion(objetivo, math.radians(giro)) @ q
     cabeza = m.translation.copy()
-    nueva = (mathutils.Matrix.Translation(cabeza) @ q.to_matrix().to_4x4() @
-             mathutils.Matrix.Translation(-cabeza) @ m)
-    pb.matrix = nueva
+    pb.matrix = (mathutils.Matrix.Translation(cabeza) @ q.to_matrix().to_4x4() @
+                 mathutils.Matrix.Translation(-cabeza) @ m)
     bpy.context.view_layer.update()
 
 
-# ------------------------------------------------------------------ poses
 REPOSO = {
     "girar": {},
     "brazos": {
@@ -60,28 +56,27 @@ REPOSO = {
     },
 }
 
-# Presenta el chat: brazo izquierdo extendido hacia el panel, palma abierta hacia arriba.
-PRESENTA = {
+PENSANDO = {
     "girar": {
-        "hips": [(Z, -3)],
-        "spine": [(Z, -4)],
-        "chest": [(Z, -10), (X, -3)],
-        "head": [(Z, -13), (X, -6)],
-        "shoulder.L": [(Z, -4)],
+        "hips": [(Z, -2)],
+        "spine": [(Z, -3), (X, 1.5)],
+        "chest": [(Z, -6), (X, 3)],
+        "head": [(Z, -8), (X, 9), (Y, 11)],
+        "shoulder.L": [(Z, -3)],
     },
     "brazos": {
-        "upper_arm.L": (-0.61, -0.28, -0.74),
-        "forearm.L": (-0.93, -0.31, 0.20),
-        "hand.L": (-0.96, -0.26, 0.10),
-        "upper_arm.R": (0.31, -0.02, -0.95),
-        "forearm.R": (0.26, -0.26, -0.93),
-        "hand.R": (0.24, -0.32, -0.92),
+        "upper_arm.L": (-0.60, -0.72, 0.05),
+        "forearm.L": (0.72, 0.22, 0.66),
+        "hand.L": (0.80, 0.18, 0.56),
+        "upper_arm.R": (0.30, -0.10, -0.95),
+        "forearm.R": (0.22, -0.45, -0.86),
+        "hand.R": (0.20, -0.50, -0.84),
     },
-    "giros": {"forearm.L": 20, "hand.L": 10},
+    "giros": {"forearm.L": -30, "hand.L": -45},
 }
 
 ANTICIPA = {
-    "girar": {"chest": [(Z, -2)], "head": [(Z, -4)]},
+    "girar": {"chest": [(Z, -2)], "head": [(Z, -3), (X, 2)]},
     "brazos": {
         "upper_arm.L": (-0.29, -0.02, -0.96),
         "forearm.L": (-0.21, -0.36, -0.91),
@@ -94,21 +89,21 @@ ANTICIPA = {
 
 SOBREPASA = {
     "girar": {
-        "hips": [(Z, -4)],
-        "spine": [(Z, -5)],
-        "chest": [(Z, -13), (X, -5)],
-        "head": [(Z, -16), (X, -9)],
-        "shoulder.L": [(Z, -6)],
+        "hips": [(Z, -3)],
+        "spine": [(Z, -4), (X, 1)],
+        "chest": [(Z, -9), (X, 1)],
+        "head": [(Z, -11), (X, 3), (Y, 4)],
+        "shoulder.L": [(Z, -5)],
     },
     "brazos": {
-        "upper_arm.L": (-0.72, -0.26, -0.63),
-        "forearm.L": (-0.88, -0.34, 0.32),
-        "hand.L": (-0.92, -0.29, 0.24),
+        "upper_arm.L": (-0.70, -0.66, 0.16),
+        "forearm.L": (0.66, 0.16, 0.73),
+        "hand.L": (0.76, 0.12, 0.64),
         "upper_arm.R": (0.31, -0.02, -0.95),
         "forearm.R": (0.26, -0.26, -0.93),
         "hand.R": (0.24, -0.32, -0.92),
     },
-    "giros": {"forearm.L": 24, "hand.L": 14},
+    "giros": {"forearm.L": -24, "hand.L": -40},
 }
 
 
@@ -142,7 +137,6 @@ def nueva_accion(nombre):
 
 
 def mezcla(base, cambios):
-    """Copia la pose base reemplazando sólo las claves indicadas."""
     out = {"girar": dict(base["girar"]), "brazos": dict(base["brazos"]), "giros": dict(base.get("giros", {}))}
     for k, v in cambios.get("girar", {}).items():
         out["girar"][k] = v
@@ -155,7 +149,6 @@ def mezcla(base, cambios):
 
 FPS = 24
 
-# IDLE: 4 s, respiración y balanceo mínimo
 act = nueva_accion("Idle")
 key_pose(1, REPOSO)
 key_pose(24, mezcla(REPOSO, {
@@ -173,32 +166,34 @@ key_pose(72, mezcla(REPOSO, {
 key_pose(96, REPOSO)
 act.frame_start, act.frame_end = 1, 96
 
-# SALUDO: 1,2 s, pasa de reposo a presentar el chat
 act = nueva_accion("Saludo")
 key_pose(1, REPOSO)
 key_pose(5, ANTICIPA)
-key_pose(14, SOBREPASA)
-key_pose(22, PRESENTA)
-key_pose(28, PRESENTA)
+key_pose(13, SOBREPASA)
+key_pose(21, PENSANDO)
+key_pose(28, PENSANDO)
 act.frame_start, act.frame_end = 1, 28
 
-# ABIERTO: bucle con el brazo presentando el chat y micro-movimiento
-act = nueva_accion("Abierto")
-key_pose(1, PRESENTA)
-key_pose(24, mezcla(PRESENTA, {
-    "girar": {"chest": [(Z, -10), (X, -4.5)], "head": [(Z, -14), (X, -7)]},
-    "brazos": {"forearm.L": (-0.92, -0.29, 0.26), "hand.L": (-0.95, -0.25, 0.16)},
+act = nueva_accion("Pensando")
+key_pose(1, PENSANDO)
+key_pose(22, mezcla(PENSANDO, {
+    "girar": {"chest": [(Z, -6), (X, 4)], "head": [(Z, -9), (X, 9), (Y, 9)]},
+    "brazos": {"forearm.L": (0.69, 0.28, 0.66), "hand.L": (0.78, 0.24, 0.58)},
 }))
-key_pose(48, mezcla(PRESENTA, {
-    "girar": {"chest": [(Z, -9), (X, -2.5)], "head": [(Z, -12), (X, -5)]},
-    "brazos": {"forearm.L": (-0.94, -0.34, 0.14), "hand.L": (-0.97, -0.29, 0.04)},
+key_pose(46, mezcla(PENSANDO, {
+    "girar": {"chest": [(Z, -5), (X, 2)], "head": [(Z, -7), (X, 5), (Y, 6)]},
+    "brazos": {"forearm.L": (0.75, 0.17, 0.64), "hand.L": (0.83, 0.13, 0.54)},
 }))
-key_pose(72, PRESENTA)
-act.frame_start, act.frame_end = 1, 72
+key_pose(70, mezcla(PENSANDO, {
+    "girar": {"chest": [(Z, -6), (X, 3.4)], "head": [(Z, -8), (X, 8), (Y, 8)]},
+    "brazos": {"forearm.L": (0.70, 0.25, 0.67)},
+}))
+key_pose(96, PENSANDO)
+act.frame_start, act.frame_end = 1, 96
 
 arm.animation_data.action = bpy.data.actions["Idle"]
 bpy.context.scene.render.fps = FPS
 for a in bpy.data.actions:
     print("ACCION", a.name, tuple(a.frame_range))
-bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "soldador_anim2.blend"))
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "soldador_anim3.blend"))
 print("GUARDADO_ANIM")

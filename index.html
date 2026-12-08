@@ -17385,7 +17385,7 @@ var qrcode = function() {
       var alTerminar = function (ev) {
         if (ev.action !== saludo) return;
         mixer.removeEventListener('finished', alTerminar);
-        if (abierto) cambiar('Abierto', { fundir: 0.28 });
+        if (abierto) cambiar('Pensando', { fundir: 0.28 });
       };
       mixer.addEventListener('finished', alTerminar);
     }
@@ -17405,7 +17405,7 @@ var qrcode = function() {
     }).observe(panel, { attributes: true, attributeFilter: ['class'] });
 
     try {
-      var gltf = await new GLTFLoader().loadAsync('/api/media/soldador.glb?v=2');
+      var gltf = await new GLTFLoader().loadAsync('/api/media/soldador.glb?v=3');
       gltf.scene.traverse(function (o) {
         if (o.isMesh) {
           o.frustumCulled = false;

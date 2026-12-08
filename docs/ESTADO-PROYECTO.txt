@@ -721,5 +721,12 @@ cambios ya persisten en el servidor.
               - Probado en local en simulación: el envío falla por SMTP
                 inexistente (antes respondía "simulado") y el dominio
                 reservado se bloquea con mensaje claro.
+  2026-12-08  El soldador se queda pensando con el chat abierto:
+              - Nueva accion Pensando (bucle 4 s): puno bajo el menton, codo
+                arriba, cabeza inclinada y micro-balanceo con respiracion.
+              - Saludo ahora sube el brazo con anticipo y termina apoyando el
+                puno bajo el menton, asi la transicion al bucle es continua.
+              - Se quito la antigua postura de presentar el chat (Abierto).
+                GLB reexportado (1.39 MB) con ?v=3 en la URL.
 
 ==============================================================================

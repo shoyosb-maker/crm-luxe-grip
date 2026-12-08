@@ -28,8 +28,8 @@ rangos funcionales del hombro y del codo (abducción 40-50°, flexión 15-25°, 
 | Acción    | Uso | Duración |
 |-----------|-----|----------|
 | `Idle`    | brazos junto al cuerpo con respiración y balanceo suave, en bucle | 4 s |
-| `Saludo`  | anticipo, barrido del brazo y **postura de presentar el chat** (brazo abierto hacia el panel, palma arriba, tronco y cabeza girados) | 1,2 s |
-| `Abierto` | mantiene esa postura con micro-movimiento mientras el chat está abierto | 3 s |
+| `Saludo`  | anticipo, subida del brazo y apoyo del puño bajo el mentón (una vez) | 1,17 s |
+| `Pensando` | se queda pensando: puño bajo el mentón, cabeza inclinada, micro-balanceo y respiración, en bucle | 4 s |
 
 
 ## 3. Exportar (`3-exportar-glb.py`)
@@ -52,9 +52,10 @@ rigueado está en el escritorio: `glb crm luxe grip/soldador-animado.blend`.
 `index.html` carga `three.js` (vendorizado en `server/media/three.module.min.js` y
 `three.core.min.js`) sólo después del login, con `GLTFLoader.js` y
 `BufferGeometryUtils.js`. El visor está en el bloque `<script type="module">` del final:
-muestra el `Idle` en bucle, con el clic reproduce `Saludo` y al terminar deja `Abierto`
-mientras el chat sigue abierto; al cerrar el chat vuelve a `Idle`. Si el navegador no
-tiene WebGL, ahorra datos o falla la descarga, el lanzador cae al botón circular de antes.
+muestra el `Idle` en bucle, con el clic reproduce `Saludo` (sube el puño al mentón) y al
+terminar deja `Pensando` en bucle mientras el chat sigue abierto; al cerrar el chat vuelve
+a `Idle`. Si el navegador no tiene WebGL, ahorra datos o falla la descarga, el lanzador cae
+al botón circular de antes.
 
 La URL del modelo lleva `?v=` para invalidar la caché del navegador cuando se reexporta el
 GLB (subir el número al cambiar el modelo).
