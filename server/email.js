@@ -234,15 +234,24 @@ function isEmail(value) {
 function buildMessage(opts) {
   const o = opts || {};
   const from = headerValue(o.from);
-  const fromName = headerValue(o.fromName);
+  const rawFromName = headerValue(o.fromName);
+  // Un nombre igual al correo ("shoyosb@gmail.com") se ve como spam: en ese
+  // caso se envía solo la dirección y el servidor pone el nombre del contacto.
+  const fromName = rawFromName && !isEmail(rawFromName) ? rawFromName : '';
   const to = emailsOf(o.to).map(headerValue);
   const cc = emailsOf(o.cc).map(headerValue);
   const subject = headerValue(o.subject) || '(sin asunto)';
   const text = String(o.text == null ? '' : o.text);
   const html = String(o.html == null ? textToHtml(text) : o.html);
   const attachments = Array.isArray(o.attachments) ? o.attachments.filter((a) => a && (a.base64 || a.buffer)) : [];
-  const domain = (from.split('@')[1] || 'luxegrip.local').replace(/[^A-Za-z0-9.-]/g, '');
-  const messageId = '<' + crypto.randomBytes(12).toString('hex') + '@' + domain + '>';
+  const domain = (from.split('@')[1] || '').replace(/[^A-Za-z0-9.-]/g, '');
+  // Un Message-ID con dominio de un buzón público (gmail.com) desde un origen
+  // que no es de ese proveedor es una señal clásica de spam: en ese caso se
+  // omite y el propio servidor SMTP genera el suyo.
+  const publicMailbox = /^(gmail|googlemail|outlook|hotmail|live|msn|yahoo|ymail|icloud|me|aol|proton|protonmail|gmx|zoho)\./i.test(domain);
+  const messageId = domain && !publicMailbox
+    ? '<' + crypto.randomBytes(12).toString('hex') + '@' + domain + '>'
+    : '';
 
   const head = [
     'Date: ' + new Date().toUTCString().replace('GMT', '+0000'),
@@ -251,7 +260,7 @@ function buildMessage(opts) {
     cc.length ? 'Cc: ' + cc.join(', ') : '',
     o.replyTo ? 'Reply-To: ' + headerValue(o.replyTo) : '',
     'Subject: ' + encodeWord(subject),
-    'Message-ID: ' + messageId,
+    messageId ? 'Message-ID: ' + messageId : '',
     'MIME-Version: 1.0',
     'X-Mailer: Luxe Grip CRM'
   ].filter(Boolean);

@@ -4208,9 +4208,14 @@ const GMAIL_HINT = 'Gmail no acepta la contraseña normal por SMTP: activa la ve
 function emailSettingsView() {
   const s = publicSettings();
   const host = String(s.email_host || 'smtp.gmail.com');
+  const nombreGuardado = String(s.email_from_name || '').trim();
+  // Un "nombre" que en realidad es un correo se ignora: la marca es mejor remitente.
+  const fromName = nombreGuardado && !emailer.isEmail(nombreGuardado)
+    ? nombreGuardado
+    : (s.brand_name || 'Luxe Grip');
   return {
     from: s.email_from || '',
-    fromName: s.email_from_name || s.sender_name || s.brand_name || 'Luxe Grip',
+    fromName,
     user: s.email_user || s.email_from || '',
     host,
     port: s.email_port || 465,
@@ -4227,6 +4232,7 @@ function emailSettingsView() {
 
 function emailSaveConfig(payload) {
   const p = payload || {};
+  const s = publicSettings();
   const upsert = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
   const del = db.prepare('DELETE FROM settings WHERE key = ?');
 
@@ -4235,7 +4241,11 @@ function emailSaveConfig(payload) {
     if (from && !emailer.isEmail(from)) throw new Error('El correo del remitente no es válido.');
     upsert.run('email_from', from);
   }
-  if (p.fromName !== undefined) upsert.run('email_from_name', text(p.fromName, 120));
+  if (p.fromName !== undefined) {
+    const nombre = text(p.fromName, 120);
+    // Un nombre igual al correo se ve como spam: se guarda la marca.
+    upsert.run('email_from_name', emailer.isEmail(nombre) ? (s.brand_name || 'Luxe Grip') : nombre);
+  }
   if (p.user !== undefined) {
     const user = text(p.user, 200).toLowerCase();
     if (user && !emailer.isEmail(user)) throw new Error('El usuario SMTP debe ser un correo válido.');
@@ -4263,8 +4273,8 @@ function emailSaveConfig(payload) {
     upsert.run('email_updated', nowIso());
   }
 
-  const s = rawSettings();
-  if (s.email_from && !s.email_user) upsert.run('email_user', s.email_from);
+  const guardado = rawSettings();
+  if (guardado.email_from && !guardado.email_user) upsert.run('email_user', guardado.email_from);
   return { ok: true, config: emailSettingsView() };
 }
 

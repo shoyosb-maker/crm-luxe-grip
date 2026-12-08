@@ -185,6 +185,13 @@ Notas técnicas:
   credenciales sí intenta salir siempre.
 - Cada correo se guarda en la tabla `emails` con estado (`borrador`, `aprobado`, `enviado`,
   `simulado`, `error`), el mensaje de error de Gmail y los adjuntos usados.
+- **Entrega y filtros de spam**: el remitente se muestra con el nombre de la marca (un
+  «nombre visible» que sea un correo se ignora) y, cuando el remitente es un buzón público
+  (Gmail, Outlook, Yahoo…), el `Message-ID` lo genera el propio servidor SMTP para no
+  firmar el mensaje como si viniera de ese proveedor. Si un correo no aparece en la bandeja
+  de entrada, revisa **Spam**, **Promociones** y **Todos** en el destinatario. Para envíos
+  masivos o de empresa conviene usar un remitente del dominio propio (`ventas@tudominio`)
+  con SPF/DKIM/DMARC configurados en el DNS.
 
 **Dónde se envía:**
 
