@@ -2504,6 +2504,9 @@ function saveSettings(payload) {
 
   for (const [key, value] of Object.entries(p)) {
     if (!SETTING_KEYS.has(key) || key === 'ai_api_key') continue;
+    // El modo de operación solo cambia con setOperationMode (que además limpia
+    // el estado de ejemplo); guardar Ajustes nunca debe alternarlo.
+    if (key === 'dry_run') continue;
     // Una clave de IA vacía nunca borra la que ya está guardada.
     if (/^ai_key_/.test(key) || key === 'qwen_voice_key') {
       const nueva = text(value, 300);
@@ -2515,8 +2518,7 @@ function saveSettings(payload) {
       continue;
     }
     let stored;
-    if (key === 'dry_run') stored = value === true || String(value).toLowerCase() === 'true' ? 'true' : 'false';
-    else if (key === 'daily_cap' || key === 'batch_size' || key === 'meta_q4') stored = String(num(value));
+    if (key === 'daily_cap' || key === 'batch_size' || key === 'meta_q4') stored = String(num(value));
     else stored = text(value, 500);
     upsert.run(key, stored);
     saved += 1;
