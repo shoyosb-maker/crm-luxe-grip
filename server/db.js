@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS users (
   activo        INTEGER NOT NULL DEFAULT 1,
   permisos      TEXT NOT NULL DEFAULT '{}',
   debe_cambiar  INTEGER NOT NULL DEFAULT 0,
+  tema          TEXT NOT NULL DEFAULT '',
   creado        TEXT NOT NULL,
   actualizado   TEXT NOT NULL,
   ultimo_acceso TEXT NOT NULL DEFAULT ''
@@ -252,6 +253,7 @@ function ensureColumn(table, column, ddl) {
 }
 
 ensureColumn('accounts', 'owner_id', "owner_id TEXT NOT NULL DEFAULT ''");
+ensureColumn('users', 'tema', "tema TEXT NOT NULL DEFAULT ''");
 ensureColumn('custom_orders', 'is_demo', 'is_demo INTEGER NOT NULL DEFAULT 0');
 ensureColumn('shipments', 'is_demo', 'is_demo INTEGER NOT NULL DEFAULT 0');
 ensureColumn('quotes', 'is_demo', 'is_demo INTEGER NOT NULL DEFAULT 0');

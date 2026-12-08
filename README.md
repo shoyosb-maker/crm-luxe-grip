@@ -34,6 +34,26 @@ En esta fase:
 - La sesión usa una cookie `HttpOnly`, `SameSite=Strict` y `Secure` cuando hay HTTPS.
 - **Cambia la contraseña del super usuario en producción**: hazlo desde la propia app (Cambiar mi contraseña) o con `ADMIN_RESET` (ver [Seguridad](#seguridad)).
 
+### Apariencia por usuario
+
+Cada persona puede personalizar su propia plataforma sin afectar a las demás:
+
+- Botón **Paleta** en la barra lateral → panel **Apariencia**.
+- **Paletas listas**: Luxe (ámbar), Océano, Bosque, Rubí, Violeta y Grafito.
+- **Colores libres**: acento del menú, acento 2 y 3 (los usan las tarjetas KPI y las
+  etiquetas), fondo y tarjetas.
+- **Tipografía**: Instrument Sans (por defecto), Inter, DM Sans, Sora, Manrope,
+  IBM Plex Sans, Space Grotesk o la del sistema.
+- **Radio de las tarjetas**: de 0 a 28 px.
+- La vista previa se actualiza al instante; **Guardar** lo fija en la cuenta.
+- Se guarda en `users.tema` (JSON validado en el servidor: solo colores `#RRGGBB`,
+  fuentes de la lista y radio entre 0 y 28) y viaja en `bootstrap.user.tema`, así que
+  la persona ve su estilo en cualquier dispositivo al iniciar sesión. El ajuste se
+  aplica como variables CSS (`--primary`, `--secondary`, `--tertiary`, `--bg`,
+  `--card-bg-1/2`, `--card-radius`, `--font-body/--font-display` y los acentos de
+  las tarjetas). Cualquier usuario, incluido *Solo lectura*, puede cambiar la suya:
+  los métodos `userTheme` y `saveUserTheme` solo tocan su propia cuenta.
+
 ### Arquitectura actual
 
 - **nginx**: sirve `index.html` y el manual en `/manual/` sobre HTTPS con HTTP/2, y publica la API en `/api/`.
@@ -80,6 +100,7 @@ Todas las llamadas son `POST /api/rpc/<método>` con JSON en el cuerpo y respond
 | `realAudienceData` | Audiencias para exportar construidas con cuentas y envíos reales. |
 | `realGlobalSearch` | Buscador de cuentas, contactos, oportunidades y cotizaciones reales. |
 | `demoData`, `setAccountsDemo` | Lista y marca/desmarca cuentas y sus registros como datos de prueba. |
+| `userTheme`, `saveUserTheme` | Lee y guarda la apariencia (colores, tipografía y radio) del propio usuario. |
 
 Cada método exige el permiso de su sección o acción (por ejemplo `inventoryData` requiere
 Pedidos; `deleteCustomOrder`, Pedidos + Eliminar; `aiAgent`, Usar la IA). Fuera de

@@ -646,5 +646,18 @@ cambios ya persisten en el servidor.
               - Ajustes ya no cambia el modo de operación al guardar
                 (se quita el checkbox oculto dry_run y saveSettings lo ignora).
               Probado en local y en producción.
+  2026-12-07  Correo y apariencia:
+              - Correo: se omite el Message-ID con dominio de buzón público
+                (Gmail/Outlook/Yahoo) para no firmar el mensaje como si
+                viniera de ese proveedor; el nombre visible nunca es un
+                correo (se usa la marca). Corregida la entrega a Gmail.
+              - Tarjetas del CRM con radio 22px, fondo mate translúcido
+                (toque glass) e iconos KPI en tiles de color.
+              - Apariencia por usuario: paletas y colores libres (acento,
+                acento 2 y 3, fondo y tarjetas), tipografía (8 opciones) y
+                radio de tarjetas, guardados en users.tema y aplicados como
+                variables CSS desde bootstrap. Panel con vista previa en el
+                botón Paleta de la barra lateral; disponible para todos.
+              Probado en local (aislamiento por usuario) y en producción.
 
 ==============================================================================

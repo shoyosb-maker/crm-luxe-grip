@@ -765,6 +765,7 @@ function bootstrap(payload, session) {
       super: Boolean(publicUser.super),
       permisos: publicUser.permisos || {},
       debe_cambiar: Boolean(publicUser.debe_cambiar),
+      tema: publicUser.tema || {},
       avatar: publicUser.avatar || 'LG'
     },
     brand: {
@@ -6339,6 +6340,21 @@ function changePassword(payload, session) {
   return users.changePassword(payload || {}, session && session.user);
 }
 
+/** Apariencia del usuario: se lee del usuario autenticado. */
+function userTheme(payload, session) {
+  const actor = session && session.user;
+  if (!actor) throw new Error('Sesión no válida');
+  return { ok: true, tema: actor.tema || {}, fuentes: Object.keys(users.THEME_FONTS), porDefecto: users.THEME_DEFAULT };
+}
+
+/** Cualquier usuario puede cambiar su propia apariencia (no requiere permisos). */
+function saveUserTheme(payload, session) {
+  const actor = session && session.user;
+  if (!actor) throw new Error('Sesión no válida');
+  const res = users.saveTheme(actor.id, payload && (payload.tema || payload));
+  return { ok: true, tema: res.tema };
+}
+
 function clearData() {
   for (const row of db.prepare('SELECT * FROM order_files').all()) {
     unlinkQuiet(path.join(FILES_DIR, row.id + '.' + row.ext));
@@ -6441,5 +6457,7 @@ module.exports = {
   updateUser,
   deleteUser,
   resetUserPassword,
-  changePassword
+  changePassword,
+  userTheme,
+  saveUserTheme
 };

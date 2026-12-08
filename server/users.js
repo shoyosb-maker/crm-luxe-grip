@@ -35,6 +35,33 @@ const ACTIONS = [
 
 const ALL_KEYS = SECTIONS.map((s) => s.key).concat(ACTIONS.map((a) => a.key));
 
+/**
+ * Apariencia por usuario: colores de menú, tarjetas y tipografía.
+ * Se guarda como JSON en `users.tema` y se valida contra estas listas.
+ */
+const THEME_FONTS = {
+  instrument: "'Instrument Sans', system-ui, sans-serif",
+  inter: "'Inter', system-ui, sans-serif",
+  dmsans: "'DM Sans', system-ui, sans-serif",
+  sora: "'Sora', system-ui, sans-serif",
+  manrope: "'Manrope', system-ui, sans-serif",
+  plex: "'IBM Plex Sans', system-ui, sans-serif",
+  grotesk: "'Space Grotesk', system-ui, sans-serif",
+  system: 'system-ui, -apple-system, Segoe UI, sans-serif'
+};
+
+const THEME_COLOR_KEYS = ['acento', 'acento2', 'acento3', 'fondo', 'tarjeta', 'texto'];
+
+const THEME_DEFAULT = {
+  acento: '#FFC174',
+  acento2: '#5DE6FF',
+  acento3: '#56E5A9',
+  fondo: '#10131A',
+  tarjeta: '#1B1E25',
+  tipografia: 'instrument',
+  radio: 22
+};
+
 const ROLES = [
   {
     key: 'super',
@@ -199,11 +226,57 @@ function toPublic(row) {
     activo: Boolean(row.activo),
     permisos: superUser ? permissionsObject(ALL_KEYS) : parsePermissions(row.permisos),
     debe_cambiar: Boolean(row.debe_cambiar),
+    tema: parseTheme(row.tema),
     creado: row.creado || '',
     actualizado: row.actualizado || '',
     ultimo_acceso: row.ultimo_acceso || '',
     avatar: initialsOf(row.nombre || row.usuario)
   };
+}
+
+/** Tema guardado del usuario (JSON tolerante a datos viejos). */
+function parseTheme(value) {
+  if (!value) return {};
+  try {
+    const parsed = typeof value === 'string' ? JSON.parse(value) : value;
+    return parsed && typeof parsed === 'object' ? normalizeTheme(parsed, {}) : {};
+  } catch (err) {
+    return {};
+  }
+}
+
+function hexColor(value) {
+  const v = String(value == null ? '' : value).trim();
+  if (!/^#[0-9A-Fa-f]{6}$/.test(v)) return '';
+  return v.toUpperCase();
+}
+
+/** Tema válido y completo: ignora claves desconocidas y limita los valores. */
+function normalizeTheme(input, base) {
+  const out = Object.assign({}, base || {});
+  const p = input || {};
+  THEME_COLOR_KEYS.forEach((key) => {
+    const color = hexColor(p[key]);
+    if (color) out[key] = color;
+  });
+  const font = String(p.tipografia || '');
+  if (THEME_FONTS[font]) out.tipografia = font;
+  if (p.radio !== undefined) {
+    const radio = Number(p.radio);
+    if (Number.isFinite(radio)) out.radio = Math.min(28, Math.max(0, Math.round(radio)));
+  }
+  return out;
+}
+
+/** Guarda la apariencia del propio usuario (sin permisos especiales). */
+function saveTheme(userId, payload) {
+  const row = rowById(userId);
+  if (!row) throw new Error('Usuario no encontrado');
+  const actual = parseTheme(row.tema);
+  const next = normalizeTheme(payload, actual);
+  db.prepare('UPDATE users SET tema = ?, actualizado = ? WHERE id = ?')
+    .run(JSON.stringify(next), new Date().toISOString(), row.id);
+  return { ok: true, tema: next };
 }
 
 function listRows() {
@@ -542,5 +615,10 @@ module.exports = {
   canEditStateKey,
   roleLabel,
   hashPassword,
-  verifyPassword
+  verifyPassword,
+  THEME_FONTS,
+  THEME_DEFAULT,
+  parseTheme,
+  normalizeTheme,
+  saveTheme
 };
