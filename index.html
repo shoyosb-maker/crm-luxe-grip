@@ -80,14 +80,6 @@ body {
 #app { position: relative; z-index: 1; }
 @media (prefers-reduced-motion: reduce) {
   .app-bg-video { display: none; }
-  /* Sin movimiento se usa el póster fijo de la pantalla de acceso. */
-  body.en-login .app-bg {
-    background-image: url('/api/media/fondo-login.jpg');
-    background-size: cover; background-position: center;
-  }
-}
-@media (prefers-reduced-motion: reduce) and (max-width: 900px) {
-  body.en-login .app-bg { background-image: url('/api/media/fondo-login-movil.jpg'); }
 }
 a { color: inherit; text-decoration: none; }
 button { font-family: inherit; }
