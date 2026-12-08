@@ -46,26 +46,32 @@ rangos funcionales del hombro y del codo (abducción 40-50°, flexión 15-25°, 
   (base color 1024, normal 512, rugosidad/metal 512).
 - Exporta a `server/media/soldador.glb` con las tres animaciones por separado.
 
-## 4. Pose pensativa de referencia (`4-pensativo-glb.py`)
+## 4. Pose pensativa medida en el modelo de referencia
 
-El modelo `soldador pensativo.glb` (Tripo, 48 438 triángulos y texturas 4096) trae la pose
-definitiva del chat abierto, pero como **malla estática** (sin huesos ni animaciones). Este
-script la deja lista para la web:
+`soldador pensativo.glb` (Tripo, 48 438 triángulos) es la pose que queremos para el chat
+abierto, pero es una malla estática (sin huesos). En vez de usar dos modelos, la pose se
+**reproduce en el rig** con IK de dos huesos:
 
-- Decima a 20 000 triángulos y baja las texturas (base color 1024, normal y rugosidad 512).
-- Exporta `server/media/soldador-pensativo.glb` (~1 MB).
-- Renderiza tres vistas de control en `.work/pensativo-{frente,espalda,lado}.jpg` para
-  comprobar hacia dónde mira el modelo (debe mirar a −Y, como el rigueado).
-
-```bash
-set SOLDADOR_PENSATIVO=C:\Users\User1\Desktop\glb crm luxe grip\soldador pensativo.glb
-"C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" --background --python tools/blender/4-pensativo-glb.py
-```
+- `7-silueta-referencia.py` dibuja la silueta del modelo de referencia en ASCII (vista
+  frontal y cortes en profundidad). De ahí salen los objetivos: puño derecho bajo el
+  mentón (x≈0,03 · y≈-0,10 · z≈0,75) y mano izquierda bajo el codo derecho.
+- `2-animaciones.py` coloca los brazos con `ik_brazo(lado, muñeca, dirección de la mano,
+  pista del codo, giro)`: lleva la muñeca al objetivo y abre el codo hacia la pista, con
+  las longitudes reales de los huesos. Así el puño queda bajo el mentón y el codo derecho
+  apoyado sobre la mano izquierda, como en la referencia.
+- `5-comparar-pensando.py` renderiza el rig y la referencia lado a lado en `.work/`
+  (`cmp-frente.jpg`, `cmp-perfil.jpg`, `cmp-detalle.jpg`) para ajustar los objetivos.
 
 ```bash
 "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" --background --python tools/blender/1-rig.py
 "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" --background --python tools/blender/2-animaciones.py
 "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" --background --python tools/blender/3-exportar-glb.py
+```
+
+```bash
+# solo para revisar la pose contra la referencia
+set SOLDADOR_RIG=C:\Users\User1\Desktop\luxe grip CRM\.work\soldador_anim4.blend
+"C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" --background --python tools/blender/5-comparar-pensando.py
 ```
 
 Los `.blend` intermedios se guardan en `.work/` (ignorado por git). El archivo editable ya
@@ -76,14 +82,13 @@ rigueado está en el escritorio: `glb crm luxe grip/soldador-animado.blend`.
 `index.html` carga `three.js` (vendorizado en `server/media/three.module.min.js` y
 `three.core.min.js`) sólo después del login, con `GLTFLoader.js` y
 `BufferGeometryUtils.js`. El visor está en el bloque `<script type="module">` del final:
-muestra el `Idle` en bucle, con el clic reproduce `Saludo` (sube el puño al mentón) y al
-terminar deja `Pensando`; poco después entra `soldador-pensativo.glb` (la pose de
-referencia, malla estática con un balanceo suave) y se queda así mientras el chat siga
-abierto; al cerrar el chat vuelve a `Idle` con un fundido de opacidad. Si el navegador no
-tiene WebGL, ahorra datos o falla la descarga, el lanzador cae al botón circular de antes.
+muestra el `Idle` en bucle, con el clic reproduce `Saludo` (sube los brazos y cruza hasta
+el puño en el mentón) y deja `Pensando` en bucle mientras el chat siga abierto; al cerrar
+el chat vuelve a `Idle`. Si el navegador no tiene WebGL, ahorra datos o falla la descarga,
+el lanzador cae al botón circular de antes.
 
-El estado del lanzador se puede leer en el DOM: `#ai-fab[data-pose]` (`rig` o `pensativo`)
-y `#ai-fab[data-clip]` (clip de animación en curso).
+El clip en curso se puede leer en el DOM: `#ai-fab[data-clip]` (`Idle`, `Saludo` o
+`Pensando`).
 
 La URL del modelo lleva `?v=` para invalidar la caché del navegador cuando se reexporta el
 GLB (subir el número al cambiar el modelo).

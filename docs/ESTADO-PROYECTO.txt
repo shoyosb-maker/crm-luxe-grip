@@ -785,5 +785,19 @@ cambios ya persisten en el servidor.
               - El estado se expone en #ai-fab[data-pose] y [data-clip] para
                 poder verificarlo. Probado en local abriendo y cerrando el
                 chat, con y sin movimiento.
+  2026-12-08  La pose pensativa vuelve a un solo modelo (rigueado):
+              - El cambio de malla se notaba raro, asi que se elimino
+                soldador-pensativo.glb del front (y del repo).
+              - 7-silueta-referencia.py mide la referencia en ASCII: puno
+                derecho bajo el menton (0.03,-0.10,0.75) y mano izquierda
+                bajo el codo derecho.
+              - 2-animaciones.py estrena ik_brazo(): IK de dos huesos con
+                las longitudes reales, pista del codo y giro de la mano. La
+                pose Pensando se define con objetivos medidos, y el Saludo
+                gana un paso intermedio (SUBE) para llegar con continuidad.
+              - 5-comparar-pensando.py deja renders lado a lado con la
+                referencia para ajustar los objetivos.
+              - GLB reexportado (1.40 MB) con ?v=6 en la URL.
+                Verificado en local abriendo y cerrando el chat.
 
 ==============================================================================

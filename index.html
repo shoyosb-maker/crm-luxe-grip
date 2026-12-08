@@ -17547,63 +17547,15 @@ var qrcode = function() {
     var actual = null;
     var abierto = false;
 
-    // Pose pensativa de referencia (malla estática) que sustituye al clip.
-    var rigObj = null;
-    var rigMats = [];
-    var grupoPensativo = null;
-    var penMats = [];
-    var activo = 'rig';
-    var saliendo = null;
-    var salida = 1;
-
     function afinarModelo(obj) {
-      var mats = [];
       obj.traverse(function (o) {
         if (!o.isMesh) return;
         o.frustumCulled = false;
         var lista = Array.isArray(o.material) ? o.material : [o.material];
         lista.forEach(function (m) {
-          if (!m) return;
-          m.envMapIntensity = 0.85;
-          mats.push(m);
+          if (m) m.envMapIntensity = 0.85;
         });
       });
-      return mats;
-    }
-
-    // El modelo que sale se vuelve transparente y se desvanece sobre el que entra.
-    function fundirSalida(mats, transparente) {
-      mats.forEach(function (m) {
-        m.transparent = transparente;
-        m.depthWrite = !transparente;
-        m.opacity = 1;
-        m.needsUpdate = true;
-      });
-    }
-
-    function cambiarModelo(cual) {
-      if (!rigObj || cual === activo) return;
-      if (cual === 'pensativo' && !grupoPensativo) return;
-      var entra = cual === 'pensativo' ? grupoPensativo : rigObj;
-      var sale = cual === 'pensativo' ? rigObj : grupoPensativo;
-      var entraMats = cual === 'pensativo' ? penMats : rigMats;
-      var saleMats = cual === 'pensativo' ? rigMats : penMats;
-      activo = cual;
-      hero.setAttribute('data-pose', cual);
-      fundirSalida(entraMats, false);
-      entra.visible = true;
-      if (sale && saleMats.length) {
-        fundirSalida(saleMats, true);
-        saliendo = sale;
-        salida = 1;
-      }
-    }
-
-    // Solo se cambia cuando el clip ya dejó los brazos cruzados.
-    function intentarPensativo() {
-      if (!abierto || !grupoPensativo) return;
-      if (!reduce && actual !== acciones.Pensando) return;
-      cambiarModelo('pensativo');
     }
 
     function cambiar(nombre, opc) {
@@ -17629,11 +17581,9 @@ var qrcode = function() {
       abierto = true;
       hero.classList.add('open');
       if (!mixer) return;
-      cambiarModelo('rig');
       if (reduce) {
         // Sin animaciones: se salta el saludo y se va directo a la pose.
         if (acciones.Pensando) cambiar('Pensando', { fundir: 0 });
-        intentarPensativo();
         return;
       }
       var saludo = cambiar('Saludo', { loop: false, fundir: 0.2 });
@@ -17642,8 +17592,6 @@ var qrcode = function() {
         mixer.removeEventListener('finished', alTerminar);
         if (!abierto) return;
         cambiar('Pensando', { fundir: 0.28 });
-        // Cuando el clip asienta se pasa a la pose de referencia (soldador pensativo).
-        setTimeout(intentarPensativo, 750);
       };
       mixer.addEventListener('finished', alTerminar);
     }
@@ -17651,7 +17599,6 @@ var qrcode = function() {
     function cerrarChat() {
       abierto = false;
       hero.classList.remove('open');
-      cambiarModelo('rig');
       if (mixer) cambiar('Idle', { fundir: 0.5 });
     }
 
@@ -17664,11 +17611,10 @@ var qrcode = function() {
     }).observe(panel, { attributes: true, attributeFilter: ['class'] });
 
     try {
-      var gltf = await new GLTFLoader().loadAsync('/api/media/soldador.glb?v=5');
-      rigObj = gltf.scene;
-      rigMats = afinarModelo(rigObj);
-      grupo.add(rigObj);
-      mixer = new THREE.AnimationMixer(rigObj);
+      var gltf = await new GLTFLoader().loadAsync('/api/media/soldador.glb?v=6');
+      afinarModelo(gltf.scene);
+      grupo.add(gltf.scene);
+      mixer = new THREE.AnimationMixer(gltf.scene);
       gltf.animations.forEach(function (clip) { acciones[clip.name] = mixer.clipAction(clip); });
       if (acciones.Idle) { acciones.Idle.play(); actual = acciones.Idle; }
       if (ultimo) abrirChat();
@@ -17678,28 +17624,6 @@ var qrcode = function() {
       sin3d();
       return;
     }
-
-    // La pose pensativa se descarga en segundo plano para no retrasar el lanzador.
-    var cargandoPensativo = false;
-    function cargarPensativo() {
-      if (cargandoPensativo || grupoPensativo) return;
-      cargandoPensativo = true;
-      new GLTFLoader().loadAsync('/api/media/soldador-pensativo.glb')
-        .then(function (g2) {
-          penMats = afinarModelo(g2.scene);
-          grupoPensativo = new THREE.Group();
-          grupoPensativo.add(g2.scene);
-          grupoPensativo.visible = false;
-          grupo.add(grupoPensativo);
-          intentarPensativo();
-        })
-        .catch(function (e) {
-          cargandoPensativo = false;
-          console.warn('[soldador] sin pose pensativa', e);
-        });
-    }
-    if (window.requestIdleCallback) window.requestIdleCallback(cargarPensativo, { timeout: 4000 });
-    else setTimeout(cargarPensativo, 1800);
 
     // paralaje suave con el puntero
     var raton = { x: 0, y: 0, tx: 0, ty: 0 };
@@ -17739,24 +17663,6 @@ var qrcode = function() {
         camera.position.x = 0.13 + raton.x * 0.12;
         camera.position.y = 0.7 - raton.y * 0.05;
         camera.lookAt(0, 0.5, 0);
-        if (grupoPensativo && activo === 'pensativo') {
-          // La malla es estática: un balanceo muy leve la mantiene "viva".
-          var t2 = t * 0.001;
-          grupoPensativo.position.y = Math.sin(t2 * 1.7) * 0.004;
-          grupoPensativo.rotation.z = Math.sin(t2 * 0.8) * 0.007;
-          grupoPensativo.rotation.y = Math.sin(t2 * 0.45) * 0.03;
-        }
-      }
-      if (saliendo) {
-        salida -= dt * 3.4;
-        if (salida <= 0) {
-          var saleMats = activo === 'pensativo' ? rigMats : penMats;
-          fundirSalida(saleMats, false);
-          saliendo.visible = false;
-          saliendo = null;
-        } else {
-          (activo === 'pensativo' ? rigMats : penMats).forEach(function (m) { m.opacity = salida; });
-        }
       }
       renderer.render(scene, camera);
     });

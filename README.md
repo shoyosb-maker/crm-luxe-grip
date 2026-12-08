@@ -739,14 +739,12 @@ El lanzador del asistente es un modelo GLB animado que se renderiza con `three.j
 
 - `server/media/soldador.glb` — 20 800 triángulos, 20 huesos y los clips `Idle`, `Saludo`
   y `Pensando` (~1.4 MB). El clic reproduce `Saludo`; mientras el chat está abierto el
-  soldador se queda con los brazos cruzados y, al cerrar, vuelve a `Idle`.
-- `server/media/soldador-pensativo.glb` — la pose pensativa de referencia como malla
-  estática (20 000 triángulos, ~1 MB), optimizada desde `soldador pensativo.glb`. Se
-  descarga en segundo plano y sustituye al clip `Pensando` con un fundido en cuanto el
-  clip asienta; un balanceo mínimo la mantiene viva. Es la pose definitiva del chat abierto.
-- `tools/blender/` — los cuatro scripts de Blender 5.3 (rig y pesos, animaciones,
-  exportación y optimización de la pose pensativa) que generan esos GLB a partir de los
-  modelos de Tripo. Ver [tools/blender/README.md](tools/blender/README.md).
+  soldador se queda con los brazos cruzados y el puño bajo el mentón, y al cerrar vuelve
+  a `Idle`. La pose `Pensando` se resuelve con **IK de dos huesos** sobre objetivos medidos
+  en el modelo de referencia (ver `tools/blender/README.md`).
+- `tools/blender/` — los scripts de Blender 5.3 (rig y pesos, animaciones, exportación y
+  las herramientas de medida/control de la pose) que generan ese GLB a partir del modelo
+  de Tripo. Ver [tools/blender/README.md](tools/blender/README.md).
 - Si no hay WebGL, el usuario está en ahorro de datos o algo falla, se muestra el botón
   redondo `IA` de siempre.
 
