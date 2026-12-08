@@ -45,6 +45,8 @@
   --te-accent-3: 86, 229, 169;
   --te-accent-4: 167, 139, 250;
   --card-radius: 22px;
+  --bg-rgb: 16, 19, 26;
+  --card-rgb: 27, 30, 37;
 }
 
 * { box-sizing: border-box; }
@@ -56,6 +58,25 @@ body {
   font-family: var(--font-body);
   font-size: 14px;
   -webkit-font-smoothing: antialiased;
+}
+
+/* Fondo animado: video en bucle (original + reversa) detrás de toda la app. */
+.app-bg { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: var(--bg); }
+.app-bg-video {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; opacity: .5;
+  filter: saturate(125%) contrast(105%);
+}
+.app-bg-veil {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(120% 85% at 18% 0%, rgba(var(--primary-rgb), .10), transparent 62%),
+    radial-gradient(120% 85% at 92% 8%, rgba(var(--secondary-rgb), .09), transparent 60%),
+    linear-gradient(180deg, rgba(var(--bg-rgb), .62), rgba(var(--bg-rgb), .86));
+}
+#app { position: relative; z-index: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .app-bg-video { display: none; }
 }
 a { color: inherit; text-decoration: none; }
 button { font-family: inherit; }
@@ -86,7 +107,8 @@ button { font-family: inherit; }
 .sidebar {
   width: var(--sidebar);
   flex: 0 0 var(--sidebar);
-  background: var(--low);
+  background: rgba(var(--bg-rgb), .52);
+  -webkit-backdrop-filter: blur(18px) saturate(140%); backdrop-filter: blur(18px) saturate(140%);
   border-right: 1px solid var(--outline-variant);
   display: flex;
   flex-direction: column;
@@ -161,7 +183,7 @@ button { font-family: inherit; }
   height: var(--topbar); flex: 0 0 var(--topbar);
   display: flex; align-items: center; gap: 16px;
   padding: 0 28px; border-bottom: 1px solid var(--outline-variant);
-  background: rgba(16, 19, 26, .86); backdrop-filter: blur(10px);
+  background: rgba(var(--bg-rgb), .55); backdrop-filter: blur(16px) saturate(140%);
   position: sticky; top: 0; z-index: 30;
 }
 .topbar h1 { font-family: var(--font-display); font-size: 17px; font-weight: 600; margin: 0; }
@@ -400,13 +422,13 @@ button { font-family: inherit; }
   position: relative;
   border-radius: var(--card-radius, 22px);
   padding: 18px;
-  border: 1px solid rgba(255, 255, 255, .055);
-  background: linear-gradient(180deg, var(--card-bg-1, rgba(27, 30, 37, .97)), var(--card-bg-2, rgba(20, 23, 29, .99)));
-  box-shadow: 0 12px 26px -22px rgba(0, 0, 0, .85);
-  backdrop-filter: blur(10px) saturate(115%);
+  border: 1px solid rgba(255, 255, 255, .09);
+  background: linear-gradient(180deg, rgba(var(--card-rgb), .5), rgba(var(--card-rgb), .34));
+  -webkit-backdrop-filter: blur(22px) saturate(150%); backdrop-filter: blur(22px) saturate(150%);
+  box-shadow: 0 12px 26px -22px rgba(0, 0, 0, .85), inset 0 1px 0 rgba(255, 255, 255, .05);
 }
 .card > * { position: relative; }
-.card.flat { background: var(--container); }
+.card.flat { background: rgba(var(--card-rgb), .26); }
 .card-title { font-family: var(--font-display); font-size: 14px; font-weight: 600; margin: 0; }
 .card-sub { color: var(--on-variant); font-size: 11.5px; margin: 3px 0 0; }
 .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
@@ -2028,6 +2050,12 @@ input[type=range] { width: 100%; accent-color: var(--primary); }
 @media (max-width: 720px) { .perm-grid { grid-template-columns: 1fr; } }
 </style>
 </head><body>
+<div class="app-bg" aria-hidden="true">
+  <video class="app-bg-video" id="app-bg-video" autoplay muted loop playsinline preload="auto" poster="assets/video/fondo-poster.jpg">
+    <source src="assets/video/fondo-loop.mp4" type="video/mp4">
+  </video>
+  <div class="app-bg-veil"></div>
+</div>
 <div id="app"><div class="empty" style="padding-top:120px">Cargando…</div></div>
 <div id="modal-root"></div><div id="guide-root" class="guide-root"></div><div id="drawer-root"></div><div id="toast-root" class="toasts"></div>
 <script>window.APP_LOGO = document.getElementById('app-icon') ? document.getElementById('app-icon').getAttribute('href') : '';</script>
@@ -3952,6 +3980,8 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
       set('--tertiary-rgb', themeTriple(th.acento3));
       set('--bg', th.fondo);
       set('--surface', th.fondo);
+      set('--bg-rgb', themeTriple(th.fondo));
+      set('--card-rgb', themeTriple(th.tarjeta));
       set('--lowest', themeShade(th.fondo, -0.35));
       set('--low', themeShade(th.fondo, 0.06));
       set('--container', themeShade(th.fondo, 0.1));
@@ -3993,6 +4023,27 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
 
   // Se aplica antes de pintar para no ver un parpadeo de colores.
   App.theme.apply(App.theme.cached() || THEME_DEFAULT);
+
+  // El video de fondo se pausa cuando la pestaña no se ve (ahorra batería).
+  (function () {
+    var video = document.getElementById('app-bg-video');
+    if (!video) return;
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        try { video.pause(); } catch (e) {}
+      } else {
+        try { video.play(); } catch (e) {}
+      }
+    });
+    // Algunos navegadores bloquean el autoplay hasta el primer gesto.
+    var reanudar = function () {
+      if (video.paused) { try { video.play(); } catch (e) {} }
+      document.removeEventListener('pointerdown', reanudar);
+      document.removeEventListener('keydown', reanudar);
+    };
+    document.addEventListener('pointerdown', reanudar);
+    document.addEventListener('keydown', reanudar);
+  })();
 
   App.renderShell = function () {
     var boot = state.boot;

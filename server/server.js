@@ -133,17 +133,39 @@ function serveFile(req, res, url) {
   stream.pipe(res);
 }
 
+const MIME_STATIC = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm'
+};
+
 function serveStatic(req, res, pathname) {
   if (process.env.SERVE_STATIC !== '1' || req.method !== 'GET') return false;
-  if (pathname !== '/' && pathname !== '/index.html') return false;
-  const file = path.join(__dirname, '..', 'index.html');
-  if (!fs.existsSync(file)) {
-    json(res, 404, { error: 'index.html no encontrado' });
+  const esIndex = pathname === '/' || pathname === '/index.html';
+  // En local también se sirven los archivos de assets (video de fondo, imágenes).
+  const assetsMatch = pathname.match(/^\/assets\/(.+)$/);
+  if (!esIndex && !assetsMatch) return false;
+
+  const raiz = path.join(__dirname, '..');
+  const file = esIndex ? path.join(raiz, 'index.html') : path.join(raiz, 'assets', assetsMatch[1]);
+  if (esIndex ? !fs.existsSync(file) : !file.startsWith(path.join(raiz, 'assets') + path.sep) || !fs.existsSync(file)) {
+    json(res, 404, { error: esIndex ? 'index.html no encontrado' : 'Archivo no encontrado' });
     return true;
   }
+  const ext = path.extname(file).toLowerCase();
+  const stat = fs.statSync(file);
   res.writeHead(200, {
-    'Content-Type': 'text/html; charset=utf-8',
-    'Cache-Control': 'no-store'
+    'Content-Type': MIME_STATIC[ext] || 'application/octet-stream',
+    'Content-Length': stat.size,
+    'Cache-Control': esIndex ? 'no-store' : 'public, max-age=3600'
   });
   const stream = fs.createReadStream(file);
   stream.on('error', () => res.destroy());
