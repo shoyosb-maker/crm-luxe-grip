@@ -354,6 +354,40 @@
     .progress-table td.num, .progress-table th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .progress-table tfoot td { font-weight: 700; border-top: 2px solid var(--line); border-bottom: 0; }
     .progress-table .money { color: var(--gold); }
+    .table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+
+    /* En pantallas angostas cada fila se vuelve una ficha: nada queda cortado. */
+    @media (max-width: 720px) {
+      .table-wrap { overflow-x: visible; }
+      .progress-table { font-size: 12.5px; }
+      .progress-table thead { display: none; }
+      .progress-table, .progress-table tbody, .progress-table tfoot { display: block; width: 100%; }
+      .progress-table tr {
+        display: block; margin-bottom: 10px; padding: 12px 14px;
+        border: 1px solid var(--line); border-radius: 14px;
+        background: linear-gradient(145deg, rgba(255,255,255,.03), transparent 70%), var(--panel);
+      }
+      .progress-table td {
+        display: flex; align-items: center; justify-content: space-between; gap: 14px;
+        padding: 5px 0; border: 0; text-align: right; white-space: normal;
+      }
+      .progress-table td::before {
+        content: attr(data-label); flex: 0 0 auto; max-width: 46%; text-align: left;
+        color: var(--muted); font-size: 9.5px; font-weight: 750;
+        letter-spacing: .12em; text-transform: uppercase;
+      }
+      .progress-table td:empty { display: none; }
+      .progress-table td[data-label=""]::before { content: none; }
+      .progress-table td:first-child {
+        display: block; padding: 0 0 8px; margin-bottom: 4px; text-align: left;
+        border-bottom: 1px dashed var(--line); font-weight: 600; color: var(--text);
+      }
+      .progress-table td:first-child::before { content: none; }
+      .progress-table tfoot tr { background: var(--panel-2); border-color: rgba(221,185,111,.45); }
+      .progress-table tfoot td { font-weight: 700; }
+      .progress-table .bar { flex: 0 0 62%; min-width: 80px; }
+      .progress-table .status { max-width: none; }
+    }
     .bar { height: 6px; border-radius: 999px; background: #2a2d25; overflow: hidden; min-width: 64px; }
     .bar > i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #88c69a, #ddb96f); }
     .billing-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 16px 0 6px; }
@@ -717,33 +751,33 @@
             </tr>
           </thead>
           <tbody>
-            <tr><td>Diseño UX/UI y arquitectura</td><td class="num">$450.000</td><td class="num"><div class="bar"><i style="width:100%"></i></div></td><td class="num money">$450.000</td></tr>
-            <tr><td>Autenticación, usuarios y roles</td><td class="num">$400.000</td><td class="num"><div class="bar"><i style="width:100%"></i></div></td><td class="num money">$400.000</td></tr>
-            <tr><td>Clientes y direcciones</td><td class="num">$650.000</td><td class="num"><div class="bar"><i style="width:100%"></i></div></td><td class="num money">$650.000</td></tr>
-            <tr><td>Prospectos y pipeline comercial</td><td class="num">$650.000</td><td class="num"><div class="bar"><i style="width:90%"></i></div></td><td class="num money">$585.000</td></tr>
-            <tr><td>Bodegas y ubicaciones (1 sede)</td><td class="num">$550.000</td><td class="num"><div class="bar"><i style="width:100%"></i></div></td><td class="num money">$550.000</td></tr>
-            <tr><td>Envíos y guía de entrega en PDF</td><td class="num">$900.000</td><td class="num"><div class="bar"><i style="width:100%"></i></div></td><td class="num money">$900.000</td></tr>
-            <tr><td>Balances, informes y tablero</td><td class="num">$600.000</td><td class="num"><div class="bar"><i style="width:100%"></i></div></td><td class="num money">$600.000</td></tr>
-            <tr><td>Notificaciones por correo</td><td class="num">$350.000</td><td class="num"><div class="bar"><i style="width:90%"></i></div></td><td class="num money">$315.000</td></tr>
-            <tr><td>Importación y exportación CSV</td><td class="num">$350.000</td><td class="num"><div class="bar"><i style="width:100%"></i></div></td><td class="num money">$350.000</td></tr>
-            <tr><td>Pruebas, seguridad, despliegue y documentación</td><td class="num">$400.000</td><td class="num"><div class="bar"><i style="width:100%"></i></div></td><td class="num money">$400.000</td></tr>
-            <tr><td><strong>Subtotal Fase 1</strong></td><td class="num"><strong>$5.300.000</strong></td><td class="num"><div class="bar"><i style="width:98%"></i></div></td><td class="num money"><strong>$5.200.000</strong></td></tr>
-            <tr><td>Fase 2 · Integración USPS (tracking, monitor, alertas)</td><td class="num">$400.000</td><td class="num"><div class="bar"><i style="width:90%"></i></div></td><td class="num money">$360.000</td></tr>
-            <tr><td>Conexión Meta Lead Ads + webhooks y firmas</td><td class="num">$400.000</td><td class="num"><div class="bar"><i style="width:100%"></i></div></td><td class="num money">$400.000</td></tr>
-            <tr><td>Mapeo de campos, deduplicación y asignación</td><td class="num">$350.000</td><td class="num"><div class="bar"><i style="width:100%"></i></div></td><td class="num money">$350.000</td></tr>
-            <tr><td>Origen/campaña y reportes por formulario</td><td class="num">$300.000</td><td class="num"><div class="bar"><i style="width:100%"></i></div></td><td class="num money">$300.000</td></tr>
-            <tr><td>WhatsApp: plantillas, idempotencia y reintentos</td><td class="num">$400.000</td><td class="num"><div class="bar"><i style="width:85%"></i></div></td><td class="num money">$340.000</td></tr>
-            <tr><td>Pruebas con formularios/números y documentación</td><td class="num">$150.000</td><td class="num"><div class="bar"><i style="width:70%"></i></div></td><td class="num money">$105.000</td></tr>
-            <tr><td><strong>Subtotal Fase 3</strong></td><td class="num"><strong>$1.600.000</strong></td><td class="num"><div class="bar"><i style="width:93%"></i></div></td><td class="num money"><strong>$1.495.000</strong></td></tr>
-            <tr><td>Scoring configurable + panel de oportunidades priorizadas</td><td class="num">$800.000</td><td class="num"><div class="bar"><i style="width:100%"></i></div></td><td class="num money">$800.000</td></tr>
-            <tr><td>Resúmenes de historial + resumen diario</td><td class="num">$800.000</td><td class="num"><div class="bar"><i style="width:100%"></i></div></td><td class="num money">$800.000</td></tr>
-            <tr><td>Extracción estructurada de documentos</td><td class="num">$900.000</td><td class="num"><div class="bar"><i style="width:80%"></i></div></td><td class="num money">$720.000</td></tr>
-            <tr><td>Búsqueda en lenguaje natural</td><td class="num">$400.000</td><td class="num"><div class="bar"><i style="width:100%"></i></div></td><td class="num money">$400.000</td></tr>
-            <tr><td>Privacidad, trazabilidad y límites de uso</td><td class="num">$500.000</td><td class="num"><div class="bar"><i style="width:100%"></i></div></td><td class="num money">$500.000</td></tr>
-            <tr><td><strong>Subtotal Fase 4</strong></td><td class="num"><strong>$3.400.000</strong></td><td class="num"><div class="bar"><i style="width:95%"></i></div></td><td class="num money"><strong>$3.220.000</strong></td></tr>
+            <tr><td data-label="Línea de trabajo">Diseño UX/UI y arquitectura</td><td class="num" data-label="Valor">$450.000</td><td class="num" data-label="Avance"><div class="bar"><i style="width:100%"></i></div></td><td class="num money" data-label="Ejecutado">$450.000</td></tr>
+            <tr><td data-label="Línea de trabajo">Autenticación, usuarios y roles</td><td class="num" data-label="Valor">$400.000</td><td class="num" data-label="Avance"><div class="bar"><i style="width:100%"></i></div></td><td class="num money" data-label="Ejecutado">$400.000</td></tr>
+            <tr><td data-label="Línea de trabajo">Clientes y direcciones</td><td class="num" data-label="Valor">$650.000</td><td class="num" data-label="Avance"><div class="bar"><i style="width:100%"></i></div></td><td class="num money" data-label="Ejecutado">$650.000</td></tr>
+            <tr><td data-label="Línea de trabajo">Prospectos y pipeline comercial</td><td class="num" data-label="Valor">$650.000</td><td class="num" data-label="Avance"><div class="bar"><i style="width:90%"></i></div></td><td class="num money" data-label="Ejecutado">$585.000</td></tr>
+            <tr><td data-label="Línea de trabajo">Bodegas y ubicaciones (1 sede)</td><td class="num" data-label="Valor">$550.000</td><td class="num" data-label="Avance"><div class="bar"><i style="width:100%"></i></div></td><td class="num money" data-label="Ejecutado">$550.000</td></tr>
+            <tr><td data-label="Línea de trabajo">Envíos y guía de entrega en PDF</td><td class="num" data-label="Valor">$900.000</td><td class="num" data-label="Avance"><div class="bar"><i style="width:100%"></i></div></td><td class="num money" data-label="Ejecutado">$900.000</td></tr>
+            <tr><td data-label="Línea de trabajo">Balances, informes y tablero</td><td class="num" data-label="Valor">$600.000</td><td class="num" data-label="Avance"><div class="bar"><i style="width:100%"></i></div></td><td class="num money" data-label="Ejecutado">$600.000</td></tr>
+            <tr><td data-label="Línea de trabajo">Notificaciones por correo</td><td class="num" data-label="Valor">$350.000</td><td class="num" data-label="Avance"><div class="bar"><i style="width:90%"></i></div></td><td class="num money" data-label="Ejecutado">$315.000</td></tr>
+            <tr><td data-label="Línea de trabajo">Importación y exportación CSV</td><td class="num" data-label="Valor">$350.000</td><td class="num" data-label="Avance"><div class="bar"><i style="width:100%"></i></div></td><td class="num money" data-label="Ejecutado">$350.000</td></tr>
+            <tr><td data-label="Línea de trabajo">Pruebas, seguridad, despliegue y documentación</td><td class="num" data-label="Valor">$400.000</td><td class="num" data-label="Avance"><div class="bar"><i style="width:100%"></i></div></td><td class="num money" data-label="Ejecutado">$400.000</td></tr>
+            <tr><td data-label="Línea de trabajo"><strong>Subtotal Fase 1</strong></td><td class="num" data-label="Valor"><strong>$5.300.000</strong></td><td class="num" data-label="Avance"><div class="bar"><i style="width:98%"></i></div></td><td class="num money" data-label="Ejecutado"><strong>$5.200.000</strong></td></tr>
+            <tr><td data-label="Línea de trabajo">Fase 2 · Integración USPS (tracking, monitor, alertas)</td><td class="num" data-label="Valor">$400.000</td><td class="num" data-label="Avance"><div class="bar"><i style="width:90%"></i></div></td><td class="num money" data-label="Ejecutado">$360.000</td></tr>
+            <tr><td data-label="Línea de trabajo">Conexión Meta Lead Ads + webhooks y firmas</td><td class="num" data-label="Valor">$400.000</td><td class="num" data-label="Avance"><div class="bar"><i style="width:100%"></i></div></td><td class="num money" data-label="Ejecutado">$400.000</td></tr>
+            <tr><td data-label="Línea de trabajo">Mapeo de campos, deduplicación y asignación</td><td class="num" data-label="Valor">$350.000</td><td class="num" data-label="Avance"><div class="bar"><i style="width:100%"></i></div></td><td class="num money" data-label="Ejecutado">$350.000</td></tr>
+            <tr><td data-label="Línea de trabajo">Origen/campaña y reportes por formulario</td><td class="num" data-label="Valor">$300.000</td><td class="num" data-label="Avance"><div class="bar"><i style="width:100%"></i></div></td><td class="num money" data-label="Ejecutado">$300.000</td></tr>
+            <tr><td data-label="Línea de trabajo">WhatsApp: plantillas, idempotencia y reintentos</td><td class="num" data-label="Valor">$400.000</td><td class="num" data-label="Avance"><div class="bar"><i style="width:85%"></i></div></td><td class="num money" data-label="Ejecutado">$340.000</td></tr>
+            <tr><td data-label="Línea de trabajo">Pruebas con formularios/números y documentación</td><td class="num" data-label="Valor">$150.000</td><td class="num" data-label="Avance"><div class="bar"><i style="width:70%"></i></div></td><td class="num money" data-label="Ejecutado">$105.000</td></tr>
+            <tr><td data-label="Línea de trabajo"><strong>Subtotal Fase 3</strong></td><td class="num" data-label="Valor"><strong>$1.600.000</strong></td><td class="num" data-label="Avance"><div class="bar"><i style="width:93%"></i></div></td><td class="num money" data-label="Ejecutado"><strong>$1.495.000</strong></td></tr>
+            <tr><td data-label="Línea de trabajo">Scoring configurable + panel de oportunidades priorizadas</td><td class="num" data-label="Valor">$800.000</td><td class="num" data-label="Avance"><div class="bar"><i style="width:100%"></i></div></td><td class="num money" data-label="Ejecutado">$800.000</td></tr>
+            <tr><td data-label="Línea de trabajo">Resúmenes de historial + resumen diario</td><td class="num" data-label="Valor">$800.000</td><td class="num" data-label="Avance"><div class="bar"><i style="width:100%"></i></div></td><td class="num money" data-label="Ejecutado">$800.000</td></tr>
+            <tr><td data-label="Línea de trabajo">Extracción estructurada de documentos</td><td class="num" data-label="Valor">$900.000</td><td class="num" data-label="Avance"><div class="bar"><i style="width:80%"></i></div></td><td class="num money" data-label="Ejecutado">$720.000</td></tr>
+            <tr><td data-label="Línea de trabajo">Búsqueda en lenguaje natural</td><td class="num" data-label="Valor">$400.000</td><td class="num" data-label="Avance"><div class="bar"><i style="width:100%"></i></div></td><td class="num money" data-label="Ejecutado">$400.000</td></tr>
+            <tr><td data-label="Línea de trabajo">Privacidad, trazabilidad y límites de uso</td><td class="num" data-label="Valor">$500.000</td><td class="num" data-label="Avance"><div class="bar"><i style="width:100%"></i></div></td><td class="num money" data-label="Ejecutado">$500.000</td></tr>
+            <tr><td data-label="Línea de trabajo"><strong>Subtotal Fase 4</strong></td><td class="num" data-label="Valor"><strong>$3.400.000</strong></td><td class="num" data-label="Avance"><div class="bar"><i style="width:95%"></i></div></td><td class="num money" data-label="Ejecutado"><strong>$3.220.000</strong></td></tr>
           </tbody>
           <tfoot>
-            <tr><td>Total programa (Fases 1–4)</td><td class="num">$10.700.000</td><td class="num">96,0 %</td><td class="num money">$10.275.000</td></tr>
+            <tr><td data-label="Línea de trabajo">Total programa (Fases 1–4)</td><td class="num" data-label="Valor">$10.700.000</td><td class="num" data-label="Avance">96,0 %</td><td class="num money" data-label="Ejecutado">$10.275.000</td></tr>
           </tfoot>
         </table>
       </div>
@@ -829,49 +863,49 @@
           </thead>
           <tbody>
             <tr>
-              <td class="code" style="white-space:nowrap">4 dic 2026</td>
-              <td>Inicio</td>
-              <td>50 % Fases 1 y 2</td>
-              <td class="num">$2.850.000</td>
-              <td class="num">$50.000</td>
-              <td class="num money">$2.900.000</td>
-              <td><span class="status ready">Pagado $2.850.000</span></td>
+              <td class="code" style="white-space:nowrap" data-label="Fecha">4 dic 2026</td>
+              <td data-label="Semana">Inicio</td>
+              <td data-label="Concepto">50 % Fases 1 y 2</td>
+              <td class="num" data-label="Datos a cobrar">$2.850.000</td>
+              <td class="num" data-label="+ Fee Wompi">$50.000</td>
+              <td class="num money" data-label="= Valor neto">$2.900.000</td>
+              <td data-label="Estado"><span class="status ready">Pagado $2.850.000</span></td>
             </tr>
             <tr>
-              <td class="code" style="white-space:nowrap">—</td>
-              <td>Anticipo</td>
-              <td>Anticipo de inicio · Fases 3 y 4 (50 %)</td>
-              <td class="num">$2.544.643</td>
-              <td class="num">$44.643</td>
-              <td class="num money">$2.589.286</td>
-              <td><span class="status danger">Por cobrar</span></td>
+              <td class="code" style="white-space:nowrap" data-label="Fecha">Por definir</td>
+              <td data-label="Semana">Anticipo</td>
+              <td data-label="Concepto">Anticipo de inicio · Fases 3 y 4 (50 %)</td>
+              <td class="num" data-label="Datos a cobrar">$2.544.643</td>
+              <td class="num" data-label="+ Fee Wompi">$44.643</td>
+              <td class="num money" data-label="= Valor neto">$2.589.286</td>
+              <td data-label="Estado"><span class="status danger">Por cobrar</span></td>
             </tr>
             <tr>
-              <td class="code" style="white-space:nowrap">24 dic 2026</td>
-              <td>Semana 3</td>
-              <td>30 % Fases 1 a 4</td>
-              <td class="num">$3.267.321</td>
-              <td class="num">$57.321</td>
-              <td class="num money">$3.324.642</td>
-              <td><span class="status partial">Por cobrar</span></td>
+              <td class="code" style="white-space:nowrap" data-label="Fecha">24 dic 2026</td>
+              <td data-label="Semana">Semana 3</td>
+              <td data-label="Concepto">30 % Fases 1 a 4</td>
+              <td class="num" data-label="Datos a cobrar">$3.267.321</td>
+              <td class="num" data-label="+ Fee Wompi">$57.321</td>
+              <td class="num money" data-label="= Valor neto">$3.324.642</td>
+              <td data-label="Estado"><span class="status partial">Por cobrar</span></td>
             </tr>
             <tr>
-              <td class="code" style="white-space:nowrap">8 ene 2027</td>
-              <td>Semana 5</td>
-              <td>20 % Fases 1 a 4 (tras revisiones)</td>
-              <td class="num">$2.178.214</td>
-              <td class="num">$38.214</td>
-              <td class="num money">$2.216.428</td>
-              <td><span class="status partial">Por cobrar</span></td>
+              <td class="code" style="white-space:nowrap" data-label="Fecha">8 ene 2027</td>
+              <td data-label="Semana">Semana 5</td>
+              <td data-label="Concepto">20 % Fases 1 a 4 (tras revisiones)</td>
+              <td class="num" data-label="Datos a cobrar">$2.178.214</td>
+              <td class="num" data-label="+ Fee Wompi">$38.214</td>
+              <td class="num money" data-label="= Valor neto">$2.216.428</td>
+              <td data-label="Estado"><span class="status partial">Por cobrar</span></td>
             </tr>
           </tbody>
           <tfoot>
             <tr>
-              <td colspan="3">Total programa</td>
-              <td class="num">$10.840.178</td>
-              <td class="num">$190.178</td>
-              <td class="num money">$11.030.356</td>
-              <td></td>
+              <td colspan="3" data-label="Total">Total programa</td>
+              <td class="num" data-label="Datos a cobrar">$10.840.178</td>
+              <td class="num" data-label="+ Fee Wompi">$190.178</td>
+              <td class="num money" data-label="= Valor neto">$11.030.356</td>
+              <td data-label="Estado"></td>
             </tr>
           </tfoot>
         </table>
@@ -903,41 +937,41 @@
           </thead>
           <tbody>
             <tr>
-              <td>Fase 1 · CRM base</td>
-              <td class="num">$5.300.000</td>
-              <td class="num money">$2.650.000<br><span class="status ready">Pagado</span></td>
-              <td class="num money">$1.590.000</td>
-              <td class="num money">$1.060.000</td>
+              <td data-label="Fase">Fase 1 · CRM base</td>
+              <td class="num" data-label="Contratado">$5.300.000</td>
+              <td class="num money" data-label="50 % inicial">$2.650.000<br><span class="status ready">Pagado</span></td>
+              <td class="num money" data-label="30 % intermedio">$1.590.000</td>
+              <td class="num money" data-label="20 % final">$1.060.000</td>
             </tr>
             <tr>
-              <td>Fase 2 · USPS</td>
-              <td class="num">$400.000</td>
-              <td class="num money">$200.000<br><span class="status ready">Pagado</span></td>
-              <td class="num money">$120.000</td>
-              <td class="num money">$80.000</td>
+              <td data-label="Fase">Fase 2 · USPS</td>
+              <td class="num" data-label="Contratado">$400.000</td>
+              <td class="num money" data-label="50 % inicial">$200.000<br><span class="status ready">Pagado</span></td>
+              <td class="num money" data-label="30 % intermedio">$120.000</td>
+              <td class="num money" data-label="20 % final">$80.000</td>
             </tr>
             <tr>
-              <td>Fase 3 · Meta</td>
-              <td class="num">$1.600.000</td>
-              <td class="num money">$800.000<br><span class="status danger">Por cobrar</span></td>
-              <td class="num money">$480.000</td>
-              <td class="num money">$320.000</td>
+              <td data-label="Fase">Fase 3 · Meta</td>
+              <td class="num" data-label="Contratado">$1.600.000</td>
+              <td class="num money" data-label="50 % inicial">$800.000<br><span class="status danger">Por cobrar</span></td>
+              <td class="num money" data-label="30 % intermedio">$480.000</td>
+              <td class="num money" data-label="20 % final">$320.000</td>
             </tr>
             <tr>
-              <td>Fase 4 · IA</td>
-              <td class="num">$3.400.000</td>
-              <td class="num money">$1.700.000<br><span class="status danger">Por cobrar</span></td>
-              <td class="num money">$1.020.000</td>
-              <td class="num money">$680.000</td>
+              <td data-label="Fase">Fase 4 · IA</td>
+              <td class="num" data-label="Contratado">$3.400.000</td>
+              <td class="num money" data-label="50 % inicial">$1.700.000<br><span class="status danger">Por cobrar</span></td>
+              <td class="num money" data-label="30 % intermedio">$1.020.000</td>
+              <td class="num money" data-label="20 % final">$680.000</td>
             </tr>
           </tbody>
           <tfoot>
             <tr>
-              <td>Total programa</td>
-              <td class="num">$10.700.000</td>
-              <td class="num money">$5.350.000</td>
-              <td class="num money">$3.210.000</td>
-              <td class="num money">$2.140.000</td>
+              <td data-label="Fase">Total programa</td>
+              <td class="num" data-label="Contratado">$10.700.000</td>
+              <td class="num money" data-label="50 % inicial">$5.350.000</td>
+              <td class="num money" data-label="30 % intermedio">$3.210.000</td>
+              <td class="num money" data-label="20 % final">$2.140.000</td>
             </tr>
           </tfoot>
         </table>
@@ -978,20 +1012,20 @@
           </thead>
           <tbody>
             <tr>
-              <td>Mantenimiento del CRM</td>
-              <td class="num">USD $75</td>
-              <td class="num">USD $1,32</td>
-              <td class="num money">USD $76,32</td>
-              <td>Mensual · día 9</td>
-              <td class="code" style="white-space:nowrap">9 ene 2027</td>
+              <td data-label="Concepto">Mantenimiento del CRM</td>
+              <td class="num" data-label="Dato a cobrar">USD $75</td>
+              <td class="num" data-label="+ Fee Wompi">USD $1,32</td>
+              <td class="num money" data-label="= Valor neto">USD $76,32</td>
+              <td data-label="Periodicidad">Mensual · día 9</td>
+              <td class="code" style="white-space:nowrap" data-label="Próximo cobro">9 ene 2027</td>
             </tr>
             <tr>
-              <td>Renovación del dominio</td>
-              <td class="num">$117.900</td>
-              <td class="num">$2.068</td>
-              <td class="num money">$119.968</td>
-              <td>Anual</td>
-              <td class="code" style="white-space:nowrap">6 dic 2027</td>
+              <td data-label="Concepto">Renovación del dominio</td>
+              <td class="num" data-label="Dato a cobrar">$117.900</td>
+              <td class="num" data-label="+ Fee Wompi">$2.068</td>
+              <td class="num money" data-label="= Valor neto">$119.968</td>
+              <td data-label="Periodicidad">Anual</td>
+              <td class="code" style="white-space:nowrap" data-label="Próximo cobro">6 dic 2027</td>
             </tr>
           </tbody>
         </table>
