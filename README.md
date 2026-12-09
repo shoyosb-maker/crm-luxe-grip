@@ -200,32 +200,33 @@ prueba; en **modo real** se procesan en vivo. Los últimos eventos se ven en Int
   al 6.5 %, verticales al 3.2 % y un radial al 76 %) y una sombra interior
   (`.lg-stage::after`) que apaga el marco de la ilustración antes de desaparecer. Así el
   acceso se ve como una sola escena y no como dos bloques pegados.
-- Detrás de la tarjeta corre el **video propio del acceso** (`pantalla de login crm luxe
-  grip.mp4`): el ranchero de espaldas en el establo, con la lluvia y el ganado al fondo. Se
-  ve a plena vista (`body.en-login .app-bg-video { opacity: 1; brightness(1.3) }`, con un
-  velo más suave que el de la app) y sólo se oscurece hacia la derecha (`.lg-login::after`)
-  para que la tarjeta despegue. La ilustración va en su propia capa
-  (`.lg-stage::before`) con `--lg-velo: .78`: el fondo se adivina a través del papel y el
+- Detrás de la tarjeta corre el **video propio del acceso**. En escritorio se usa
+  `pantalla de login crm luxe grip.mp4`; en móvil, el clip vertical `login mobile crm.mp4`.
+  Ambos se ven con más nitidez (`body.en-login .app-bg-video`, brillo 1.3) y un velo suave.
+  En escritorio el fondo se oscurece hacia la derecha; en móvil, la escena se centra y los
+  bordes se suavizan con un degradado radial/vertical. La ilustración va en su propia capa
+  (`.lg-stage::before`) con `--lg-velo: .78`: el video se adivina a través del papel y el
   formulario queda en otra capa, así el texto se mantiene nítido.
-- El bucle del acceso es **directo, sin reversa**: el video se oscurece a negro (0.8 s) y la
-  siguiente vuelta arranca desde negro (0.8 s), así el salto del final al principio no se
-  nota. La escena va en `server/media/fondo-login.mp4` (1280×720, ~1.6 MB) y en el recorte
-  vertical `fondo-login-movil.mp4` (720×1280, ~1.2 MB) para pantallas de hasta 900 px, con
-  sus pósteres `fondo-login.jpg` y `fondo-login-movil.jpg`:
+- Los dos bucles del acceso son **directos, sin reversa**: se oscurecen al final y vuelven
+  desde negro para disimular el salto. El video de escritorio va en
+  `server/media/fondo-login.mp4` (1280×720); el de móvil en
+  `server/media/fondo-login-movil.mp4` (720×1280, ~650 KB), sin recorte y optimizado para
+  pantallas de hasta 900 px. Cada uno tiene su póster (`fondo-login.jpg` y
+  `fondo-login-movil.jpg`); el móvil también usa su póster si se reduce el movimiento:
 
   ```bash
   ffmpeg -i "pantalla de login crm luxe grip.mp4" -filter_complex \
     "[0:v]scale=1280:720,fps=24,fade=t=in:st=0:d=0.8,fade=t=out:st=9.2:d=0.8[v]" \
     -map "[v]" -an -c:v libx264 -crf 26 -preset slow -pix_fmt yuv420p -movflags +faststart server/media/fondo-login.mp4
-  ffmpeg -i "pantalla de login crm luxe grip.mp4" -filter_complex \
-    "[0:v]crop=608:1080:160:0,scale=720:1280,fps=24,fade=t=in:st=0:d=0.8,fade=t=out:st=9.2:d=0.8[v]" \
+  ffmpeg -i "login mobile crm.mp4" -filter_complex \
+    "[0:v]scale=720:1280,fps=24,fade=t=in:st=0:d=0.7,fade=t=out:st=5.25:d=0.7[v]" \
     -map "[v]" -an -c:v libx264 -crf 28 -preset slow -pix_fmt yuv420p -movflags +faststart server/media/fondo-login-movil.mp4
   ffmpeg -ss 1.6 -i server/media/fondo-login.mp4 -frames:v 1 -q:v 4 server/media/fondo-login.jpg
-  ffmpeg -ss 1.6 -i server/media/fondo-login-movil.mp4 -frames:v 1 -q:v 4 server/media/fondo-login-movil.jpg
+  ffmpeg -ss 1.4 -i server/media/fondo-login-movil.mp4 -vf scale=720:1280:flags=lanczos -frames:v 1 -q:v 3 server/media/fondo-login-movil.jpg
   ```
 
-- El recorte vertical toma 608×1080 desde `x=160`, que deja al ranchero y el escudo de la
-  chaqueta en el centro del encuadre.
+- En móvil, la tarjeta se centra dentro del área segura del teléfono y el cálculo de su
+  tamaño respeta las áreas de cámara y controles del sistema.
 - El formulario va **sobre el pergamino**, en porcentajes de la tarjeta (`left 26%`, `width
   48%`, `top 31%`, `height 42%`) con unidades `cqw` (`container-type: inline-size`), así que
   todo el acceso escala como una sola pieza en cualquier pantalla.

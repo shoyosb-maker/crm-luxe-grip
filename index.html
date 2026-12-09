@@ -2440,6 +2440,27 @@ body.en-login .app-bg-video { opacity: 1; filter: saturate(120%) contrast(105%) 
 body.en-login .app-bg-veil {
   background: linear-gradient(180deg, rgba(var(--bg-rgb), .18), rgba(var(--bg-rgb), .42));
 }
+@media (max-width: 900px) {
+  .lg-login {
+    justify-items: center;
+    padding:
+      max(var(--lg-pad), env(safe-area-inset-top, 0px))
+      max(var(--lg-pad), env(safe-area-inset-right, 0px))
+      max(var(--lg-pad), env(safe-area-inset-bottom, 0px))
+      max(var(--lg-pad), env(safe-area-inset-left, 0px));
+  }
+  .lg-login::after {
+    background:
+      radial-gradient(130% 110% at 50% 50%, rgba(0, 0, 0, 0) 48%, rgba(0, 0, 0, .52) 100%),
+      linear-gradient(180deg, rgba(0, 0, 0, .06), rgba(0, 0, 0, .2));
+  }
+  body.en-login .app-bg-veil {
+    background: linear-gradient(180deg, rgba(var(--bg-rgb), .14), rgba(var(--bg-rgb), .32));
+  }
+  .lg-login .lg-stage {
+    width: min(100%, calc((100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - var(--lg-pad) * 2) * .6643));
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   /* Sin video: la escena del acceso queda como imagen fija. */
   .lg-login::before {
@@ -2447,6 +2468,9 @@ body.en-login .app-bg-veil {
     background: url('/api/media/fondo-login.jpg?v=3') center / cover no-repeat;
     opacity: .6;
   }
+}
+@media (max-width: 900px) and (prefers-reduced-motion: reduce) {
+  .lg-login::before { background-image: url('/api/media/fondo-login-movil.jpg?v=4'); }
 }
 .lg-stage {
   --lg-radius: clamp(22px, 2.8vw, 44px);
@@ -4643,8 +4667,8 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
       // Bucle directo (sin reversa): el video se oscurece al final y vuelve a
       // empezar desde negro, así el salto no se nota.
       login: {
-        video: ['/api/media/fondo-login.mp4?v=3', '/api/media/fondo-login-movil.mp4?v=3'],
-        poster: ['/api/media/fondo-login.jpg?v=3', '/api/media/fondo-login-movil.jpg?v=3']
+        video: ['/api/media/fondo-login.mp4?v=3', '/api/media/fondo-login-movil.mp4?v=4'],
+        poster: ['/api/media/fondo-login.jpg?v=3', '/api/media/fondo-login-movil.jpg?v=4']
       }
     };
 
