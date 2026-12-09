@@ -626,7 +626,10 @@ const METHOD_RULES = {
 
   webhookInfo: { any: ['integrations', 'settings'] },
   webhookSelfTest: { any: ['integrations', 'settings'] },
-  clearWebhookEvents: { any: ['integrations', 'settings'] }
+  clearWebhookEvents: { any: ['integrations', 'settings'] },
+
+  chatsWebhookInfo: ['chats'],
+  deliverChatMessage: ['chats', 'edit']
 };
 
 /* Solo el super usuario; se valida aparte en server.js. */

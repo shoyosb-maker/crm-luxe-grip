@@ -3125,6 +3125,140 @@ function waRecomputeCounts(threads) {
  * Guarda en Conversaciones los mensajes que llegan por el webhook de WhatsApp.
  * Devuelve la lista de mensajes nuevos para poder pasarlos al agente.
  */
+/**
+ * Busca el hilo de un contacto por canal. WhatsApp se reconoce por el teléfono;
+ * Messenger e Instagram por el id de la persona (PSID / IGSID).
+ */
+function findChatThread(threads, canal, opts) {
+  const lista = Array.isArray(threads) ? threads : [];
+  if (canal === 'whatsapp') {
+    const tel = waDigits(opts.telefono);
+    return lista.find((t) => normKey(t.canal) === 'whatsapp' && waDigits(t.telefono) === tel) || null;
+  }
+  const id = String(opts.externoId || '');
+  return lista.find((t) => normKey(t.canal) === canal && String(t.externo_id || '') === id) || null;
+}
+
+/** Crea el hilo y su conversación para un contacto nuevo de cualquier canal. */
+function crearChatThread(chats, opts) {
+  const canal = opts.canal;
+  const thread = {
+    id: waNextThreadId(chats.threads),
+    canal,
+    participante: opts.participante,
+    handle: opts.handle,
+    telefono: opts.telefono || '',
+    externo_id: opts.externoId || '',
+    accountId: opts.accountId || '',
+    cuenta: opts.cuenta || '',
+    contacto: opts.participante,
+    estado: 'abierto',
+    asignado: '',
+    no_leidos: 0,
+    ultimo: '',
+    ultima_fecha: ''
+  };
+  chats.threads.push(thread);
+  chats.chatThreads[thread.id] = {
+    thread: Object.assign({}, thread),
+    messages: [],
+    horasDesdeEntrante: 0,
+    ventanaAbierta: true,
+    cuentas: []
+  };
+  return thread;
+}
+
+/**
+ * Mensajes entrantes de Messenger (object "page") e Instagram (object
+ * "instagram"). Facebook e Instagram entregan la misma forma: entry[].messaging[].
+ */
+function ingestDirectMessages(data, canal) {
+  const cuerpo = data || {};
+  const esperado = canal === 'messenger' ? 'page' : 'instagram';
+  if (String(cuerpo.object || '') !== esperado) return [];
+
+  const chats = chatsState();
+  const nuevos = [];
+  let cambio = false;
+
+  for (const entrada of Array.isArray(cuerpo.entry) ? cuerpo.entry : []) {
+    for (const ev of Array.isArray(entrada.messaging) ? entrada.messaging : []) {
+      // Los ecos son nuestras propias respuestas y los read/delivery no son texto.
+      if (!ev || !ev.message || ev.message.is_echo) continue;
+      if (ev.read || ev.delivery || ev.reaction) continue;
+      const externoId = String((ev.sender && ev.sender.id) || '');
+      if (!externoId) continue;
+
+      const texto = waDirectMessageText(ev);
+      if (!texto) continue;
+
+      let thread = findChatThread(chats.threads, canal, { externoId });
+      if (!thread) {
+        thread = crearChatThread(chats, {
+          canal,
+          externoId,
+          participante: (canal === 'messenger' ? 'Messenger' : 'Instagram') + ' · ' + externoId.slice(-6),
+          handle: externoId
+        });
+        cambio = true;
+        refrescarPerfilDirecto(canal, externoId);
+      }
+
+      const slot = chats.chatThreads[thread.id];
+      slot.messages = Array.isArray(slot.messages) ? slot.messages : [];
+      const mid = String(ev.message.mid || '');
+      if (mid && slot.messages.some((m) => m && m.externo_msg_id === mid)) continue;
+
+      const cuando = ev.timestamp ? new Date(Number(ev.timestamp)).toISOString() : nowIso();
+      const registro = {
+        id: 'MSG-' + Date.now().toString(36).toUpperCase() + '-' + String(slot.messages.length + 1),
+        conversationId: thread.id,
+        canal,
+        direccion: 'entrante',
+        autor: thread.participante,
+        texto,
+        adjunto: '',
+        externo_msg_id: mid,
+        estado: 'recibido',
+        fecha: cuando,
+        meta: ''
+      };
+      slot.messages.push(registro);
+      slot.thread = slot.thread || {};
+      slot.thread.ultimo = texto;
+      slot.thread.ultima_fecha = cuando;
+      slot.thread.estado = 'abierto';
+      slot.thread.no_leidos = (Number(slot.thread.no_leidos) || 0) + 1;
+      slot.horasDesdeEntrante = 0;
+      slot.ventanaAbierta = true;
+
+      thread.ultimo = texto;
+      thread.ultima_fecha = cuando;
+      thread.estado = 'abierto';
+      thread.no_leidos = (Number(thread.no_leidos) || 0) + 1;
+      nuevos.push({ threadId: thread.id, externoId, autor: thread.participante, texto, fecha: cuando });
+      cambio = true;
+    }
+  }
+
+  if (cambio) chatsPersist(chats.data, chats.threads, chats.chatThreads);
+  return nuevos;
+}
+
+/** Texto legible de un mensaje de Messenger o Instagram. */
+function waDirectMessageText(ev) {
+  const m = (ev && ev.message) || {};
+  if (m.text) return String(m.text).slice(0, 4000);
+  if (m.quick_reply && m.quick_reply.payload) return String(m.quick_reply.payload).slice(0, 400);
+  if (m.attachments && m.attachments.length) {
+    const tipo = String(m.attachments[0].type || 'archivo');
+    return '[adjunto: ' + tipo + ']';
+  }
+  if (ev && ev.postback) return String(ev.postback.title || ev.postback.payload || 'postback').slice(0, 400);
+  return '';
+}
+
 function ingestWhatsAppMessages(data) {
   const cuerpo = data || {};
   if (String(cuerpo.object || '') !== 'whatsapp_business_account') return [];
@@ -3393,8 +3527,14 @@ function webhookReceive(rawBody, headers, ip) {
   // número autorizado, se pasan al agente (sin bloquear la respuesta a Meta).
   let ingeridos = [];
   try {
-    ingeridos = ingestWhatsAppMessages(data);
-    if (ingeridos.length) scheduleWhatsAppCommands(ingeridos);
+    if (info.objectType === 'whatsapp_business_account') {
+      ingeridos = ingestWhatsAppMessages(data);
+      if (ingeridos.length) scheduleWhatsAppCommands(ingeridos);
+    } else if (info.objectType === 'page') {
+      ingeridos = ingestDirectMessages(data, 'messenger');
+    } else if (info.objectType === 'instagram') {
+      ingeridos = ingestDirectMessages(data, 'instagram');
+    }
   } catch (err) {
     console.error('No se pudieron guardar los mensajes entrantes: ' + String((err && err.message) || err));
   }
@@ -4487,6 +4627,165 @@ async function subirMediaWhatsApp(buffer, nombre, mime) {
     return { ok: false, status: res.status, error: 'WhatsApp rechazó el archivo: ' + detalle };
   }
   return { ok: true, id: String(data.id) };
+}
+
+/** Nombre público del contacto en Messenger/Instagram (mejor esfuerzo, sin bloquear). */
+function refrescarPerfilDirecto(canal, externoId) {
+  const s = rawSettings();
+  const token = canal === 'instagram' ? String(s.ig_token || '') : String(s.meta_page_token || '');
+  if (!token || !externoId) return;
+  const url = 'https://graph.facebook.com/v20.0/' + encodeURIComponent(externoId) +
+    '?fields=name,username&access_token=' + encodeURIComponent(token);
+  fetch(url, { signal: AbortSignal.timeout(8000) })
+    .then((res) => (res.ok ? res.json() : null))
+    .then((data) => {
+      const nombre = String((data && (data.name || data.username)) || '').trim();
+      if (!nombre) return;
+      const chats = chatsState();
+      const thread = findChatThread(chats.threads, canal, { externoId });
+      if (!thread) return;
+      thread.participante = nombre.slice(0, 120);
+      thread.contacto = thread.participante;
+      const slot = chats.chatThreads[thread.id];
+      if (slot) {
+        slot.thread = slot.thread || {};
+        slot.thread.participante = thread.participante;
+        slot.thread.contacto = thread.participante;
+      }
+      chatsPersist(chats.data, chats.threads, chats.chatThreads);
+    })
+    .catch(() => {});
+}
+
+/** Envía texto por Messenger usando el Page Access Token. */
+async function enviarMessenger(args) {
+  const s = rawSettings();
+  const token = String(s.meta_page_token || '');
+  if (!token) {
+    return { ok: false, error: 'Messenger no está configurado. Carga el Page Access Token en Ajustes → Mensajería Meta.' };
+  }
+  const id = String((args && (args.id || args.destino)) || '').trim();
+  const mensaje = String((args && args.mensaje) || '');
+  if (!id) return { ok: false, error: 'Falta el identificador de la persona en Messenger (PSID).' };
+  if (!mensaje.trim()) return { ok: false, error: 'Falta el mensaje.' };
+
+  let res;
+  try {
+    res = await fetch('https://graph.facebook.com/v20.0/me/messages?access_token=' + encodeURIComponent(token), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        recipient: { id },
+        messaging_type: 'RESPONSE',
+        message: { text: mensaje.slice(0, 2000) }
+      }),
+      signal: AbortSignal.timeout(30000)
+    });
+  } catch (err) {
+    return { ok: false, error: 'No se pudo conectar con Messenger: ' + String((err && err.message) || err) };
+  }
+  return respuestaEnvioDirecto(res, 'Messenger');
+}
+
+/** Envía texto por Instagram DM usando el token de la cuenta profesional. */
+async function enviarInstagram(args) {
+  const s = rawSettings();
+  const cuenta = String(s.ig_account_id || '');
+  const token = String(s.ig_token || '');
+  if (!token || !cuenta) {
+    return { ok: false, error: 'Instagram no está configurado. Carga el Account ID y el Access Token en Ajustes → Mensajería Meta.' };
+  }
+  const id = String((args && (args.id || args.destino)) || '').trim();
+  const mensaje = String((args && args.mensaje) || '');
+  if (!id) return { ok: false, error: 'Falta el identificador de la persona en Instagram (IGSID).' };
+  if (!mensaje.trim()) return { ok: false, error: 'Falta el mensaje.' };
+
+  let res;
+  try {
+    res = await fetch('https://graph.facebook.com/v20.0/' + encodeURIComponent(cuenta) + '/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ recipient: { id }, message: { text: mensaje.slice(0, 1000) } }),
+      signal: AbortSignal.timeout(30000)
+    });
+  } catch (err) {
+    return { ok: false, error: 'No se pudo conectar con Instagram: ' + String((err && err.message) || err) };
+  }
+  return respuestaEnvioDirecto(res, 'Instagram');
+}
+
+/** Interpreta la respuesta de la Graph API de Messenger/Instagram. */
+async function respuestaEnvioDirecto(res, etiqueta) {
+  const raw = await res.text();
+  let data = null;
+  try { data = raw ? JSON.parse(raw) : null; } catch (err) { data = null; }
+  if (!res.ok) {
+    const error = (data && data.error) || {};
+    const fueraDeVentana = error.code === 10 || error.error_subcode === 2018278;
+    return {
+      ok: false,
+      status: res.status,
+      code: error.code,
+      error: etiqueta + ' rechazó el envío: ' + (error.message || raw.slice(0, 200)) +
+        (fueraDeVentana ? ' Fuera de la ventana de 24 h: Meta solo deja responder con una plantilla aprobada.' : '')
+    };
+  }
+  return {
+    ok: true,
+    canal: etiqueta.toLowerCase(),
+    mensaje_id: String((data && (data.message_id || (data.messages && data.messages[0] && data.messages[0].id))) || '')
+  };
+}
+
+/** Entrega un mensaje del chat por el canal del hilo (WhatsApp, Messenger o Instagram). */
+async function deliverChatMessage(payload) {
+  const s = publicSettings();
+  const canal = normKey(payload && payload.canal);
+  const destino = String((payload && payload.destino) || '').replace(/^(psid|igsid|wa):/i, '');
+  const texto = String((payload && payload.texto) || '');
+
+  if (s.dry_run) {
+    return { ok: true, simulado: true, canal, mensaje_id: '', nota: 'Modo simulación: el mensaje no salió de Meta.' };
+  }
+  if (!texto.trim()) {
+    return { ok: true, simulado: true, canal, mensaje_id: '', nota: 'Solo adjunto: no se envió texto a Meta.' };
+  }
+  if (!destino) {
+    return { ok: false, canal, error: 'La conversación no tiene identificador de contacto para ' + (canal || 'ese canal') + '.' };
+  }
+  if (canal === 'whatsapp') {
+    const envio = await enviarWhatsApp({ telefono: destino, mensaje: texto });
+    return Object.assign({ canal }, envio);
+  }
+  if (canal === 'messenger') {
+    const envio = await enviarMessenger({ id: destino, mensaje: texto });
+    return Object.assign({ canal }, envio);
+  }
+  if (canal === 'instagram') {
+    const envio = await enviarInstagram({ id: destino, mensaje: texto });
+    return Object.assign({ canal }, envio);
+  }
+  return { ok: false, canal, error: 'Canal no soportado: ' + (canal || 'sin canal') };
+}
+
+/** Estado de cada canal para la pantalla de Conversaciones. */
+function chatsWebhookInfo() {
+  const s = rawSettings();
+  const messengerOk = Boolean(s.meta_page_token && s.meta_page_id);
+  const instagramOk = Boolean(s.ig_token && s.ig_account_id);
+  const whatsappOk = Boolean(s.wa_token && s.wa_phone_id);
+  return {
+    url: WEBHOOK_PATH,
+    verifyToken: s.meta_verify_token || '',
+    firmaActiva: Boolean(s.meta_app_secret),
+    appId: s.meta_app_id || '',
+    mode: webhookMode(),
+    canales: [
+      { key: 'messenger', label: 'Messenger', conectado: messengerOk, token: messengerOk, cuenta: s.meta_page_id || '' },
+      { key: 'instagram', label: 'Instagram', conectado: instagramOk, token: instagramOk, cuenta: s.ig_account_id || '' },
+      { key: 'whatsapp', label: 'WhatsApp', conectado: whatsappOk, token: whatsappOk, cuenta: s.wa_phone_id || '' }
+    ]
+  };
 }
 
 async function enviarWhatsApp(args) {
@@ -5788,6 +6087,15 @@ async function sendGuideToChatAsync(payload) {
     } else {
       notaEnvio = 'Guía enviada por WhatsApp como documento PDF (' + nombre + ').';
     }
+  } else if (!simulado) {
+    // Messenger e Instagram no aceptan el PDF como documento en este flujo:
+    // se envía el texto con el enlace de rastreo y la guía queda adjunta.
+    const canal = normKey(slot.thread.canal);
+    const destino = String(slot.thread.externo_id || slot.thread.handle || '');
+    envio = await deliverChatMessage({ canal, destino, texto: texto + ' ' + guide.trackingUrl });
+    if (!envio.ok) throw new Error(envio.error || 'Meta rechazó el mensaje');
+    notaEnvio = 'Guía compartida por ' + (canal === 'instagram' ? 'Instagram' : 'Messenger') +
+      ' como enlace de rastreo; el PDF quedó adjunto en la conversación.';
   }
 
   const msg = {
@@ -6300,9 +6608,13 @@ async function executeAiTool(name, args, actor) {
       if (!texto) return { ok: false, error: 'Escribe el texto de la respuesta' };
 
       const simulado = publicSettings().dry_run !== false;
+      const canal = normKey(slot.thread.canal);
+      const destino = canal === 'whatsapp'
+        ? String(slot.thread.telefono || '').replace(/[^0-9]/g, '')
+        : String(slot.thread.externo_id || slot.thread.handle || '');
       let envio = null;
-      if (!simulado && normKey(slot.thread.canal) === 'whatsapp' && slot.thread.telefono) {
-        envio = await enviarWhatsApp({ telefono: slot.thread.telefono, mensaje: texto });
+      if (!simulado) {
+        envio = await deliverChatMessage({ canal, destino, texto });
         if (!envio.ok) return { ok: false, error: envio.error };
       }
 
@@ -7314,6 +7626,8 @@ module.exports = {
   webhookInfo,
   webhookSelfTest,
   clearWebhookEvents,
+  chatsWebhookInfo,
+  deliverChatMessage,
   usersData,
   createUser,
   updateUser,

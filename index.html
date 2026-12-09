@@ -2910,13 +2910,20 @@ function mockSendChat(p) {
   const texto = String(p.texto || '').trim();
   const adjunto = p.adjunto && typeof p.adjunto === 'object' ? p.adjunto : null;
   if (!texto && !adjunto) throw new Error('Escribe un mensaje antes de enviar');
+  const envio = p.envio && typeof p.envio === 'object' ? p.envio : null;
+  const fallo = Boolean(envio && envio.ok === false);
+  const simulado = !envio || envio.simulado === true;
   const resumen = texto || (adjunto ? '[' + (adjunto.kind || 'adjunto') + '] ' + (adjunto.nombre || '') : '');
   const msg = {
     id: 'MSG-' + Math.floor(9000 + Math.random() * 900),
     conversationId: p.conversationId, canal: slot.thread.canal, direccion: 'saliente',
-    autor: 'Luxe Grip', texto, adjunto: adjunto || '', externo_msg_id: '',
-    estado: 'simulado', fecha: new Date().toISOString(),
-    meta: 'Modo simulación activo: no salió de Meta.'
+    autor: 'Luxe Grip', texto, adjunto: adjunto || '',
+    externo_msg_id: (envio && envio.mensaje_id) || '',
+    estado: fallo ? 'fallido' : (simulado ? 'simulado' : 'enviado'),
+    fecha: new Date().toISOString(),
+    meta: fallo
+      ? 'No salió: ' + String(envio.error || 'revisa las credenciales')
+      : (simulado ? String((envio && envio.nota) || 'Modo simulación activo: no salió de Meta.') : '')
   };
   slot.messages.push(msg);
   slot.thread.ultimo = resumen.slice(0, 120);
@@ -2924,7 +2931,7 @@ function mockSendChat(p) {
   slot.thread.estado = 'abierto';
   const row = chatRow(p.conversationId);
   if (row) { row.ultimo = resumen.slice(0, 120); row.ultima_fecha = msg.fecha; row.estado = 'abierto'; }
-  return { message: msg, nota: msg.meta, ok: true };
+  return { message: msg, nota: msg.meta, ok: !fallo };
 }
 function mockUpdateChat(p) {
   const slot = PAYLOAD.chatThreads[p.id];
@@ -3657,6 +3664,7 @@ var SERVER_METHODS = {
   requestPasswordReset: 1, resetPassword: 1,
   convertProspect: 1, loseProspect: 1,
   metaData: 1, metaSaveConfig: 1, metaSendTemplate: 1, metaSaveTemplate: 1, metaLeadConvert: 1,
+  chatsWebhookInfo: 1, deliverChatMessage: 1,
   aiPriorityPanel: 1, aiSaveScoring: 1, aiClientSummary: 1, aiDailyBrief: 1,
   aiExtractDocument: 1, aiUsageData: 1, aiSaveLimit: 1,
   statesData: 1, saveState: 1, uploadOrderFile: 1, deleteOrderFile: 1,
@@ -12705,9 +12713,15 @@ var qrcode = function() {
   Views.chats = function (params) {
     return Promise.all([
       App.api('chatsData'),
-      App.api('analyticsData').catch(function () { return { sellers: [] }; })
+      App.api('analyticsData').catch(function () { return { sellers: [] }; }),
+      App.api('chatsWebhookInfo').catch(function () { return null; })
     ]).then(function (res) {
       var data = res[0] || { threads: [], counts: {}, canales: [] };
+      var info = res[2];
+      if (info) {
+        if (info.canales && info.canales.length) data.canales = info.canales;
+        data.dryRun = info.mode === 'simulacion';
+      }
       view.data = data;
       view.sellers = (res[1].sellers || []).map(function (s) { return s.nombre; });
       var wanted = params && params.id ? String(params.id) : view.selected;
@@ -12815,7 +12829,10 @@ var qrcode = function() {
   }
 
   function refresh(silent) {
-    return App.api('chatsData').then(function (data) {
+    // Los mensajes entrantes los guarda el servidor (webhook): se recargan las
+    // secciones compartidas antes de repintar para que aparezcan sin recargar.
+    var recarga = App.reloadServerState ? App.reloadServerState().catch(function () {}) : Promise.resolve();
+    return recarga.then(function () { return App.api('chatsData'); }).then(function (data) {
       view.data = data;
       var sig = signature(data.threads);
       var changed = sig !== view.lastSignature;
@@ -12865,6 +12882,14 @@ var qrcode = function() {
     refresh(false).then(function () { App.toast('Conversaciones actualizadas', 'ok'); });
   });
 
+  /* Destino real del mensaje según el canal del hilo. */
+  function chatDestino(thread) {
+    if (!thread) return '';
+    var canal = String(thread.canal || '').toLowerCase();
+    if (canal === 'whatsapp') return String(thread.telefono || '').replace(/[^0-9]/g, '');
+    return String(thread.externo_id || thread.handle || '').replace(/^(psid|igsid|wa):/i, '');
+  }
+
   App.on('chat-send', function (el) {
     var box = document.getElementById('chat-text');
     if (!box || !view.selected) return;
@@ -12873,7 +12898,14 @@ var qrcode = function() {
     if (!texto && !adjunto) { App.toast('Escribe un mensaje o adjunta un archivo', 'warn'); return; }
     if (chatDictado) { chatDictado.stop(); chatDictado = null; }
     el.disabled = true;
-    return App.api('sendChatMessage', { conversationId: view.selected, texto: texto, adjunto: adjunto }).then(function (res) {
+    var thread = view.thread && view.thread.thread ? view.thread.thread : null;
+    var entrega = (thread && App.isServerOnline())
+      ? App.api('deliverChatMessage', { canal: thread.canal, destino: chatDestino(thread), texto: texto })
+          .catch(function (err) { return { ok: false, error: err.message || String(err) }; })
+      : Promise.resolve({ ok: true, simulado: true });
+    return entrega.then(function (envio) {
+      return App.api('sendChatMessage', { conversationId: view.selected, texto: texto, adjunto: adjunto, envio: envio });
+    }).then(function (res) {
       box.value = '';
       view.attach = [];
       renderChatAttach();

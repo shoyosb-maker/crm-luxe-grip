@@ -138,6 +138,27 @@ Webhook de Meta (público, sin sesión):
 En **modo simulación** (Ajustes → Modo de operación) los eventos se guardan marcados como
 prueba; en **modo real** se procesan en vivo. Los últimos eventos se ven en Integraciones.
 
+### Mensajería de las tres redes
+
+El mismo webhook alimenta **Conversaciones** con los tres canales de Meta:
+
+| Canal | Evento que llega | Credenciales (Ajustes → Mensajería Meta) | Se ingesta | Se responde |
+| --- | --- | --- | --- | --- |
+| WhatsApp | `whatsapp_business_account` | `wa_phone_id` + `wa_token` | Sí | Sí (`enviarWhatsApp`) |
+| Messenger | `page` con `entry[].messaging[]` | `meta_page_id` + `meta_page_token` | Sí | Sí (`enviarMessenger`) |
+| Instagram | `instagram` con `entry[].messaging[]` | `ig_account_id` + `ig_token` | Sí | Sí (`enviarInstagram`) |
+
+- WhatsApp se reconoce por el **teléfono** y se vincula solo con la cuenta del CRM.
+- Messenger e Instagram se identifican por el **PSID / IGSID**, que se guarda en
+  `externo_id` del hilo; el nombre del contacto se completa después con la Graph API.
+- Los ecos (`message.is_echo`), los acuses de leído/entregado y los duplicados (`mid`
+  repetido) se descartan.
+- El envío desde la UI pasa por `deliverChatMessage` (permiso `chats` + `edit`), que elige
+  el transporte según el canal del hilo. En modo simulación solo registra el mensaje.
+- Los mensajes entrantes los escribe el servidor en las secciones `chatsData` y
+  `chatThreads`; Conversaciones las recarga al abrir la pantalla y cada 20 s, así que los
+  mensajes nuevos aparecen sin refrescar el navegador.
+
 ### Modos: simulación y real
 
 - **Simulación** (por defecto): la app muestra solo el entorno de ejemplo (oportunidades,
