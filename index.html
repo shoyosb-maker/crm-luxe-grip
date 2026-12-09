@@ -209,9 +209,14 @@ button { font-family: inherit; }
 .topbar {
   height: var(--topbar); flex: 0 0 var(--topbar);
   display: flex; align-items: center; gap: 16px;
-  padding: 0 28px; border-bottom: 1px solid var(--outline-variant);
+  padding: 0 28px;
   background: rgba(var(--bg-rgb), .55); backdrop-filter: blur(16px) saturate(140%);
   position: sticky; top: 0; z-index: 30;
+}
+/* La línea inferior va como trazo redondeado y con margen: no queda cortada en los bordes. */
+.topbar::after {
+  content: ""; position: absolute; left: 28px; right: 28px; bottom: 0; height: 1px;
+  border-radius: 999px; background: var(--outline-variant); pointer-events: none;
 }
 .topbar h1 { font-family: var(--font-display); font-size: 17px; font-weight: 600; margin: 0; }
 .topbar .crumb { color: var(--on-variant); font-size: 12px; }
@@ -1571,6 +1576,7 @@ input[type=range] { width: 100%; accent-color: var(--primary); }
   .mobile-toggle { display: none; }
   .content { padding: 16px 14px calc(104px + env(safe-area-inset-bottom, 0px) + var(--browser-bottom-inset, 0px)); }
   .topbar { padding: 0 14px; }
+  .topbar::after { left: 14px; right: 14px; }
 
   .mobile-nav {
     display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: end;
@@ -1938,6 +1944,7 @@ input[type=range] { width: 100%; accent-color: var(--primary); }
 
 @media (max-width: 720px) {
   .topbar { padding: 0 10px; gap: 6px; }
+  .topbar::after { left: 10px; right: 10px; }
   .topbar-title { flex: 1 1 auto; min-width: 0; }
   .topbar h1 {
     font-size: 15px; line-height: 1.15;
