@@ -4315,7 +4315,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
     // "Menú" se marca cuando la pantalla no tiene acceso directo en la barra.
     var menuTab = document.querySelector('.mnav-menu');
     if (menuTab) {
-      menuTab.classList.toggle('active', ['dashboard', 'pipeline', 'inventory', 'inbox'].indexOf(route.name) === -1);
+      menuTab.classList.toggle('active', ['dashboard', 'pipeline', 'inventory', 'chats'].indexOf(route.name) === -1);
     }
     document.body.classList.toggle('visor-active', route.name === 'analytics');
     var meta = ROUTES[route.name];
@@ -4783,8 +4783,8 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
           '<a href="#/dashboard" class="mnav-item" data-route="dashboard">' + icon('space_dashboard') + '<span>Inicio</span></a>' +
           '<a href="#/pipeline" class="mnav-item" data-route="pipeline">' + icon('view_kanban') + '<span>Pipeline</span></a>' +
           '<a href="#/inventory" class="mnav-item" data-route="inventory">' + icon('inventory_2') + '<span>Pedidos</span></a>' +
-          '<a href="#/inbox" class="mnav-item" data-route="inbox">' + icon('mark_email_unread') + '<span>Bandeja</span>' +
-            (boot.counts && boot.counts.drafts ? '<span class="mnav-badge">' + boot.counts.drafts + '</span>' : '') + '</a>' +
+          '<a href="#/chats" class="mnav-item" data-route="chats">' + icon('forum') + '<span>Chats</span>' +
+            (boot.counts && boot.counts.chats ? '<span class="mnav-badge">' + boot.counts.chats + '</span>' : '') + '</a>' +
           '<button class="mnav-item mnav-menu" data-act="toggle-sidebar" aria-label="Abrir el menú completo">' + icon('menu') + '<span>Menú</span></button>' +
         '</nav>' +
       '</div>';
