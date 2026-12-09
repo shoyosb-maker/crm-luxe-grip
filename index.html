@@ -5796,9 +5796,11 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
           ['Marca', 'Nombre, monograma, etiqueta y nombre del remitente de los correos.'],
           ['Acceso', 'Los usuarios y sus permisos se administran en la pantalla Usuarios. Aquí queda la lista de correos de referencia.'],
           ['Modo de operación', 'Simulación guarda los eventos del webhook como prueba; Real los procesa en vivo.'],
-          ['Webhooks de Meta', 'Callback URL, Verify token y App Secret: lo que Meta necesita para entregar mensajes.'],
+          ['Webhooks de Meta', 'Callback URL, Verify token y App Secret: lo que Meta necesita para entregar mensajes. Su tarjeta tiene una guía para conectar y probar sin salir del CRM.'],
           ['Envío y cuotas', 'Tope diario (80), lote por ejecución (20), etiqueta de Gmail y meta trimestral.'],
-          ['Integraciones', 'USPS API Key, Meta App ID, Meta Verify Token y ZIP por defecto.'],
+          ['Integraciones', 'USPS API Key, Meta App ID, Meta Verify Token y ZIP por defecto. Tiene su propia <b>Guía de USPS paso a paso</b>.'],
+          ['Correo saliente (Gmail)', 'Remitente y contraseña de aplicación. El botón <b>Guía de conexión</b> explica cómo crear la contraseña, guardarla y probarla.'],
+          ['Inteligencia artificial', 'Claves por proveedor, reparto por tarea y voz. La <b>Guía de la IA</b> detalla dónde sacar cada clave y cómo probarla.'],
           ['Mensajería Meta', 'Tokens de Messenger, Instagram y WhatsApp. Cada red necesita sus dos datos para quedar conectada; el botón <b>Guía de conexión paso a paso</b> explica campo por campo, cómo se guarda, cómo se conecta el webhook y cómo probar.'],
           ['Remitente de las guías', 'Datos que se imprimen en la etiqueta 4×6: nombre, dirección, ciudad-ZIP, teléfono y correo.'],
           ['Procesos automáticos', 'Activa o desactiva la cola de correos (5 min) y la sincronización de respuestas (15 min).'],
@@ -5892,6 +5894,227 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
           '(Todos · Messenger · Instagram · WhatsApp). Si una entra y otra no, el problema es de esa red, no del webhook.' }
       ],
       quick: [{ route: 'settings', label: 'Ir a Ajustes' }, { route: 'chats', label: 'Abrir Conversaciones' }]
+    },
+
+    conexionUsps: {
+      title: 'Conectar USPS',
+      icon: 'local_post_office',
+      kicker: 'Guía de conexión · USPS',
+      intro: 'USPS alimenta el <b>seguimiento de las guías</b>: consulta el estado, lo traduce a los estados del CRM, ' +
+        'detecta cambios con el monitor y deja el historial en cada envío.',
+      blocks: [
+        { type: 'note', text: 'Necesitas una app en <b>developer.usps.com</b> suscrita a la <b>Tracking API</b>. ' +
+          'USPS entrega una Consumer Key (que aquí llamamos API Key) y una Consumer Secret.' },
+
+        { type: 'terms', title: 'Qué va en cada campo', items: [
+          ['USPS API Key <span class="xs muted">(Ajustes → Integraciones)</span>',
+            'Consumer Key de tu app en developer.usps.com. Es lo mínimo para consultar el tracking.'],
+          ['ZIP por defecto <span class="xs muted">(Ajustes → Integraciones)</span>',
+            'Código postal de origen (5 dígitos). Se usa para tarifas y estimados de entrega.'],
+          ['Environment <span class="xs muted">(Integraciones → USPS)</span>',
+            '<b>test</b> consulta apis-tem.usps.com; <b>production</b> consulta api.usps.com. Empieza en test.'],
+          ['Mode <span class="xs muted">(Integraciones → USPS)</span>',
+            '<b>simulado</b> responde con datos de ejemplo y no gasta cuota; <b>real</b> consulta a USPS de verdad.'],
+          ['Client ID y Client Secret',
+            'Credenciales OAuth. Si las cargas, el CRM pide el token solo y lo renueva; con ellas la API Key no hace falta.'],
+          ['Intervalo del monitor',
+            'Cada cuántos minutos revisa los envíos abiertos. Mínimo 5; por defecto 30.']
+        ] },
+
+        { type: 'steps', title: 'Paso 1 · Crear la app en USPS', items: [
+          'Entra a <b>developer.usps.com</b> e inicia sesión con tu cuenta.',
+          'Abre <b>Apps</b> → <b>Create app</b>, ponle nombre y pulsa guardar.',
+          'Copia la <b>Consumer Key</b> y la <b>Consumer Secret</b>.',
+          'Suscribe la app a la <b>Tracking API</b>. Sin esta suscripción las consultas devuelven 401.'
+        ] },
+
+        { type: 'steps', title: 'Paso 2 · Guardar en el CRM', items: [
+          'En <b>Ajustes → Integraciones</b>, pega la Consumer Key en <b>USPS API Key</b> y revisa el ZIP por defecto.',
+          'Pulsa <b>Guardar cambios</b> arriba a la derecha.',
+          'Ve a <b>Integraciones</b> → tarjeta <b>USPS</b>: elige <b>Environment</b> (test) y déjalo en modo <b>simulado</b> hasta probar.',
+          'Si vas a usar OAuth, carga ahí el <b>Client ID</b> y el <b>Client Secret</b> y guarda.'
+        ] },
+
+        { type: 'steps', title: 'Paso 3 · Probar', items: [
+          'En la tarjeta USPS pulsa el botón de <b>probar credenciales</b>: confirma que USPS responde.',
+          'Abre un envío con número de guía y pulsa <b>Actualizar seguimiento</b>. Deben aparecer eventos en su historial.',
+          'Pasa el modo a <b>real</b> y repite con una guía real. Si sigue respondiendo, activa el <b>monitor</b> y su intervalo.',
+          'En <b>Informes</b> revisa que los envíos aparezcan por estado; en el tablero de tracking ves los que cambiaron.'
+        ] },
+
+        { type: 'warn', text: 'En <b>test</b> USPS no reconoce guías reales: devuelve datos de laboratorio. Para operar de ' +
+          'verdad hace falta el acceso a <b>producción</b>, que USPS aprueba aparte.' },
+
+        { type: 'terms', title: 'Errores típicos y qué significan', items: [
+          ['401 Unauthorized', 'La clave está mal copiada o la app no está suscrita a la Tracking API.'],
+          ['404 · guía no encontrada', 'USPS todavía no registró ese número. Espera unas horas y reintenta.'],
+          ['429 · Too many requests', 'Se pasó el límite de consultas. Sube el intervalo del monitor.'],
+          ['Siempre responde lo mismo', 'El CRM está en modo <b>simulado</b>. Cámbialo a real en la tarjeta USPS.']
+        ] },
+
+        { type: 'tip', text: 'Las credenciales de USPS las entrega el cliente: sin su cuenta de developer no hay ' +
+          'tracking real. Mientras lleguen, el CRM funciona en simulación sin romperse.' }
+      ],
+      quick: [{ route: 'settings', label: 'Ir a Ajustes' }, { route: 'integrations', label: 'Abrir Integraciones' }]
+    },
+
+    conexionCorreo: {
+      title: 'Conectar el correo (Gmail)',
+      icon: 'mail',
+      kicker: 'Guía de conexión · Correo saliente',
+      intro: 'Con el correo conectado el CRM envía guías, cotizaciones y seguimientos a los clientes, y la IA puede ' +
+        'mandar correos por ti. Se usa SMTP de Gmail con una <b>contraseña de aplicación</b>.',
+      blocks: [
+        { type: 'terms', title: 'Qué va en cada campo', items: [
+          ['Correo del remitente', 'La cuenta de Gmail desde la que salen los correos. Es también el remitente que ve el cliente.'],
+          ['Nombre visible', 'Cómo aparece tu nombre en la bandeja del cliente. Ejemplo: <b>Luxe Grip</b>.'],
+          ['Contraseña de aplicación de Gmail',
+            'Clave de <b>16 caracteres</b> que genera Google. No es la contraseña normal de la cuenta. Se guarda cifrada y nunca se vuelve a mostrar.'],
+          ['Usuario SMTP', 'Normalmente el mismo correo. Si lo dejas distinto, Gmail rechaza el envío.'],
+          ['Servidor SMTP', 'smtp.gmail.com para Gmail. Otro host si usas tu propio servidor.'],
+          ['Puerto', '<b>465</b> con cifrado SSL (recomendado para Gmail) o <b>587</b> con STARTTLS.'],
+          ['Responder a (opcional)', 'Dirección a la que van las respuestas si quieres separarlas del remitente.']
+        ] },
+
+        { type: 'steps', title: 'Paso 1 · Crear la contraseña de aplicación', items: [
+          'Entra a la cuenta de Gmail y activa la <b>verificación en 2 pasos</b>. Sin ella Google no permite contraseñas de aplicación.',
+          'Abre <b>myaccount.google.com/apppasswords</b>.',
+          'Crea una contraseña nueva con el nombre <b>Luxe Grip CRM</b>.',
+          'Copia los 16 caracteres. Google solo los muestra una vez.'
+        ] },
+
+        { type: 'steps', title: 'Paso 2 · Guardar en el CRM', items: [
+          'En <b>Ajustes → Correo saliente (Gmail)</b> escribe el correo del remitente y el nombre visible.',
+          'Pega la contraseña de aplicación en su campo y pulsa <b>Guardar correo</b>.',
+          'La etiqueta de la tarjeta debe pasar a <b>Conectado</b> y el aviso a “Listo para enviar”.',
+          'Si más adelante cambias la clave, pega la nueva: una contraseña guardada nunca se borra por dejar el campo vacío. Para eliminarla usa <b>Quitar contraseña</b>.'
+        ] },
+
+        { type: 'steps', title: 'Paso 3 · Probar', items: [
+          'Pulsa <b>Enviar prueba</b>: sale un correo de prueba a la misma cuenta.',
+          'Revisa la bandeja de entrada (y spam) para confirmar que llega.',
+          'Luego prueba desde una pantalla real: abre un envío y manda la guía por correo, o crea un borrador en la <b>Bandeja IA</b> y envíalo.',
+          'El contador de <b>enviados hoy</b> de la barra superior debe subir y el consumo aparece en <b>Envío y cuotas</b>.'
+        ] },
+
+        { type: 'warn', text: 'Nunca uses la contraseña normal de la cuenta: Gmail la rechaza por SMTP. Además, una cuenta de ' +
+          'Workspace puede tener bloqueado SMTP por política del administrador.' },
+
+        { type: 'terms', title: 'Errores típicos y qué significan', items: [
+          ['535-5.7.8 Username and Password not accepted', 'Estás usando la contraseña normal o la de aplicación está mal. Genera otra.'],
+          ['534-5.7.9 Application-specific password required', 'La cuenta no tiene verificación en 2 pasos activa.'],
+          ['550 · remitente no permitido', 'El correo del remitente no coincide con la cuenta que autentica.'],
+          ['Se envía a unos sí y a otros no', 'Límite diario de Gmail o tope operativo del CRM. Revisa <b>Envío y cuotas</b>.'],
+          ['“Sin servidor” en la tarjeta', 'Estás abriendo el CRM en modo local: guarda desde el dominio real.']
+        ] },
+
+        { type: 'tip', text: 'Si un correo se queda en cola, revisa <b>Procesos automáticos</b>: la cola se ejecuta cada 5 minutos.' }
+      ],
+      quick: [{ route: 'settings', label: 'Ir a Ajustes' }, { route: 'inbox', label: 'Abrir Bandeja IA' }]
+    },
+
+    conexionIa: {
+      title: 'Conectar la inteligencia artificial',
+      icon: 'auto_awesome',
+      kicker: 'Guía de conexión · IA',
+      intro: 'La IA usa uno o varios proveedores a la vez. Cada tarea (chatear, resumir, extraer documentos, ' +
+        'priorizar oportunidades o escuchar audios) puede usar el proveedor que elijas.',
+      blocks: [
+        { type: 'terms', title: 'Qué va en cada campo', items: [
+          ['API key', 'La clave que entrega cada proveedor. Se guarda en el servidor y solo se muestra enmascarada.'],
+          ['Modelo rápido', 'Modelo para tareas cortas (chatear, clasificar). Vacío = el que elija el CRM.'],
+          ['Modelo avanzado', 'Modelo para trabajo pesado (resúmenes largos, extracción). Vacío = automático.'],
+          ['Reparto por tarea', 'A qué proveedor va cada tipo de trabajo. Si el proveedor elegido no tiene clave, se usa el de conversación general.'],
+          ['Servidor de Qwen', 'Solo si usas un endpoint propio. Vacío = el que deduzca el CRM.'],
+          ['Servidor de voz y Voz del asistente', 'Motor y voz de las notas de audio y de los audios del asistente.'],
+          ['Clave de voz', 'Opcional: permite pagar la voz aparte mientras el chat sigue con tu plan.']
+        ] },
+
+        { type: 'steps', title: 'Paso 1 · Conseguir la clave', items: [
+          '<b>DeepSeek:</b> platform.deepseek.com → API keys. Es el proveedor por defecto del CRM.',
+          '<b>OpenAI:</b> platform.openai.com → API keys. El más completo para visión y documentos.',
+          '<b>Anthropic:</b> console.anthropic.com → API keys.',
+          '<b>Qwen:</b> dashscope.aliyuncs.com → API key, y opcionalmente el servidor propio.'
+        ] },
+
+        { type: 'steps', title: 'Paso 2 · Guardar en el CRM', items: [
+          'En <b>Ajustes → Inteligencia artificial</b>, pega la clave en el proveedor y pulsa <b>Guardar IA</b>.',
+          'La etiqueta del proveedor pasa a <b>Conectado</b> y la tarjeta muestra cuántos proveedores tienes activos.',
+          'Dejar el campo vacío <b>conserva</b> la clave guardada. Para borrarla usa <b>Quitar</b>.',
+          'Ajusta el <b>reparto por tarea</b> si quieres que imágenes o audios vayan a un proveedor distinto.'
+        ] },
+
+        { type: 'steps', title: 'Paso 3 · Probar', items: [
+          'Pulsa <b>Probar general</b>: hace una llamada real y responde con el proveedor activo.',
+          'Usa <b>Probar</b> junto a cada proveedor para verificar su clave por separado.',
+          'Abre <b>IA</b> en el menú y pide un resumen: si responde, el chat está listo.',
+          'En <b>IA</b> revisa el <b>consumo de tokens</b>: ahí ves el gasto del mes y el límite configurado.'
+        ] },
+
+        { type: 'warn', text: 'Cada llamada cuesta dinero en tu cuenta del proveedor. El CRM aplica un <b>límite mensual de ' +
+          'tokens</b> configurable; si se alcanza, las funciones de IA se detienen y avisan.' },
+
+        { type: 'terms', title: 'Errores típicos y qué significan', items: [
+          ['401 · clave inválida', 'La clave está mal copiada, revocada o es de otra organización.'],
+          ['402 · saldo agotado', 'La cuenta del proveedor no tiene crédito. Recarga o cambia de proveedor.'],
+          ['429 · demasiadas peticiones', 'Límite de uso alcanzado. Espera o sube de plan.'],
+          ['La tarea responde con otro modelo', 'El proveedor elegido no tiene clave y el CRM usa el general.']
+        ] },
+
+        { type: 'tip', text: 'Con dos proveedores conectados ganas respaldo: si uno falla, el CRM intenta el otro.' }
+      ],
+      quick: [{ route: 'settings', label: 'Ir a Ajustes' }, { route: 'ia', label: 'Abrir IA' }]
+    },
+
+    conexionWebhook: {
+      title: 'Webhooks de Meta',
+      icon: 'webhook',
+      kicker: 'Guía de conexión · Webhooks',
+      intro: 'El webhook es la puerta por donde Meta entrega los mensajes y los formularios de anuncios. ' +
+        'Se configura una sola vez y sirve para las tres redes.',
+      blocks: [
+        { type: 'terms', title: 'Qué significa cada dato', items: [
+          ['Callback URL', 'Dirección pública del CRM que se pega en Meta for Developers → Webhooks. Se copia con el botón de al lado.'],
+          ['Verify token', 'Palabra secreta que Meta repite al verificar la URL. Debe ser idéntica en los dos lados.'],
+          ['Suscripción', 'Los campos de evento que se reciben: <b>messages</b>, <b>messaging_postbacks</b> y <b>message_reads</b>.'],
+          ['Firma HMAC', 'Con el App Secret, el CRM comprueba que el evento viene de Meta y no de un tercero.'],
+          ['Probar', 'Valida el Verify Token y la firma sin esperar a que Meta envíe nada.'],
+          ['Limpiar eventos', 'Borra el historial de entregas; no toca la configuración.']
+        ] },
+
+        { type: 'steps', title: 'Paso 1 · Definir el Verify Token', items: [
+          'En <b>Ajustes → Integraciones</b> escribe el <b>Meta Verify Token</b> (cualquier palabra secreta) y guarda.',
+          'Vuelve a esta tarjeta: el token ya aparece enmascarado y el botón de copiar se habilita.'
+        ] },
+
+        { type: 'steps', title: 'Paso 2 · Pegar en Meta', items: [
+          'Copia la <b>Callback URL</b> y pégala en Meta for Developers → tu app → Webhooks.',
+          'Pega el mismo <b>Verify Token</b> y pulsa <b>Verificar y guardar</b>.',
+          'Suscribe los campos <b>messages</b>, <b>messaging_postbacks</b> y <b>message_reads</b>.',
+          'Carga el <b>App Secret</b> en Ajustes → Mensajería Meta para que la firma quede activa.'
+        ] },
+
+        { type: 'steps', title: 'Paso 3 · Probar', items: [
+          'Pulsa <b>Probar</b> en esta tarjeta: revisa token y firma de extremo a extremo.',
+          'La etiqueta debe pasar de <b>Faltan datos</b> a <b>Listo</b>.',
+          'Manda un mensaje real desde otra cuenta y comprueba la entrega en <b>Integraciones</b> → últimos eventos.',
+          'Si llega el evento pero no aparece la conversación, falta suscribir el canal a la app (ver guía de Mensajería Meta).'
+        ] },
+
+        { type: 'warn', text: 'En <b>modo simulación</b> los eventos se guardan marcados como prueba y no se procesan. ' +
+          'Para atender clientes hay que pasar a modo real en Ajustes → Modo de operación.' },
+
+        { type: 'terms', title: 'Errores típicos y qué significan', items: [
+          ['Meta dice que la URL no responde', 'El CRM debe estar arriba y publicado en HTTPS. Prueba primero <b>Probar</b>.'],
+          ['Verificación rechazada', 'El Verify Token no coincide, o quedó vacío en Ajustes → Integraciones.'],
+          ['Evento rechazado por firma', 'El App Secret no coincide con el de la app de Meta.'],
+          ['No llega ningún evento', 'Falta la suscripción del canal a la app o los campos no están marcados.']
+        ] },
+
+        { type: 'tip', text: 'Todo el detalle de tokens por red está en la guía <b>Conectar Messenger, Instagram y WhatsApp</b>, ' +
+          'que se abre desde Ajustes → Mensajería Meta.' }
+      ],
+      quick: [{ route: 'settings', label: 'Ir a Ajustes' }, { route: 'integrations', label: 'Abrir Integraciones' }]
     }
   };
 
@@ -18234,6 +18457,12 @@ var qrcode = function() {
         return App.badge(c[0] + (c[1] ? ' ✓' : ' · sin token'), c[1] ? 'success' : 'neutral', c[2]);
       }).join('');
 
+      /* Botón que abre una guía de conexión (no cuelga de una ruta). */
+      function guideBtn(topic, label) {
+        return '<button type="button" class="btn btn-ghost btn-sm" data-act="open-guide-topic" data-topic="' + topic + '" style="margin-bottom:12px">' +
+          App.icon('menu_book') + (label || 'Guía de conexión paso a paso') + '</button>';
+      }
+
       function field(label, name, value, type, extra, hint) {
         return '<label class="field"><span>' + App.esc(label) + '</span>' +
           '<input type="' + (type || 'text') + '" name="' + name + '" value="' + App.esc(value === undefined ? '' : value) + '" ' + (extra || '') + '>' +
@@ -18314,10 +18543,13 @@ var qrcode = function() {
                 (s.meta_app_secret ? App.badge('Activa', 'success', 'verified_user') : App.badge('Sin App Secret', 'warn', 'gpp_bad')) + '</div>' +
               '<div class="banner info" style="margin-top:12px;align-items:flex-start">' + App.icon('info') +
                 '<div>Usa el botón <b>Probar</b> para validar token y firma sin salir del CRM. Los últimos eventos recibidos aparecen en Integraciones.</div></div>' +
+              '<div class="banner info" style="margin-top:8px;align-items:flex-start">' + App.icon('key') +
+                '<div>El <b>App Secret</b> y el <b>Meta App ID</b> se cargan en las tarjetas <b>Mensajería Meta</b> e <b>Integraciones</b>.</div></div>' +
               '<div class="flex" style="gap:8px;margin-top:10px">' +
                 '<button type="button" class="btn btn-primary btn-sm" data-act="check-webhook">' + App.icon('bolt') + 'Probar</button>' +
                 '<button type="button" class="btn btn-ghost btn-sm" data-act="clear-webhook-events">' + App.icon('delete_sweep') + 'Limpiar eventos</button>' +
               '</div>' +
+              guideBtn('conexionWebhook', 'Guía del webhook paso a paso') +
             '</div>' +
           '</div>' +
 
@@ -18332,8 +18564,10 @@ var qrcode = function() {
                   'Abre el CRM desde tu dominio (https://crmluxegrip.online) para guardarla y enviar correos.</div></div>'
                 : '') +
               '<div id="email-form" class="flex-col" style="gap:12px">' +
-                field('Correo del remitente', 'email_from', email.from, 'text', 'placeholder="tucorreo@gmail.com"') +
-                field('Nombre visible', 'email_from_name', email.fromName, 'text', 'placeholder="Luxe Grip"') +
+                field('Correo del remitente', 'email_from', email.from, 'text', 'placeholder="tucorreo@gmail.com"',
+                  'Cuenta de Gmail desde la que salen los correos.') +
+                field('Nombre visible', 'email_from_name', email.fromName, 'text', 'placeholder="Luxe Grip"',
+                  'Cómo aparece tu nombre en la bandeja del cliente.') +
                 '<label class="field"><span>Contraseña de aplicación de Gmail</span>' +
                   '<input type="password" name="email_pass" autocomplete="off" value="" placeholder="' +
                     (email.hasPass ? '•••••• guardada (deja vacío para conservarla)' : '16 caracteres sin espacios') + '"></label>' +
@@ -18345,11 +18579,15 @@ var qrcode = function() {
                     : App.icon('key_off') + ' Sin contraseña guardada: Gmail rechazará los envíos.') +
                 '</div>' +
                 '<div class="grid grid-2" style="gap:12px">' +
-                  field('Usuario SMTP', 'email_user', email.user, 'text', 'placeholder="igual al correo"') +
-                  field('Puerto', 'email_port', email.port, 'number', 'min="1" max="65535"') +
+                  field('Usuario SMTP', 'email_user', email.user, 'text', 'placeholder="igual al correo"',
+                    'Normalmente el mismo correo. Si difiere, Gmail rechaza el envío.') +
+                  field('Puerto', 'email_port', email.port, 'number', 'min="1" max="65535"',
+                    '465 con SSL (Gmail) o 587 con STARTTLS.') +
                 '</div>' +
-                field('Servidor SMTP', 'email_host', email.host, 'text', 'placeholder="smtp.gmail.com"') +
-                field('Responder a (opcional)', 'email_reply_to', email.replyTo, 'text', 'placeholder="soporte@tudominio.com"') +
+                field('Servidor SMTP', 'email_host', email.host, 'text', 'placeholder="smtp.gmail.com"',
+                  'smtp.gmail.com para Gmail.') +
+                field('Responder a (opcional)', 'email_reply_to', email.replyTo, 'text', 'placeholder="soporte@tudominio.com"',
+                  'A dónde van las respuestas si quieres separarlas del remitente.') +
               '</div>' +
               '<div class="banner ' + (email.ready ? 'good' : 'info') + '" style="margin-top:12px;align-items:flex-start">' +
                 App.icon(email.ready ? 'verified' : 'key') +
@@ -18367,6 +18605,7 @@ var qrcode = function() {
                 (email.hasPass ? '<button type="button" class="btn btn-ghost btn-sm" data-act="clear-email-pass"' + (localMode ? ' disabled' : '') + '>' + App.icon('delete') + 'Quitar contraseña</button>' : '') +
               '</div>' +
               (email.updated ? '<div class="xs muted" style="margin-top:8px">Actualizado ' + App.esc(App.dateShort(email.updated)) + ' ' + App.esc(App.timeShort(email.updated)) + '</div>' : '') +
+              guideBtn('conexionCorreo') +
             '</div>' +
 
             '<div class="card">' +
@@ -18385,13 +18624,20 @@ var qrcode = function() {
 
             '<div class="card">' +
               '<div class="card-head" style="margin-bottom:12px"><div><h3 class="card-title">Integraciones</h3>' +
-                '<p class="card-sub">Claves para Meta y USPS</p></div></div>' +
-              '<div class="flex-col" style="gap:12px">' +
-                field('USPS API Key', 'usps_api_key', s.usps_api_key) +
-                field('Meta App ID', 'meta_app_id', s.meta_app_id) +
-                field('Meta Verify Token', 'meta_verify_token', s.meta_verify_token) +
-                field('ZIP por defecto', 'default_zip', s.default_zip, 'text', 'maxlength="5"') +
+                '<p class="card-sub">Claves para Meta y USPS</p></div>' +
+                (s.usps_api_key ? App.badge('USPS con clave', 'success', 'local_post_office') : App.badge('USPS sin clave', 'neutral', 'key_off')) +
               '</div>' +
+              '<div class="flex-col" style="gap:12px">' +
+                field('USPS API Key', 'usps_api_key', s.usps_api_key, 'text', '',
+                  'Consumer Key de developer.usps.com. Habilita el seguimiento de guías.') +
+                field('Meta App ID', 'meta_app_id', s.meta_app_id, 'text', '',
+                  'ID de la app de Meta (Configuración → Básica). Identifica al CRM ante Meta.') +
+                field('Meta Verify Token', 'meta_verify_token', s.meta_verify_token, 'text', '',
+                  'Palabra secreta que Meta repite al verificar el webhook. Debe coincidir en los dos lados.') +
+                field('ZIP por defecto', 'default_zip', s.default_zip, 'text', 'maxlength="5"',
+                  'Código postal de origen para tarifas y estimados de entrega.') +
+              '</div>' +
+              guideBtn('conexionUsps', 'Guía de USPS paso a paso') +
             '</div>' +
 
             '<div class="card">' +
@@ -18399,7 +18645,7 @@ var qrcode = function() {
                 '<p class="card-sub">Tokens para leer y responder Messenger, Instagram y WhatsApp</p></div>' +
                 '<div class="flex" style="gap:6px;flex-wrap:wrap">' +
                   metaCanales + '</div></div>' +
-              '<button type="button" class="btn btn-ghost btn-sm" data-act="meta-conexion-guia" style="margin-bottom:12px">' +
+              '<button type="button" class="btn btn-ghost btn-sm" data-act="open-guide-topic" data-topic="conexionMeta" style="margin-bottom:12px">' +
                 App.icon('menu_book') + 'Guía de conexión paso a paso</button>' +
               '<div class="flex-col" style="gap:12px">' +
                 field('Meta App Secret (firma del webhook)', 'meta_app_secret', s.meta_app_secret, 'text', '',
@@ -18532,6 +18778,7 @@ var qrcode = function() {
                 '<div>El agente elige el modelo <b>rápido</b> o <b>avanzado</b> según la petición y manda las <b>imágenes</b> al proveedor de visión. ' +
                 'Si el proveedor elegido para una tarea no tiene clave, se usa el de conversación general.</div></div>' +
               '<div class="card-sub" style="margin-top:12px">Administra pipeline, cuentas 360°, cotizaciones, pedidos, envíos, catálogo, Bandeja IA, conversaciones, automatizaciones y metas del equipo.</div>' +
+              guideBtn('conexionIa', 'Guía de la IA paso a paso') +
             '</div>' +
 
             '<div class="card">' +
@@ -18741,6 +18988,12 @@ var qrcode = function() {
 
   App.on('meta-conexion-guia', function () {
     if (typeof App.openGuideTopic === 'function') App.openGuideTopic('conexionMeta');
+  });
+
+  /* Una sola acción para todas las guías de conexión (Ajustes). */
+  App.on('open-guide-topic', function (el) {
+    var topic = el && el.getAttribute('data-topic');
+    if (topic && typeof App.openGuideTopic === 'function') App.openGuideTopic(topic);
   });
 
   App.on('save-settings', function (el) {

@@ -166,6 +166,26 @@ Meta (códigos 190, 10 y 2018278). Cada campo muestra además una ayuda corta de
 tarjeta tiene una etiqueta por canal que pasa de *sin token* a **✓** cuando están sus dos
 datos.
 
+Las demás integraciones siguen el mismo patrón: cada tarjeta de Ajustes tiene su botón de
+guía y una ayuda corta bajo cada campo.
+
+| Guía | Tarjeta | Qué cubre |
+| --- | --- | --- |
+| `conexionMeta` | Mensajería Meta | Tokens de Messenger, Instagram y WhatsApp, suscripción por canal |
+| `conexionUsps` | Integraciones / USPS en Integraciones | API Key, OAuth, environment, modo, monitor y errores |
+| `conexionCorreo` | Correo saliente (Gmail) | Contraseña de aplicación, SMTP, cómo probar y errores 535/534/550 |
+| `conexionIa` | Inteligencia artificial | Claves por proveedor, modelos, reparto por tarea y voz |
+| `conexionWebhook` | Webhooks de Meta | Callback URL, verify token, firma, suscripción y pruebas |
+
+Para abrir una guía de tema desde cualquier parte: `App.openGuideTopic('conexionUsps')`.
+En el HTML se hace con `data-act="open-guide-topic" data-topic="<clave>"`.
+
+**Nota de alcance:** en la pantalla Integraciones, Stripe, Shopify y Sheets son tarjetas
+informativas: el CRM no tiene código para cobrar ni sincronizar catálogo. Solo Meta
+(Messenger, Instagram, WhatsApp, Lead Ads), USPS, Gmail y los proveedores de IA están
+implementados de verdad.
+
+
 ### Modos: simulación y real
 
 - **Simulación** (por defecto): la app muestra solo el entorno de ejemplo (oportunidades,
