@@ -50,7 +50,10 @@ const THEME_FONTS = {
   system: 'system-ui, -apple-system, Segoe UI, sans-serif'
 };
 
-const THEME_COLOR_KEYS = ['acento', 'acento2', 'acento3', 'esfera', 'riel', 'fondo', 'tarjeta', 'texto'];
+const THEME_COLOR_KEYS = [
+  'acento', 'acento2', 'acento3', 'esfera', 'riel', 'fondo', 'tarjeta', 'texto',
+  'chatOutgoing', 'chatIncoming'
+];
 
 const THEME_DEFAULT = {
   acento: '#FFC174',
@@ -60,6 +63,8 @@ const THEME_DEFAULT = {
   riel: '#11151D',
   fondo: '#10131A',
   tarjeta: '#1B1E25',
+  chatOutgoing: '#1677FF',
+  chatIncoming: '#E1E5EA',
   tipografia: 'instrument',
   radio: 22
 };
