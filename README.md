@@ -159,6 +159,13 @@ El mismo webhook alimenta **Conversaciones** con los tres canales de Meta:
   `chatThreads`; Conversaciones las recarga al abrir la pantalla y cada 20 s, así que los
   mensajes nuevos aparecen sin refrescar el navegador.
 
+En **Ajustes → Mensajería Meta** hay un botón **Guía de conexión paso a paso** que abre la
+guía `conexionMeta`: qué va en cada campo, cómo se guarda, cómo se conecta el webhook,
+cómo suscribir cada canal a la app, cómo probar y qué significan los errores típicos de
+Meta (códigos 190, 10 y 2018278). Cada campo muestra además una ayuda corta debajo y la
+tarjeta tiene una etiqueta por canal que pasa de *sin token* a **✓** cuando están sus dos
+datos.
+
 ### Modos: simulación y real
 
 - **Simulación** (por defecto): la app muestra solo el entorno de ejemplo (oportunidades,

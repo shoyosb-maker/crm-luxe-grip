@@ -278,6 +278,12 @@ button { font-family: inherit; }
 .gd-term:last-child { border-bottom: 0; padding-bottom: 0; }
 .gd-term b { display: block; font-size: 12.5px; margin-bottom: 1px; }
 .gd-term span { font-size: 12px; color: var(--on-variant); line-height: 1.5; display: block; }
+.gd-term span b { display: inline; margin: 0; font-size: 12px; color: var(--on-surface); }
+.gd-term code, .gd-steps code, .gd-bullets code {
+  font-family: var(--font-mono); font-size: 11px; padding: 1px 5px; border-radius: 5px;
+  background: rgba(120, 130, 150, .16); color: var(--on-surface);
+  white-space: normal; overflow-wrap: anywhere;
+}
 .gd-quick { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 2px; }
 .drawer.gd-drawer { width: min(560px, 96vw); }
 .drawer.aud-drawer { width: min(720px, 97vw); }
@@ -5793,6 +5799,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
           ['Webhooks de Meta', 'Callback URL, Verify token y App Secret: lo que Meta necesita para entregar mensajes.'],
           ['Envío y cuotas', 'Tope diario (80), lote por ejecución (20), etiqueta de Gmail y meta trimestral.'],
           ['Integraciones', 'USPS API Key, Meta App ID, Meta Verify Token y ZIP por defecto.'],
+          ['Mensajería Meta', 'Tokens de Messenger, Instagram y WhatsApp. Cada red necesita sus dos datos para quedar conectada; el botón <b>Guía de conexión paso a paso</b> explica campo por campo, cómo se guarda, cómo se conecta el webhook y cómo probar.'],
           ['Remitente de las guías', 'Datos que se imprimen en la etiqueta 4×6: nombre, dirección, ciudad-ZIP, teléfono y correo.'],
           ['Procesos automáticos', 'Activa o desactiva la cola de correos (5 min) y la sincronización de respuestas (15 min).'],
           ['Datos', 'Regenerar icono, recargar demo y vaciar los datos locales.'],
@@ -5807,6 +5814,84 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
         { type: 'tip', text: 'Antes de pasar a modo real, pulsa <b>Probar</b> en el bloque Webhooks: valida el Verify Token y la firma sin esperar a Meta.' }
       ],
       quick: [{ route: 'dashboard', label: 'Volver al inicio' }]
+    },
+
+    conexionMeta: {
+      title: 'Conectar Messenger, Instagram y WhatsApp',
+      icon: 'hub',
+      kicker: 'Guía de conexión · Mensajería Meta',
+      intro: 'Esta guía deja las tres redes enviando mensajes a <b>Conversaciones</b> y permitiendo responder ' +
+        'desde el CRM. Son cuatro partes: llenar los campos, guardar, conectar el webhook en Meta y probar.',
+      blocks: [
+        { type: 'note', text: 'Lo que necesitas antes de empezar: una <b>app en Meta for Developers</b> (tipo Business), ' +
+          'una <b>página de Facebook</b>, una <b>cuenta de Instagram profesional</b> vinculada a esa página y un ' +
+          '<b>número de WhatsApp Cloud API</b>. Todo sale de la misma app.' },
+
+        { type: 'terms', title: 'Qué va en cada campo (Ajustes → Mensajería Meta)', items: [
+          ['Meta App Secret (firma del webhook)',
+            'Meta for Developers → tu app → Configuración → Básica → <b>Clave secreta de la app</b>. Se usa para validar la firma <code>X-Hub-Signature-256</code> de cada evento. Sin él el CRM acepta eventos sin verificar.'],
+          ['Facebook Page ID',
+            'ID <b>numérico</b> de la página (no el nombre ni el @usuario). Sale en Configuración de la página → Información de la página, o con <code>GET /me/accounts</code>.'],
+          ['Page Access Token (Messenger)',
+            'Token <b>de página</b>, no de usuario. Messenger → Configuración → Tokens de acceso, o con <code>GET /{page-id}?fields=access_token</code>. Sirve para responder Messenger y para enriquecer los Lead Ads.'],
+          ['Instagram Business Account ID',
+            'ID <b>numérico</b> de la cuenta profesional de Instagram, no el @usuario. Se obtiene con <code>GET /{page-id}?fields=instagram_business_account</code>.'],
+          ['Instagram Access Token',
+            'Token con permisos <code>instagram_basic</code> e <code>instagram_manage_messages</code>, de la misma app y la misma página.'],
+          ['WhatsApp Phone Number ID',
+            'ID del número en WhatsApp Cloud API (WhatsApp → Configuración de la API). <b>No es el teléfono</b>: es un número largo que Meta asigna.'],
+          ['WhatsApp Access Token',
+            'Token con permiso <code>whatsapp_business_messaging</code>. Los tokens temporales de la pantalla de pruebas caducan a las 24 h: para producción usa un token de sistema.'],
+          ['Números autorizados para órdenes de la IA',
+            'Opcional. Solo estos números pueden darle órdenes al agente por WhatsApp. Cualquier otro número entra como conversación normal.']
+        ] },
+
+        { type: 'steps', title: 'Paso 1 · Guardar los campos', items: [
+          'Escribe o pega cada valor en su campo. No recortes los tokens: van completos, sin comillas ni espacios.',
+          'Pulsa <b>Guardar cambios</b> arriba a la derecha de Ajustes. Aparece el aviso de guardado.',
+          'Verifica la etiqueta de la tarjeta: pasa de <b>Sin tokens</b> a <b>Conectado</b> cuando el canal tiene sus dos datos.',
+          'Los valores quedan en la base del CRM (tabla <code>settings</code>) y solo los ve un usuario con permiso de Ajustes. Nunca se muestran en el código de la página.'
+        ] },
+
+        { type: 'steps', title: 'Paso 2 · Conectar el webhook (una sola vez)', items: [
+          'En Ajustes → <b>Webhooks de Meta</b>, copia el <b>Verify Token</b>. Si está vacío, escríbelo (cualquier palabra secreta) y guarda.',
+          'En Meta for Developers → tu app → <b>Webhooks</b> → Messenger: Callback URL <code>https://crmluxegrip.online/api/webhooks/meta</code> y pega el mismo Verify Token. Pulsa <b>Verificar y guardar</b>.',
+          'Suscribe los campos: en Messenger marca <b>messages</b>, <b>messaging_postbacks</b> y <b>message_reads</b>; en Instagram marca <b>messages</b>.',
+          'En WhatsApp → Configuración: misma Callback URL y el mismo Verify Token, y suscribe el campo <b>messages</b>.',
+          'Vuelve a Ajustes → Webhooks y pulsa <b>Probar</b>: valida el Verify Token y la firma sin esperar a que Meta envíe algo.'
+        ] },
+
+        { type: 'steps', title: 'Paso 3 · Suscribir cada canal a la app', items: [
+          'Sin este paso Meta <b>no entrega ningún evento</b>, aunque todo diga “configurado”.',
+          'Página (Messenger): <code>POST /{page-id}/subscribed_apps?subscribed_fields=messages,messaging_postbacks</code> con el Page Access Token.',
+          'Instagram: la cuenta profesional se suscribe al recibir mensajes por la misma página; confirma con <code>GET /{page-id}/subscribed_apps</code>.',
+          'WhatsApp: <code>POST /{waba-id}/subscribed_apps</code> con el token de WhatsApp.'
+        ] },
+
+        { type: 'steps', title: 'Paso 4 · Probar', items: [
+          '<b>Prueba sin salir del CRM:</b> Conversaciones → botón <b>Webhook</b> → <b>Simular mensaje</b>. Debe aparecer una conversación nueva con el canal que elegiste.',
+          '<b>Prueba de estado:</b> en Conversaciones, el panel del hilo muestra si el canal tiene credenciales. Si dice “Sin credenciales de …”, falta un token de ese canal.',
+          '<b>Prueba real:</b> pon el CRM en <b>modo real</b> (Ajustes → Modo de operación) y escribe desde tu celular o desde otra cuenta. En segundos el hilo debe salir en Conversaciones con el contador de no leídos.',
+          '<b>Prueba de respuesta:</b> contesta desde el CRM y confirma que llega al teléfono o a la bandeja de la red. Si falla, el aviso rojo dice exactamente qué rechazó Meta.',
+          '<b>Bitácora:</b> Integraciones → tarjeta de eventos muestra cada entrega, si la firma era válida y si iba marcada como simulada.'
+        ] },
+
+        { type: 'warn', text: '<b>Modo simulación vs. modo real.</b> En simulación los eventos se guardan como prueba y ' +
+          '<b>no sale ningún mensaje</b> a Meta. Para hablar con clientes de verdad hay que pasar a modo real en ' +
+          'Ajustes → Modo de operación.' },
+
+        { type: 'terms', title: 'Errores típicos y qué significan', items: [
+          ['Código 190 · Invalid OAuth access token', 'El token está mal copiado, es de otra app o caducó. Genera uno nuevo y guárdalo.'],
+          ['Código 10 o subcódigo 2018278', 'Pasaron más de 24 h desde el último mensaje del cliente: Meta solo permite responder con una plantilla aprobada.'],
+          ['Verificación del webhook rechazada', 'El Verify Token de Meta no coincide con el de Ajustes, o el App Secret está vacío.'],
+          ['Llega el evento pero no aparece la conversación', 'El campo <b>messages</b> no está suscrito o falta la suscripción del canal a la app (paso 3).'],
+          ['Todo “configurado” y no entra nada', 'El CRM está en modo simulación, o el número de WhatsApp es de prueba y solo entrega a destinatarios registrados.']
+        ] },
+
+        { type: 'tip', text: 'Cada red se prueba por separado con el filtro de canal de Conversaciones ' +
+          '(Todos · Messenger · Instagram · WhatsApp). Si una entra y otra no, el problema es de esa red, no del webhook.' }
+      ],
+      quick: [{ route: 'settings', label: 'Ir a Ajustes' }, { route: 'chats', label: 'Abrir Conversaciones' }]
     }
   };
 
@@ -5862,7 +5947,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
       : '';
     return '<div class="gd-head">' +
         '<span class="gd-icon">' + App.icon(g.icon || 'menu_book') + '</span>' +
-        '<div><div class="gd-kicker">Guía de esta pantalla</div>' +
+        '<div><div class="gd-kicker">' + (g.kicker || 'Guía de esta pantalla') + '</div>' +
           '<div class="gd-title">' + g.title + '</div></div>' +
       '</div>' +
       '<p class="gd-intro">' + g.intro + '</p>' +
@@ -5872,9 +5957,15 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
 
   function openGuide(route) {
     var key = route && GUIDES[route] ? route : 'dashboard';
-    var g = GUIDES[key];
     markSeen(key);
     updateDot();
+    showGuide(key);
+  }
+
+  /* Guías que no cuelgan de una ruta (por ejemplo la conexión con Meta). */
+  function showGuide(key) {
+    var g = GUIDES[key];
+    if (!g) return;
     App.drawer({
       title: 'Guía · ' + g.title,
       body: guideBody(g),
@@ -5883,6 +5974,8 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
     var panel = document.querySelector('.drawer');
     if (panel) panel.classList.add('gd-drawer');
   }
+
+  App.openGuideTopic = function (key) { showGuide(key); };
 
   function openWelcome() {
     try { if (localStorage.getItem('lgcrm.guide.welcome') === '1') return; } catch (e) { return; }
@@ -18132,9 +18225,20 @@ var qrcode = function() {
       var qPct = Math.min(100, Math.round((q.used / (q.cap || 1)) * 100));
       var hookUrl = location.origin + '/api/webhooks/meta';
 
-      function field(label, name, value, type, extra) {
+      /* Estado por canal: cada red se conecta con sus dos datos. */
+      var metaCanales = [
+        ['Messenger', Boolean(s.meta_page_id && s.meta_page_token), 'chat'],
+        ['Instagram', Boolean(s.ig_account_id && s.ig_token), 'photo_camera'],
+        ['WhatsApp', Boolean(s.wa_phone_id && s.wa_token), 'forum']
+      ].map(function (c) {
+        return App.badge(c[0] + (c[1] ? ' ✓' : ' · sin token'), c[1] ? 'success' : 'neutral', c[2]);
+      }).join('');
+
+      function field(label, name, value, type, extra, hint) {
         return '<label class="field"><span>' + App.esc(label) + '</span>' +
-          '<input type="' + (type || 'text') + '" name="' + name + '" value="' + App.esc(value === undefined ? '' : value) + '" ' + (extra || '') + '></label>';
+          '<input type="' + (type || 'text') + '" name="' + name + '" value="' + App.esc(value === undefined ? '' : value) + '" ' + (extra || '') + '>' +
+          (hint ? '<small class="xs muted" style="line-height:1.35">' + App.esc(hint) + '</small>' : '') +
+          '</label>';
       }
 
       return '' +
@@ -18293,17 +18397,27 @@ var qrcode = function() {
             '<div class="card">' +
               '<div class="card-head" style="margin-bottom:12px"><div><h3 class="card-title">Mensajería Meta</h3>' +
                 '<p class="card-sub">Tokens para leer y responder Messenger, Instagram y WhatsApp</p></div>' +
-                App.badge((s.meta_page_token && s.wa_token) ? 'Conectado' : 'Sin tokens',
-                  (s.meta_page_token && s.wa_token) ? 'success' : 'neutral', 'forum') + '</div>' +
+                '<div class="flex" style="gap:6px;flex-wrap:wrap">' +
+                  metaCanales + '</div></div>' +
+              '<button type="button" class="btn btn-ghost btn-sm" data-act="meta-conexion-guia" style="margin-bottom:12px">' +
+                App.icon('menu_book') + 'Guía de conexión paso a paso</button>' +
               '<div class="flex-col" style="gap:12px">' +
-                field('Meta App Secret (firma del webhook)', 'meta_app_secret', s.meta_app_secret) +
-                field('Facebook Page ID', 'meta_page_id', s.meta_page_id) +
-                field('Page Access Token (Messenger)', 'meta_page_token', s.meta_page_token) +
-                field('Instagram Business Account ID', 'ig_account_id', s.ig_account_id) +
-                field('Instagram Access Token', 'ig_token', s.ig_token) +
-                field('WhatsApp Phone Number ID', 'wa_phone_id', s.wa_phone_id) +
-                field('WhatsApp Access Token', 'wa_token', s.wa_token) +
-                field('Números autorizados para órdenes de la IA', 'wa_command_phones', s.wa_command_phones, 'text', 'placeholder="+1 713 555 0188, +1 512 555 0100"') +
+                field('Meta App Secret (firma del webhook)', 'meta_app_secret', s.meta_app_secret, 'text', '',
+                  'Configuración → Básica → Clave secreta de la app. Valida la firma de cada evento.') +
+                field('Facebook Page ID', 'meta_page_id', s.meta_page_id, 'text', '',
+                  'ID numérico de la página, no el nombre ni el @usuario.') +
+                field('Page Access Token (Messenger)', 'meta_page_token', s.meta_page_token, 'text', '',
+                  'Token de página. Responde Messenger y enriquece los Lead Ads.') +
+                field('Instagram Business Account ID', 'ig_account_id', s.ig_account_id, 'text', '',
+                  'ID numérico de la cuenta profesional, no el @usuario.') +
+                field('Instagram Access Token', 'ig_token', s.ig_token, 'text', '',
+                  'Necesita instagram_basic e instagram_manage_messages.') +
+                field('WhatsApp Phone Number ID', 'wa_phone_id', s.wa_phone_id, 'text', '',
+                  'ID del número en WhatsApp Cloud API. No es el teléfono.') +
+                field('WhatsApp Access Token', 'wa_token', s.wa_token, 'text', '',
+                  'Con whatsapp_business_messaging. Los tokens de prueba caducan a las 24 h.') +
+                field('Números autorizados para órdenes de la IA', 'wa_command_phones', s.wa_command_phones, 'text', 'placeholder="+1 713 555 0188, +1 512 555 0100"',
+                  'Opcional. Solo estos números pueden darle órdenes al agente.') +
               '</div>' +
               '<div class="banner info" style="margin-top:12px">' + App.icon('info') +
                 '<div>Los mensajes entrantes llegan solos por el webhook. La URL para pegarla en Meta está en Conversaciones → Webhook.</div></div>' +
@@ -18623,6 +18737,10 @@ var qrcode = function() {
       el.disabled = false;
       App.toast(err.message || 'No se pudo enviar la prueba', 'err');
     });
+  });
+
+  App.on('meta-conexion-guia', function () {
+    if (typeof App.openGuideTopic === 'function') App.openGuideTopic('conexionMeta');
   });
 
   App.on('save-settings', function (el) {
