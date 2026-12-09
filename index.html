@@ -6115,6 +6115,161 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
           'que se abre desde Ajustes → Mensajería Meta.' }
       ],
       quick: [{ route: 'settings', label: 'Ir a Ajustes' }, { route: 'integrations', label: 'Abrir Integraciones' }]
+    },
+
+    timeline: {
+      title: 'Cronograma',
+      icon: 'calendar_month',
+      intro: 'El calendario jornal de la operación: qué se entrega, qué se produce y qué se creó cada día. ' +
+        'Es la pantalla para responder “¿qué sale esta semana?” sin abrir pedido por pedido.',
+      blocks: [
+        { type: 'terms', title: 'Los cuatro indicadores', items: [
+          ['Próximos 7 días', 'Entregas programadas en la semana que viene.'],
+          ['Atrasadas', 'Envíos con fecha de entrega pasada y sin entregar. Si está en rojo, hay que actuar hoy.'],
+          ['En tránsito', 'Paquetes que ya salieron y están en camino.'],
+          ['Pedidos activos', 'Pedidos en producción o pendientes de despacho.']
+        ] },
+        { type: 'terms', title: 'Qué muestra el calendario', items: [
+          ['Entregas', 'La fecha de entrega de cada envío. Es la vista por defecto.'],
+          ['Pedidos', 'La fecha prometida del pedido de producción.'],
+          ['Creación', 'El día en que se registró el pedido: sirve para medir carga de trabajo.']
+        ] },
+        { type: 'steps', title: 'Revisar la semana', items: [
+          'Pulsa <b>Entregas</b>, <b>Pedidos</b> o <b>Creación</b> según lo que quieras ver: el calendario se repinta al instante.',
+          'Muévete con las flechas del mes o vuelve con <b>Hoy</b>.',
+          'Haz clic en un día para ver la lista de lo que cae ahí.',
+          'Desde cada registro abres el pedido o el envío con su detalle completo.',
+          'Empieza la revisión por las <b>Atrasadas</b>: son las que cuestan dinero al cliente.'
+        ] },
+        { type: 'warn', text: 'Un pedido solo aparece en el calendario si tiene fecha. Si registras pedidos sin fecha de entrega, ' +
+          'no saldrán aquí: completa la fecha en el pedido.' },
+        { type: 'tip', text: 'Con la vista <b>Creación</b> detectas los picos de trabajo: si un día entraron 20 pedidos y la ' +
+          'bodega despacha 5 por día, la entrega se va a atrasar.' }
+      ],
+      quick: [{ route: 'inventory', label: 'Ir a Pedidos' }]
+    },
+
+    warehouse: {
+      title: 'Bodega',
+      icon: 'warehouse',
+      intro: 'La sede desde la que se despacha, la numeración de las guías y cuántos paquetes están en custodia. ' +
+        'El alcance de este CRM es de <b>una sola sede</b>: aquí se administra esa sede.',
+      blocks: [
+        { type: 'terms', title: 'Qué controla cada bloque', items: [
+          ['Sede', 'Nombre, dirección, contacto, horario y capacidad de la bodega. La dirección se usa en las etiquetas.'],
+          ['Prefijo de guía', 'Las primeras letras del número de guía. Con <b>LG</b>, las guías salen LG-00001, LG-00002…'],
+          ['Custodia actual', 'Paquetes que están físicamente en la bodega (registrados, alistados o despachados), separados por estado.'],
+          ['Ubicaciones internas', 'Zona, rack, nivel y capacidad. Sirven para saber dónde está guardado cada bulto.']
+        ] },
+        { type: 'steps', title: 'Configurar la sede', items: [
+          'Edita los campos de <b>Sede</b>: nombre y prefijo de guía son los importantes.',
+          'Completa dirección, ciudad, estado, ZIP, teléfono y correo: eso se imprime en la etiqueta.',
+          'Pon la <b>capacidad</b> real de paquetes si quieres controlar la ocupación.',
+          'Pulsa <b>Guardar sede</b>. El aviso confirma el cambio.',
+          'Verifica que las guías nuevas ya salgan con el prefijo que elegiste.'
+        ] },
+        { type: 'steps', title: 'Agregar ubicaciones internas', items: [
+          'En <b>Ubicaciones internas</b> escribe zona (por ejemplo <span class="mono">A</span>), rack, nivel y capacidad.',
+          'Pulsa <b>Agregar</b>: la ubicación aparece en la tabla al instante.',
+          'Para quitarla usa el botón de basura de su fila.'
+        ] },
+        { type: 'tip', text: 'La <b>custodia</b> se alimenta sola: cada cambio de estado de un envío mueve el contador. ' +
+          'Si el número no cuadra con lo que hay en el piso, es que un envío no se marcó como despachado o entregado.' }
+      ],
+      quick: [{ route: 'inventory', label: 'Ir a Pedidos' }, { route: 'reports', label: 'Ver Informes' }]
+    },
+
+    reports: {
+      title: 'Informes',
+      icon: 'summarize',
+      intro: 'El balance logístico: envíos por estado, bodega, cliente, transportista y período, con ingresos, ' +
+        'costos y margen. Es la pantalla para cerrar el mes y para exportar a contabilidad.',
+      blocks: [
+        { type: 'terms', title: 'Los filtros', items: [
+          ['Desde y Hasta', 'Rango de fechas del informe. Vacío = todo el histórico.'],
+          ['Estado', 'Filtra por estado del envío (en tránsito, entregado, devuelto…).'],
+          ['Bodega', 'Una sede concreta o todas.'],
+          ['Transportista', 'Por ejemplo <b>USPS</b>. Escribe el nombre tal como está en el envío.'],
+          ['Cliente', 'Nombre o ID de la cuenta.']
+        ] },
+        { type: 'steps', title: 'Generar el informe del mes', items: [
+          'Elige <b>Desde</b> y <b>Hasta</b> con el rango que vas a revisar.',
+          'Ajusta estado, bodega, transportista o cliente si necesitas un corte específico.',
+          'Pulsa <b>Generar</b>: el bloque de abajo se repinta con las cifras reales.',
+          'Revisa el <b>margen</b>: ingresos menos costos. Si un transportista sale en negativo, ese es el problema a revisar.',
+          'Exporta con <b>CSV</b> para Excel o con <b>PDF</b> para imprimir o enviar al cliente.'
+        ] },
+        { type: 'warn', text: 'El informe usa los <b>costos registrados</b> en cada envío. Si un envío no tiene costo cargado, ' +
+          'el margen sale más alto de lo real: revisa <b>Costos del envío</b> en el pedido.' },
+        { type: 'tip', text: 'Genera el mismo rango dos veces con filtros distintos y compara: así detectas qué cliente o ' +
+          'transportista se está comiendo el margen.' }
+      ],
+      quick: [{ route: 'warehouse', label: 'Ir a Bodega' }, { route: 'inventory', label: 'Ir a Pedidos' }]
+    },
+
+    imports: {
+      title: 'Importar CSV',
+      icon: 'upload_file',
+      intro: 'Carga masiva de clientes, envíos o prospectos desde un archivo. Tiene <b>vista previa</b> antes de ' +
+        'escribir, detecta duplicados y devuelve el reporte de las filas rechazadas.',
+      blocks: [
+        { type: 'terms', title: 'Qué significa cada control', items: [
+          ['Tipo de carga', 'Clientes y direcciones, Envíos o Prospectos. Cambia las columnas esperadas.'],
+          ['Plantilla', 'Descarga el CSV con los encabezados exactos. Es la forma segura de empezar.'],
+          ['Archivo CSV', 'El archivo a subir. También puedes pegar el contenido en el cuadro de texto.'],
+          ['Vista previa', 'Valida sin escribir nada: dice cuántas filas entran, cuáles se repiten y cuáles fallan.'],
+          ['Importar', 'Escribe de verdad en el CRM. Solo aparece si tienes permiso de edición.']
+        ] },
+        { type: 'steps', title: 'Importar sin romper nada', items: [
+          'Elige el <b>Tipo de carga</b> y pulsa <b>Plantilla</b> para descargar el formato.',
+          'Llena el CSV respetando los encabezados. Guarda en <b>UTF-8</b> para que las tildes no se rompan.',
+          'Sube el archivo con <b>Archivo CSV</b> o pega el texto en el cuadro.',
+          'Pulsa <b>Vista previa</b> y revisa el resultado: filas válidas, duplicadas y rechazadas con su motivo.',
+          'Corrige el archivo si hay rechazos y vuelve a previsualizar.',
+          'Cuando la vista previa esté limpia, pulsa <b>Importar</b> y revisa el reporte final.'
+        ] },
+        { type: 'warn', text: 'La importación <b>no se puede deshacer</b>. Hazla siempre después de una vista previa limpia, ' +
+          'y evita importar el mismo archivo dos veces: los duplicados se detectan por correo, teléfono o guía, pero ' +
+          'un archivo con datos distintos puede crear registros nuevos.' },
+        { type: 'tip', text: 'El tope es de <b>2.000 filas</b> por carga. Si tienes más, parte el archivo en bloques y ' +
+          'revisa la vista previa de cada uno.' }
+      ],
+      quick: [{ route: 'account', label: 'Ir a Cuentas 360°' }, { route: 'pipeline', label: 'Ir a Pipeline' }]
+    },
+
+    ia: {
+      title: 'Inteligencia artificial',
+      icon: 'auto_awesome',
+      intro: 'El cerebro del CRM: ordena las oportunidades por probabilidad real, resume historiales, escribe el ' +
+        'briefing del día y saca datos de documentos. Si no hay proveedor conectado, funciona con reglas deterministas.',
+      blocks: [
+        { type: 'terms', title: 'Qué hay en cada bloque', items: [
+          ['Oportunidades priorizadas', 'Todas las oportunidades ordenadas por <b>Score</b>, con valor, probabilidad y la siguiente acción sugerida.'],
+          ['Score', 'Nota de 0 a 100 calculada con los pesos: etapa, valor, probabilidad y urgencia.'],
+          ['Pesos del scoring', 'Cuánto pesa cada factor. Súbelos o bájalos y pulsa <b>Guardar</b>: el ranking cambia al instante.'],
+          ['Tokens del mes', 'Consumo de IA y el límite configurado. En 0 no hay tope.'],
+          ['Resumen diario', 'Briefing con lo que hay que atender hoy.'],
+          ['Resumen de cliente', 'Historial condensado de una cuenta concreta.'],
+          ['Extracción de documentos', 'Lee un adjunto y devuelve los datos en campos estructurados.']
+        ] },
+        { type: 'steps', title: 'Usar el panel cada mañana', items: [
+          'Abre <b>IA</b> y mira las tres primeras filas de <b>Oportunidades priorizadas</b>.',
+          'Revisa la columna <b>Próxima acción</b>: es la sugerencia concreta para mover la venta.',
+          'Si el orden no te cuadra, ajusta los <b>Pesos del scoring</b> y pulsa <b>Guardar</b>.',
+          'Pulsa <b>Generar resumen</b> en <b>Resumen diario</b> para tener el briefing del día.',
+          'Para un cliente puntual elige la cuenta en <b>Resumen de cliente</b> y pulsa <b>Generar</b>.'
+        ] },
+        { type: 'steps', title: 'Extraer datos de un documento', items: [
+          'Sube el documento en el pedido o en la conversación: el CRM le da un ID tipo <span class="mono">ATT-…</span>.',
+          'Pega ese ID en <b>Extracción de documentos</b> y pulsa <b>Extraer datos</b>.',
+          'El resultado sale como texto estructurado, listo para copiar a la cuenta o al pedido.'
+        ] },
+        { type: 'note', text: 'Sin proveedor de IA conectado, los resúmenes y la extracción usan reglas deterministas: ' +
+          'siguen funcionando, pero son más simples. Conecta una clave en Ajustes → Inteligencia artificial.' },
+        { type: 'tip', text: 'El <b>límite de tokens</b> es tu freno de gasto. Si llega al tope, las funciones de IA se ' +
+          'detienen y avisan: el resto del CRM sigue funcionando normal.' }
+      ],
+      quick: [{ route: 'settings', label: 'Conectar la IA' }, { route: 'pipeline', label: 'Ir a Pipeline' }]
     }
   };
 

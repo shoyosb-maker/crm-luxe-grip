@@ -180,6 +180,12 @@ guía y una ayuda corta bajo cada campo.
 Para abrir una guía de tema desde cualquier parte: `App.openGuideTopic('conexionUsps')`.
 En el HTML se hace con `data-act="open-guide-topic" data-topic="<clave>"`.
 
+**Cobertura de guías:** las 17 pantallas del menú tienen guía propia en `GUIDES`
+(dashboard, pipeline, timeline, account, quotes, inventory, warehouse, reports, imports,
+ia, inbox, chats, automations, analytics, integrations, users, settings). El botón **Guía**
+de la barra superior abre la de la pantalla actual y marca con un punto las que el usuario
+aún no ha leído.
+
 **Nota de alcance:** en la pantalla Integraciones, Stripe, Shopify y Sheets son tarjetas
 informativas: el CRM no tiene código para cobrar ni sincronizar catálogo. Solo Meta
 (Messenger, Instagram, WhatsApp, Lead Ads), USPS, Gmail y los proveedores de IA están
