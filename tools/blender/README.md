@@ -92,3 +92,14 @@ El clip en curso se puede leer en el DOM: `#ai-fab[data-clip]` (`Idle`, `Saludo`
 
 La URL del modelo lleva `?v=` para invalidar la caché del navegador cuando se reexporta el
 GLB (subir el número al cambiar el modelo).
+
+## 5. Esfera de vidrio del riel
+
+`6-crear-esfera-vidrio.py` genera el GLB ligero del indicador y una imagen de vista previa
+en `.work/`. El indicador actual del riel se dibuja con CSS y toma su color de la opción
+**Color de la esfera** en Apariencia. El GLB se conserva como recurso de referencia; la
+interfaz no necesita cargarlo para mostrar la esfera.
+
+```bash
+"C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" --background --python tools/blender/6-crear-esfera-vidrio.py
+```

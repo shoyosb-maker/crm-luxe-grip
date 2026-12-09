@@ -276,6 +276,23 @@ const server = http.createServer(async (req, res) => {
       return json(res, 401, { error: 'Sesión expirada. Vuelve a iniciar sesión.' });
     }
 
+    const avatarMatch = pathname.match(/^\/api\/avatars\/([A-Za-z0-9-]+)$/);
+    if (avatarMatch && req.method === 'GET') {
+      const target = users.findById(avatarMatch[1]);
+      if (!target || (!target.activo && !session.user.super)) {
+        return json(res, 404, { error: 'Foto de perfil no encontrada' });
+      }
+      const image = users.getAvatar(avatarMatch[1]);
+      if (!image) return json(res, 404, { error: 'Foto de perfil no encontrada' });
+      res.writeHead(200, {
+        'Content-Type': 'image/jpeg',
+        'Content-Length': image.length,
+        'Cache-Control': 'private, max-age=300',
+        'X-Content-Type-Options': 'nosniff'
+      });
+      return res.end(image);
+    }
+
     if (pathname.startsWith('/api/files/') && req.method === 'GET') {
       return serveFile(req, res, url);
     }

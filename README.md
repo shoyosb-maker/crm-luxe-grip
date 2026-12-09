@@ -40,8 +40,8 @@ Cada persona puede personalizar su propia plataforma sin afectar a las demás:
 
 - Botón **Paleta** en la barra lateral → panel **Apariencia**.
 - **Paletas listas**: Luxe (ámbar), Océano, Bosque, Rubí, Violeta y Grafito.
-- **Colores libres**: acento del menú, acento 2 y 3 (los usan las tarjetas KPI y las
-  etiquetas), fondo y tarjetas.
+- **Colores libres**: acento del menú, color de la esfera del riel, color del riel,
+  acentos 2 y 3 (tarjetas KPI y etiquetas), fondo y tarjetas.
 - **Tipografía**: Instrument Sans (por defecto), Inter, DM Sans, Sora, Manrope,
   IBM Plex Sans, Space Grotesk o la del sistema.
 - **Radio de las tarjetas**: de 0 a 28 px.

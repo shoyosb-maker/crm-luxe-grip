@@ -50,12 +50,14 @@ const THEME_FONTS = {
   system: 'system-ui, -apple-system, Segoe UI, sans-serif'
 };
 
-const THEME_COLOR_KEYS = ['acento', 'acento2', 'acento3', 'fondo', 'tarjeta', 'texto'];
+const THEME_COLOR_KEYS = ['acento', 'acento2', 'acento3', 'esfera', 'riel', 'fondo', 'tarjeta', 'texto'];
 
 const THEME_DEFAULT = {
   acento: '#FFC174',
   acento2: '#5DE6FF',
   acento3: '#56E5A9',
+  esfera: '#9DE4FF',
+  riel: '#11151D',
   fondo: '#10131A',
   tarjeta: '#1B1E25',
   tipografia: 'instrument',
@@ -212,6 +214,33 @@ function initialsOf(name) {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
+const MAX_AVATAR_BYTES = 350 * 1024;
+
+function validateAvatar(value) {
+  if (value === '' || value === null || value === undefined) return '';
+  if (typeof value !== 'string') {
+    const err = new Error('La foto de perfil no tiene un formato válido');
+    err.status = 400;
+    throw err;
+  }
+  const match = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
+  if (!match) {
+    const err = new Error('La foto de perfil debe ser una imagen JPG válida');
+    err.status = 400;
+    throw err;
+  }
+  const bytes = Buffer.from(match[1], 'base64');
+  if (bytes.toString('base64') !== match[1] ||
+      bytes.length < 4 || bytes.length > MAX_AVATAR_BYTES ||
+      bytes[0] !== 0xff || bytes[1] !== 0xd8 ||
+      bytes[bytes.length - 2] !== 0xff || bytes[bytes.length - 1] !== 0xd9) {
+    const err = new Error('La foto JPG está dañada o supera el límite de 350 KB');
+    err.status = 400;
+    throw err;
+  }
+  return value;
+}
+
 function toPublic(row) {
   if (!row) return null;
   const rol = String(row.rol || 'lectura');
@@ -230,7 +259,9 @@ function toPublic(row) {
     creado: row.creado || '',
     actualizado: row.actualizado || '',
     ultimo_acceso: row.ultimo_acceso || '',
-    avatar: initialsOf(row.nombre || row.usuario)
+    avatar: row.avatar
+      ? '/api/avatars/' + encodeURIComponent(row.id) + '?v=' + encodeURIComponent(row.actualizado || '')
+      : initialsOf(row.nombre || row.usuario)
   };
 }
 
@@ -293,6 +324,22 @@ function findById(id) {
 
 function findByUsername(usuario) {
   return rowByUsername(usuario);
+}
+
+function saveAvatar(userId, value) {
+  const row = rowById(userId);
+  if (!row) throw new Error('Usuario no encontrado');
+  const avatar = validateAvatar(value);
+  db.prepare('UPDATE users SET avatar = ?, actualizado = ? WHERE id = ?')
+    .run(avatar, new Date().toISOString(), row.id);
+  return toPublic(rowById(row.id));
+}
+
+function getAvatar(userId) {
+  const row = rowById(userId);
+  if (!row || !row.avatar) return null;
+  const avatar = validateAvatar(row.avatar);
+  return Buffer.from(avatar.slice(avatar.indexOf(',') + 1), 'base64');
 }
 
 /* Hash de relleno para que un usuario inexistente tarde lo mismo que uno real. */
@@ -620,5 +667,7 @@ module.exports = {
   THEME_DEFAULT,
   parseTheme,
   normalizeTheme,
-  saveTheme
+  saveTheme,
+  saveAvatar,
+  getAvatar
 };

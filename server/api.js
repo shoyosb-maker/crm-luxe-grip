@@ -6349,6 +6349,20 @@ function changePassword(payload, session) {
   return users.changePassword(payload || {}, session && session.user);
 }
 
+/** Cada usuario cambia su propia foto; el super usuario puede editar otras. */
+function saveUserAvatar(payload, session) {
+  const actor = session && session.user;
+  if (!actor) throw new Error('Sesión no válida');
+  const p = payload || {};
+  const targetId = String(p.userId || actor.id);
+  if (targetId !== String(actor.id) && !actor.super) {
+    const err = new Error('Solo puedes cambiar tu propia foto de perfil');
+    err.status = 403;
+    throw err;
+  }
+  return { ok: true, user: users.saveAvatar(targetId, p.avatar) };
+}
+
 /** Apariencia del usuario: se lee del usuario autenticado. */
 function userTheme(payload, session) {
   const actor = session && session.user;
@@ -6467,6 +6481,7 @@ module.exports = {
   deleteUser,
   resetUserPassword,
   changePassword,
+  saveUserAvatar,
   userTheme,
   saveUserTheme
 };
