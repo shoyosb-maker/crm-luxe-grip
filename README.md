@@ -45,8 +45,9 @@ Cada persona puede personalizar su propia plataforma sin afectar a las demás:
 - **Tipografía**: Instrument Sans (por defecto), Inter, DM Sans, Sora, Manrope,
   IBM Plex Sans, Space Grotesk o la del sistema.
 - **Radio de las tarjetas**: de 0 a 28 px.
-- En **Conversaciones**, el botón de paleta permite personalizar por separado
-  los mensajes enviados y recibidos; ambos colores se guardan en la cuenta.
+- En **Conversaciones**, el botón de paleta permite personalizar el tono glass
+  del contenedor y los mensajes enviados y recibidos; los colores se guardan
+  en la cuenta.
 - La vista previa se actualiza al instante; **Guardar** lo fija en la cuenta.
 - Se guarda en `users.tema` (JSON validado en el servidor: solo colores `#RRGGBB`,
   fuentes de la lista y radio entre 0 y 28) y viaja en `bootstrap.user.tema`, así que

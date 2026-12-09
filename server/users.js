@@ -52,7 +52,7 @@ const THEME_FONTS = {
 
 const THEME_COLOR_KEYS = [
   'acento', 'acento2', 'acento3', 'esfera', 'riel', 'fondo', 'tarjeta', 'texto',
-  'chatOutgoing', 'chatIncoming'
+  'chatSurface', 'chatOutgoing', 'chatIncoming'
 ];
 
 const THEME_DEFAULT = {
@@ -63,6 +63,7 @@ const THEME_DEFAULT = {
   riel: '#11151D',
   fondo: '#10131A',
   tarjeta: '#1B1E25',
+  chatSurface: '#42494F',
   chatOutgoing: '#1677FF',
   chatIncoming: '#E1E5EA',
   tipografia: 'instrument',

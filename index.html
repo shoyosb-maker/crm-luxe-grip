@@ -306,14 +306,14 @@ button { font-family: inherit; }
 }
 .chat-panel {
   display: flex; flex-direction: column; min-height: 460px; height: calc(100vh - 210px);
-  position: relative; overflow: hidden; border: 1px solid rgba(255, 255, 255, .13);
+  position: relative; overflow: hidden; border: 1px solid rgba(255, 255, 255, .16);
   border-radius: 24px;
   background:
-    radial-gradient(ellipse at 82% 72%, rgba(191, 140, 105, .2), transparent 48%),
-    radial-gradient(ellipse at 20% 28%, rgba(174, 187, 194, .18), transparent 50%),
-    linear-gradient(145deg, rgba(55, 60, 65, .88), rgba(16, 18, 21, .92));
-  -webkit-backdrop-filter: blur(26px) saturate(145%); backdrop-filter: blur(26px) saturate(145%);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, .34), inset 0 1px 0 rgba(255, 255, 255, .08);
+    radial-gradient(ellipse at 82% 72%, rgba(var(--chat-surface-rgb), .4), transparent 52%),
+    radial-gradient(ellipse at 20% 28%, rgba(255, 255, 255, .1), transparent 52%),
+    linear-gradient(145deg, rgba(var(--chat-surface-rgb), .72), rgba(var(--chat-surface-rgb), .38));
+  -webkit-backdrop-filter: blur(30px) saturate(160%); backdrop-filter: blur(30px) saturate(160%);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, .34), inset 0 1px 0 rgba(255, 255, 255, .12);
 }
 button.chat-mobile-back { display: none; }
 .chat-panel.empty-panel {
@@ -391,10 +391,13 @@ button.chat-mobile-back { display: none; }
 }
 .chat-color-preview {
   display: flex; flex-direction: column; gap: 8px; margin-top: 14px; padding: 12px;
-  border: 1px solid rgba(255, 255, 255, .12); border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, .16); border-radius: 16px;
   background:
-    radial-gradient(ellipse at 85% 80%, rgba(191, 140, 105, .18), transparent 55%),
-    linear-gradient(145deg, rgba(55, 60, 65, .8), rgba(16, 18, 21, .9));
+    radial-gradient(ellipse at 82% 72%, rgba(var(--chat-surface-rgb), .4), transparent 52%),
+    radial-gradient(ellipse at 20% 28%, rgba(255, 255, 255, .1), transparent 52%),
+    linear-gradient(145deg, rgba(var(--chat-surface-rgb), .72), rgba(var(--chat-surface-rgb), .38));
+  -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12);
 }
 .chat-color-preview .chat-bubble { width: fit-content; max-width: 82%; }
 
@@ -4477,7 +4480,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
     acento: '#FFC174', acento2: '#5DE6FF', acento3: '#56E5A9',
     esfera: '#9DE4FF', riel: '#11151D',
     fondo: '#10131A', tarjeta: '#1B1E25', tipografia: 'instrument', radio: 22,
-    chatOutgoing: '#1677FF', chatIncoming: '#E1E5EA'
+    chatSurface: '#42494F', chatOutgoing: '#1677FF', chatIncoming: '#E1E5EA'
   };
   var THEME_PRESETS = [
     { key: 'luxe', label: 'Luxe (ámbar)', acento: '#FFC174', acento2: '#5DE6FF', acento3: '#56E5A9', esfera: '#9DE4FF', riel: '#11151D', fondo: '#10131A', tarjeta: '#1B1E25' },
@@ -4548,6 +4551,8 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
       set('--chat-incoming', th.chatIncoming);
       set('--chat-incoming-rgb', themeTriple(th.chatIncoming));
       set('--chat-incoming-text', themeOn(th.chatIncoming));
+      set('--chat-surface', th.chatSurface);
+      set('--chat-surface-rgb', themeTriple(th.chatSurface));
       set('--secondary', th.acento2);
       set('--secondary-rgb', themeTriple(th.acento2));
       set('--on-secondary', themeOn(th.acento2));
@@ -16819,6 +16824,7 @@ var qrcode = function() {
       tarjeta: values.tarjeta,
       tipografia: values.tipografia,
       radio: Number(values.radio),
+      chatSurface: current.chatSurface,
       chatOutgoing: current.chatOutgoing,
       chatIncoming: current.chatIncoming
     };
@@ -16920,8 +16926,10 @@ var qrcode = function() {
     App.modal({
       title: 'Colores de Conversaciones',
       size: 'sm',
-      body: '<div class="xs muted" style="margin-bottom:12px">Personaliza los mensajes enviados y recibidos. Los colores se guardan en tu usuario y se aplican a todas tus conversaciones.</div>' +
+      body: '<div class="xs muted" style="margin-bottom:12px">Personaliza el tono glass del contenedor y los colores de los mensajes. Se guardan en tu usuario y se aplican a todas tus conversaciones.</div>' +
         '<form id="chat-colors-form" class="chat-color-form">' +
+          '<label class="theme-color"><span>Contenedor glass</span>' +
+            '<input type="color" name="chatSurface" value="' + App.esc(actual.chatSurface) + '"></label>' +
           '<label class="theme-color"><span>Mensajes enviados</span>' +
             '<input type="color" name="chatOutgoing" value="' + App.esc(actual.chatOutgoing) + '"></label>' +
           '<label class="theme-color"><span>Mensajes recibidos</span>' +
@@ -16949,6 +16957,7 @@ var qrcode = function() {
     if (!chatForm) return;
     var values = App.formValues(chatForm);
     App.theme.apply(Object.assign({}, App.theme.current || App.THEME_DEFAULT, {
+      chatSurface: values.chatSurface,
       chatOutgoing: values.chatOutgoing,
       chatIncoming: values.chatIncoming
     }));
