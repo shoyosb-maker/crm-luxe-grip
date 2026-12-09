@@ -46,8 +46,9 @@ Cada persona puede personalizar su propia plataforma sin afectar a las demás:
   IBM Plex Sans, Space Grotesk o la del sistema.
 - **Radio de las tarjetas**: de 0 a 28 px.
 - En **Conversaciones**, el botón de paleta permite personalizar el tono glass
-  translúcido del contenedor (dejando ver el fondo) y los mensajes enviados y
-  recibidos; los colores se guardan en la cuenta.
+  translúcido del contenedor y las tarjetas de conversaciones, dejando ver el
+  fondo; también permite personalizar los mensajes enviados y recibidos. Los
+  colores se guardan en la cuenta.
 - La vista previa se actualiza al instante; **Guardar** lo fija en la cuenta.
 - Se guarda en `users.tema` (JSON validado en el servidor: solo colores `#RRGGBB`,
   fuentes de la lista y radio entre 0 y 28) y viaja en `bootstrap.user.tema`, así que
