@@ -201,26 +201,32 @@
       <li><a href="#intro"><span class="num">1</span>Qué es y cómo se abre</a></li>
       <li><a href="#interfaz"><span class="num">2</span>La pantalla y sus partes</a></li>
     </ol>
-    <h2>Las 11 vistas</h2>
+    <h2>Las 17 vistas</h2>
     <ol>
       <li><a href="#dashboard"><span class="num">3</span>Centro de mando</a></li>
       <li><a href="#pipeline"><span class="num">4</span>Pipeline</a></li>
-      <li><a href="#cuentas"><span class="num">5</span>Cuentas 360°</a></li>
-      <li><a href="#cotizaciones"><span class="num">6</span>Cotizaciones</a></li>
-      <li><a href="#inventario"><span class="num">7</span>Pedidos y envíos</a></li>
-      <li><a href="#bandeja"><span class="num">8</span>Bandeja IA</a></li>
-      <li><a href="#chats"><span class="num">9</span>Conversaciones</a></li>
-      <li><a href="#automatizaciones"><span class="num">10</span>Automatizaciones</a></li>
-      <li><a href="#equipo"><span class="num">11</span>Equipo y metas</a></li>
-      <li><a href="#integraciones"><span class="num">12</span>Integraciones</a></li>
-      <li><a href="#ajustes"><span class="num">13</span>Ajustes</a></li>
+      <li><a href="#cronograma"><span class="num">5</span>Cronograma</a></li>
+      <li><a href="#cuentas"><span class="num">6</span>Cuentas 360°</a></li>
+      <li><a href="#cotizaciones"><span class="num">7</span>Cotizaciones</a></li>
+      <li><a href="#inventario"><span class="num">8</span>Pedidos y envíos</a></li>
+      <li><a href="#bodega"><span class="num">9</span>Bodega</a></li>
+      <li><a href="#informes"><span class="num">10</span>Informes</a></li>
+      <li><a href="#importar"><span class="num">11</span>Importar CSV</a></li>
+      <li><a href="#ia"><span class="num">12</span>Inteligencia artificial</a></li>
+      <li><a href="#bandeja"><span class="num">13</span>Bandeja IA</a></li>
+      <li><a href="#chats"><span class="num">14</span>Conversaciones</a></li>
+      <li><a href="#automatizaciones"><span class="num">15</span>Automatizaciones</a></li>
+      <li><a href="#equipo"><span class="num">16</span>Equipo y metas</a></li>
+      <li><a href="#integraciones"><span class="num">17</span>Integraciones</a></li>
+      <li><a href="#usuarios"><span class="num">18</span>Usuarios</a></li>
+      <li><a href="#ajustes"><span class="num">19</span>Ajustes</a></li>
     </ol>
     <h2>Practicar</h2>
     <ol>
-      <li><a href="#recorridos"><span class="num">14</span>Recorridos paso a paso</a></li>
-      <li><a href="#problemas"><span class="num">15</span>Mensajes y problemas</a></li>
-      <li><a href="#glosario"><span class="num">16</span>Glosario</a></li>
-      <li><a href="#datos"><span class="num">17</span>Dónde se guarda todo</a></li>
+      <li><a href="#recorridos"><span class="num">20</span>Recorridos paso a paso</a></li>
+      <li><a href="#problemas"><span class="num">21</span>Mensajes y problemas</a></li>
+      <li><a href="#glosario"><span class="num">22</span>Glosario</a></li>
+      <li><a href="#datos"><span class="num">23</span>Dónde se guarda todo</a></li>
     </ol>
     <p class="toc-foot">Luxe Grip &amp; Cattle Brand<br>Versión 1.0.0 · Guía interna de operación</p>
   </nav>
@@ -232,8 +238,8 @@
       <p>Todo lo que hay en pantalla, para qué sirve, qué significa cada dato y en qué orden se hace. Pensado para que una persona nueva pueda operar el CRM sin preguntar.</p>
       <p style="margin-top:10px">La misma información vive dentro de la aplicación: el botón <b>Guía</b> de cada pantalla la explica en el momento.</p>
       <div class="meta">
-        <span>11 vistas</span>
-        <span>17 secciones</span>
+        <span>17 vistas</span>
+        <span>23 secciones</span>
         <span>Capturas reales del sistema</span>
         <span>Sin conocimientos técnicos</span>
       </div>
@@ -257,7 +263,7 @@
 
       <h3>Dos ideas que se repiten</h3>
       <div class="cards">
-        <div class="mini"><b>Todo se guarda solo</b><span>Cada acción (mover una tarjeta, registrar un pedido, crear un envío) se escribe al instante en la hoja de cálculo del CRM. No existe el botón “guardar todo”.</span></div>
+        <div class="mini"><b>Todo se guarda solo</b><span>Cada acción (mover una tarjeta, registrar un pedido, crear un envío) se escribe al instante en el servidor del CRM y la ve todo el equipo. No existe el botón “guardar todo”.</span></div>
         <div class="mini"><b>Todo se confirma con un aviso</b><span>Abajo a la derecha aparece un mensaje corto: verde si salió bien, ámbar si falta algo, rojo si hubo un error con su explicación.</span></div>
       </div>
 
@@ -431,7 +437,47 @@
       </table>
       <p>Al guardar, el sistema asigna la secuencia de bienvenida y calcula el score predictivo. La oportunidad aparece en su columna y el CRM salta al Pipeline.</p>
 
-      <h2 class="sec" id="cuentas"><span class="n">5.</span> Cuentas 360°</h2>
+      <h2 class="sec" id="cronograma"><span class="n">5.</span> Cronograma</h2>
+      <p class="lead">El calendario de la operación: qué se entrega, qué se produce y qué se registró cada día. Responde “¿qué sale esta semana?” sin abrir pedido por pedido.</p>
+      <figure>
+        <a href="img/timeline.png" target="_blank" rel="noopener" title="Abrir la imagen a tamaño completo"><img src="img/timeline.png" alt="Cronograma"></a>
+        <figcaption>Cronograma: los cuatro indicadores arriba, el selector Entregas / Pedidos / Creación y el calendario del mes.</figcaption>
+      </figure>
+
+      <h3>Los cuatro indicadores</h3>
+      <table>
+        <thead><tr><th>Indicador</th><th>Qué mide</th></tr></thead>
+        <tbody>
+          <tr><td><b>Próximos 7 días</b></td><td>Entregas programadas en la semana que viene.</td></tr>
+          <tr><td><b>Atrasadas</b></td><td>Envíos con fecha de entrega pasada y sin entregar. Si el número está en rojo, hay que actuar hoy.</td></tr>
+          <tr><td><b>En tránsito</b></td><td>Paquetes que ya salieron y están en camino.</td></tr>
+          <tr><td><b>Pedidos activos</b></td><td>Pedidos en producción o pendientes de despacho.</td></tr>
+        </tbody>
+      </table>
+
+      <h3>Qué muestra el calendario</h3>
+      <p>El selector de arriba a la derecha cambia la fecha que se pinta en cada día:</p>
+      <table>
+        <thead><tr><th>Vista</th><th>Qué fecha usa</th></tr></thead>
+        <tbody>
+          <tr><td><b>Entregas</b></td><td>La fecha de entrega de cada envío. Es la vista por defecto.</td></tr>
+          <tr><td><b>Pedidos</b></td><td>La fecha comprometida del pedido de producción.</td></tr>
+          <tr><td><b>Creación</b></td><td>El día en que se registró el pedido: sirve para medir carga de trabajo.</td></tr>
+        </tbody>
+      </table>
+
+      <h4>Paso a paso</h4>
+      <ol class="steps">
+        <li>Elige <b>Entregas</b>, <b>Pedidos</b> o <b>Creación</b>: el calendario se repinta al instante.</li>
+        <li>Muévete con las flechas del mes o vuelve al día de hoy con <b>Hoy</b>.</li>
+        <li>Haz clic en un día para ver, abajo, la lista de lo que cae en esa fecha.</li>
+        <li>Abre cualquier registro para llegar al pedido o al envío con su detalle completo.</li>
+        <li>Empieza siempre por las <b>Atrasadas</b>: son las que cuestan dinero al cliente.</li>
+      </ol>
+      <div class="note"><b>Un pedido sin fecha no aparece</b> Si registras pedidos sin fecha de entrega comprometida, no saldrán en el calendario. Completa la fecha en la ficha del pedido.</div>
+      <div class="tip"><b>Detectar picos de trabajo</b> Con la vista <b>Creación</b> ves cuántos pedidos entraron cada día. Si un día entraron 20 y la bodega despacha 5 por día, esa entrega se va a atrasar.</div>
+
+      <h2 class="sec" id="cuentas"><span class="n">6.</span> Cuentas 360°</h2>
       <p class="lead">La ficha completa de un cliente. Aquí se entiende la relación antes de llamar.</p>
       <figure>
         <a href="img/account.png" target="_blank" rel="noopener" title="Abrir la imagen a tamaño completo"><img src="img/account.png" alt="Cuenta 360 grados"></a>
@@ -475,7 +521,7 @@
 
       <div class="tip"><b>Antes de una llamada</b> Abre la cuenta → pestaña Contactos para ver quién decide y su postura → lee la línea de tiempo (lo último que pasó) → mira el copiloto (qué sugiere) → registra la llamada al terminar.</div>
 
-      <h2 class="sec" id="cotizaciones"><span class="n">6.</span> Cotizaciones</h2>
+      <h2 class="sec" id="cotizaciones"><span class="n">7.</span> Cotizaciones</h2>
       <p class="lead">Propuestas armadas con los pedidos, descuento controlado, envío y firma.</p>
       <figure>
         <a href="img/quotes.png" target="_blank" rel="noopener" title="Abrir la imagen a tamaño completo"><img src="img/quotes.png" alt="Cotizaciones"></a>
@@ -523,7 +569,7 @@
 
       <div class="note"><b>Regla de descuento</b> Hasta 12% se aprueba solo. De 12% en adelante el sistema lo marca como “requiere aprobación” y el margen se revisa contra el 68% mínimo antes de firmar.</div>
 
-      <h2 class="sec" id="inventario"><span class="n">7.</span> Pedidos y envíos</h2>
+      <h2 class="sec" id="inventario"><span class="n">8.</span> Pedidos y envíos</h2>
       <p class="lead">Cuatro pestañas: los pedidos personalizados con su boceto y su material, la galería de bocetos, los materiales a preparar y la torre de envíos con sus guías.</p>
       <figure>
         <a href="img/inventory.png" target="_blank" rel="noopener" title="Abrir la imagen a tamaño completo"><img src="img/inventory.png" alt="Pedidos"></a>
@@ -549,7 +595,7 @@
         <li>Pulsa <b>Registrar pedido</b>.</li>
         <li>Elige la <b>cuenta existente</b> (se llenan cliente y contacto) o escribe el nombre de un cliente nuevo.</li>
         <li>Escribe <b>qué se va a crear</b>, el <b>material</b> en el que se va a hacer (con sugerencias o texto libre), el detalle (medidas, color, grabado), la cantidad y el precio.</li>
-        <li>Sube el <b>boceto o una foto</b> del diseño con “Subir imagen o foto del boceto”. La imagen se comprime en el navegador y se guarda en Drive.</li>
+        <li>Sube el <b>boceto o una foto</b> del diseño con “Subir imagen o foto del boceto”. La imagen se comprime en el navegador y se guarda en el servidor del CRM.</li>
         <li>Define la <b>entrega comprometida</b>, la prioridad y el estado inicial.</li>
         <li>Pulsa <b>Registrar pedido</b>.</li>
       </ol>
@@ -560,7 +606,7 @@
 
       <h3>Pestaña Bocetos</h3>
       <p>La galería de las imágenes que aprobaron los clientes. Cada tarjeta muestra el boceto, el número de pedido, el estado, el producto, el cliente, el material y la cantidad. Haz clic en una tarjeta y se abre la ficha del pedido.</p>
-      <div class="note"><b>Dónde viven las imágenes</b> Los bocetos se guardan en Google Drive (carpeta “Luxe Grip CRM · Pedidos personalizados”) y quedan ligados a la ficha del pedido. Si un pedido no tiene imagen, aparece en la lista principal con el ícono de dibujo.</div>
+      <div class="note"><b>Dónde viven las imágenes</b> Los bocetos se guardan en el servidor del CRM y quedan ligados a la ficha del pedido, así los ve todo el equipo. Si un pedido no tiene imagen, aparece en la lista principal con el ícono de dibujo.</div>
 
       <h3>Pestaña Materiales</h3>
       <p>Agrupa los pedidos activos por material y suma pedidos y piezas. Es la lista de compra del taller: sirve para saber cuánto cobre, cuero o nogal hay que apartar antes de producir.</p>
@@ -633,7 +679,148 @@
       </table>
       <div class="tip"><b>Si la etiqueta sale vacía</b> Revisa que el envío tenga dirección y peso, y que Ajustes → Remitente de las guías esté completo. Con datos de demostración viejos, pulsa Ajustes → Recargar demo.</div>
 
-      <h2 class="sec" id="bandeja"><span class="n">8.</span> Bandeja IA</h2>
+      <h2 class="sec" id="bodega"><span class="n">9.</span> Bodega</h2>
+      <p class="lead">La sede desde la que se despacha, la numeración de las guías y cuántos paquetes están en custodia. Este CRM trabaja con <b>una sola sede</b>: aquí se administra esa sede.</p>
+      <figure>
+        <a href="img/bodega.png" target="_blank" rel="noopener" title="Abrir la imagen a tamaño completo"><img src="img/bodega.png" alt="Bodega"></a>
+        <figcaption>Bodega: los datos de la sede a la izquierda, la custodia actual a la derecha y las ubicaciones internas abajo.</figcaption>
+      </figure>
+
+      <h3>Qué controla cada bloque</h3>
+      <table>
+        <thead><tr><th>Bloque</th><th>Qué hace</th></tr></thead>
+        <tbody>
+          <tr><td><b>Sede</b></td><td>Nombre, dirección, ciudad, estado, ZIP, teléfono, correo, contacto, capacidad y horario. La dirección se imprime en la etiqueta.</td></tr>
+          <tr><td><b>Prefijo de guía</b></td><td>Las letras con las que empieza el número de guía. Con <code>LG</code>, las guías salen <code>LG-000001</code>, <code>LG-000002</code>…</td></tr>
+          <tr><td><b>Custodia actual</b></td><td>Paquetes que están físicamente en la bodega (registrados, alistados o despachados), separados por estado.</td></tr>
+          <tr><td><b>Ubicaciones internas</b></td><td>Zona, rack, nivel y capacidad. Sirven para saber dónde está guardado cada bulto.</td></tr>
+        </tbody>
+      </table>
+
+      <h4>Configurar la sede</h4>
+      <ol class="steps">
+        <li>Edita los campos de <b>Sede</b>. Los dos importantes son <b>nombre</b> y <b>prefijo de guía</b>.</li>
+        <li>Completa dirección, ciudad, estado, ZIP, teléfono y correo: eso es lo que se imprime en la etiqueta 4×6.</li>
+        <li>Pon la <b>capacidad</b> real de paquetes si quieres controlar la ocupación.</li>
+        <li>Pulsa <b>Guardar sede</b>. El aviso confirma el cambio.</li>
+        <li>Verifica que las guías nuevas ya salgan con el prefijo que elegiste.</li>
+      </ol>
+
+      <h4>Agregar ubicaciones internas</h4>
+      <ol class="steps">
+        <li>En <b>Ubicaciones internas</b> escribe zona (por ejemplo <code>A</code>), rack, nivel y capacidad.</li>
+        <li>Pulsa <b>Agregar</b>: la ubicación aparece en la tabla al instante.</li>
+        <li>Para quitarla usa el botón de basura de su fila.</li>
+      </ol>
+      <div class="tip"><b>La custodia se alimenta sola</b> Cada cambio de estado de un envío mueve el contador. Si el número no cuadra con lo que hay en el piso, es que un envío no se marcó como despachado o entregado.</div>
+
+      <h2 class="sec" id="informes"><span class="n">10.</span> Informes</h2>
+      <p class="lead">El balance logístico: envíos por estado, bodega, cliente, transportista y período, con ingresos, costos y margen. Es la pantalla para cerrar el mes y exportar a contabilidad.</p>
+      <figure>
+        <a href="img/informes.png" target="_blank" rel="noopener" title="Abrir la imagen a tamaño completo"><img src="img/informes.png" alt="Informes"></a>
+        <figcaption>Informes: los filtros arriba, los indicadores de emisión y el balance de ingresos, costos y margen.</figcaption>
+      </figure>
+
+      <h3>Los filtros</h3>
+      <table>
+        <thead><tr><th>Filtro</th><th>Qué hace</th></tr></thead>
+        <tbody>
+          <tr><td><b>Desde</b> y <b>Hasta</b></td><td>Rango de fechas del informe. Vacío significa todo el histórico.</td></tr>
+          <tr><td><b>Estado</b></td><td>Filtra por estado del envío: Registrado, Alistado, Despachado, En tránsito, En reparto, Entregado, Con novedad, Devuelto o Cancelado.</td></tr>
+          <tr><td><b>Bodega</b></td><td>Una sede concreta o todas.</td></tr>
+          <tr><td><b>Transportista</b></td><td>Por ejemplo <code>USPS</code>. Se escribe tal como quedó en el envío.</td></tr>
+          <tr><td><b>Cliente</b></td><td>Nombre o ID de la cuenta.</td></tr>
+        </tbody>
+      </table>
+
+      <h3>Qué devuelve</h3>
+      <ul>
+        <li><b>Indicadores:</b> emitidas, pendientes, entregadas, con novedad y anuladas.</li>
+        <li><b>Balance:</b> ingresos, costos y margen del período.</li>
+        <li><b>Repartos:</b> por estado, por transportista, por bodega y los clientes con más envíos.</li>
+        <li><b>Detalle:</b> una fila por envío con serie, cliente, destino, transportista, estado, valor, costo y margen.</li>
+      </ul>
+
+      <h4>Paso a paso</h4>
+      <ol class="steps">
+        <li>Elige <b>Desde</b> y <b>Hasta</b> con el rango que vas a revisar.</li>
+        <li>Ajusta estado, bodega, transportista o cliente si necesitas un corte específico.</li>
+        <li>Pulsa <b>Generar</b>: el bloque de abajo se repinta con las cifras reales.</li>
+        <li>Revisa el <b>margen</b>: ingresos menos costos. Si un transportista sale en negativo, ese es el problema a revisar.</li>
+        <li>Exporta con <b>CSV</b> para Excel o con <b>PDF</b> para imprimir o enviar al cliente.</li>
+      </ol>
+      <div class="note"><b>El margen depende de los costos cargados</b> Si un envío no tiene costo registrado, el margen sale más alto de lo real. Revisa <b>Costos del envío</b> en el pedido antes de cerrar el mes.</div>
+
+      <h2 class="sec" id="importar"><span class="n">11.</span> Importar CSV</h2>
+      <p class="lead">Carga masiva de clientes, envíos o prospectos desde un archivo. Tiene vista previa antes de escribir, detecta duplicados y devuelve el reporte de las filas rechazadas.</p>
+      <figure>
+        <a href="img/importar.png" target="_blank" rel="noopener" title="Abrir la imagen a tamaño completo"><img src="img/importar.png" alt="Importar CSV"></a>
+        <figcaption>Importar CSV: tipo de carga, archivo o texto pegado, plantilla, vista previa e importación.</figcaption>
+      </figure>
+
+      <h3>Qué significa cada control</h3>
+      <table>
+        <thead><tr><th>Control</th><th>Qué hace</th></tr></thead>
+        <tbody>
+          <tr><td><b>Tipo de carga</b></td><td>Clientes y direcciones, Envíos o Prospectos. Cambia las columnas esperadas.</td></tr>
+          <tr><td><b>Plantilla</b></td><td>Descarga el CSV con los encabezados exactos. Es la forma segura de empezar.</td></tr>
+          <tr><td><b>Archivo CSV</b></td><td>El archivo a subir. También puedes pegar el contenido en el cuadro de texto de abajo.</td></tr>
+          <tr><td><b>Vista previa</b></td><td>Valida sin escribir nada: dice cuántas filas entran, cuáles se repiten y cuáles fallan.</td></tr>
+          <tr><td><b>Importar</b></td><td>Escribe de verdad en el CRM. Solo aparece si tienes permiso de edición.</td></tr>
+        </tbody>
+      </table>
+
+      <h4>Paso a paso</h4>
+      <ol class="steps">
+        <li>Elige el <b>Tipo de carga</b> y pulsa <b>Plantilla</b> para descargar el formato.</li>
+        <li>Llena el CSV respetando los encabezados. Guarda en <b>UTF-8</b> para que las tildes no se rompan.</li>
+        <li>Sube el archivo con <b>Archivo CSV</b> o pega el texto en el cuadro.</li>
+        <li>Pulsa <b>Vista previa</b> y revisa el resultado: filas válidas, duplicadas y rechazadas con su motivo.</li>
+        <li>Corrige el archivo si hay rechazos y vuelve a previsualizar.</li>
+        <li>Cuando la vista previa esté limpia, pulsa <b>Importar</b> y revisa el reporte final.</li>
+      </ol>
+      <div class="warning"><b>No se puede deshacer</b> Haz la importación solo después de una vista previa limpia. Los duplicados se detectan por correo, teléfono o guía, pero un archivo con datos distintos puede crear registros nuevos. El tope es de <b>2.000 filas</b> por carga.</div>
+
+      <h2 class="sec" id="ia"><span class="n">12.</span> Inteligencia artificial</h2>
+      <p class="lead">El cerebro del CRM: ordena las oportunidades por probabilidad real, resume historiales, escribe el resumen del día y saca datos de documentos. Si no hay proveedor conectado, funciona con reglas deterministas.</p>
+      <figure>
+        <a href="img/ia.png" target="_blank" rel="noopener" title="Abrir la imagen a tamaño completo"><img src="img/ia.png" alt="Inteligencia artificial"></a>
+        <figcaption>IA: indicadores, oportunidades priorizadas por score, pesos del scoring, límite de tokens y los tres generadores.</figcaption>
+      </figure>
+
+      <h3>Qué hay en cada bloque</h3>
+      <table>
+        <thead><tr><th>Bloque</th><th>Qué hace</th></tr></thead>
+        <tbody>
+          <tr><td><b>Oportunidades priorizadas</b></td><td>Todas las oportunidades ordenadas por score, con valor, probabilidad y la siguiente acción sugerida.</td></tr>
+          <tr><td><b>Score</b></td><td>Nota de 0 a 100 calculada con los pesos: etapa, valor, probabilidad y urgencia.</td></tr>
+          <tr><td><b>Pesos del scoring</b></td><td>Cuánto pesa cada factor. Cámbialos y pulsa <b>Guardar</b>: el ranking se reordena.</td></tr>
+          <tr><td><b>Tokens del mes</b></td><td>Consumo de IA y el límite configurado. En 0 no hay tope.</td></tr>
+          <tr><td><b>Resumen diario</b></td><td>Resumen con lo que hay que atender hoy.</td></tr>
+          <tr><td><b>Resumen de cliente</b></td><td>Historial condensado de una cuenta concreta.</td></tr>
+          <tr><td><b>Extracción de documentos</b></td><td>Lee un adjunto y devuelve los datos en campos estructurados.</td></tr>
+        </tbody>
+      </table>
+
+      <h4>La rutina de la mañana</h4>
+      <ol class="steps">
+        <li>Abre <b>IA</b> y mira las tres primeras filas de <b>Oportunidades priorizadas</b>.</li>
+        <li>Lee la columna <b>Próxima acción</b>: es la sugerencia concreta para mover la venta.</li>
+        <li>Si el orden no te cuadra, ajusta los <b>Pesos del scoring</b> y pulsa <b>Guardar</b>.</li>
+        <li>Pulsa <b>Generar resumen</b> en <b>Resumen diario</b> para tener el parte del día.</li>
+        <li>Para un cliente puntual elige la cuenta en <b>Resumen de cliente</b> y pulsa <b>Generar</b>.</li>
+      </ol>
+
+      <h4>Extraer datos de un documento</h4>
+      <ol class="steps">
+        <li>Sube el documento en el pedido o en la conversación: el CRM le da un ID tipo <code>ATT-…</code>.</li>
+        <li>Pega ese ID en <b>Extracción de documentos</b> y pulsa <b>Extraer datos</b>.</li>
+        <li>El resultado sale como texto estructurado, listo para copiar a la cuenta o al pedido.</li>
+      </ol>
+      <div class="note"><b>Sin proveedor conectado</b> Los resúmenes y la extracción usan reglas deterministas: siguen funcionando, pero son más simples. Conecta una clave en Ajustes → Inteligencia artificial.</div>
+      <div class="tip"><b>El límite de tokens es tu freno de gasto</b> Si llega al tope, las funciones de IA se detienen y avisan; el resto del CRM sigue funcionando normal.</div>
+
+      <h2 class="sec" id="bandeja"><span class="n">13.</span> Bandeja IA</h2>
       <p class="lead">Los correos los redacta el sistema; tú los revisas, los ajustas y decides si salen.</p>
       <figure>
         <a href="img/inbox.png" target="_blank" rel="noopener" title="Abrir la imagen a tamaño completo"><img src="img/inbox.png" alt="Bandeja IA"></a>
@@ -688,7 +875,7 @@
       </table>
       <div class="warn"><b>Cuidado con “Aprobar lote”</b> Ese botón programa hasta 20 correos reales de golpe, salgan o no del modo simulación. Revisa primero el tono y los destinatarios, y respeta la cuota del día.</div>
 
-      <h2 class="sec" id="chats"><span class="n">9.</span> Conversaciones (Messenger, Instagram y WhatsApp)</h2>
+      <h2 class="sec" id="chats"><span class="n">14.</span> Conversaciones (Messenger, Instagram y WhatsApp)</h2>
       <p class="lead">Los mensajes de las tres redes de Meta en una sola bandeja, para contestar sin salir del CRM y sin perder el hilo con el cliente.</p>
       <figure>
         <a href="img/conversaciones.png" target="_blank" rel="noopener" title="Abrir la imagen a tamaño completo"><img src="img/conversaciones.png" alt="Vista de conversaciones con Messenger, Instagram y WhatsApp"></a>
@@ -744,7 +931,7 @@
       <div class="note"><b>Sin tokens</b> el módulo funciona en modo simulación: las conversaciones se ven y las respuestas se registran, pero no salen de Meta. Es la forma segura de probarlo antes de conectar la página.</div>
       <div class="tip"><b>Probar sin esperar</b> El botón <b>Simular mensaje</b> de la ventana de Webhook crea un mensaje entrante de prueba por el mismo camino que usa Meta. Sirve para verificar que todo quede guardado.</div>
 
-      <h2 class="sec" id="automatizaciones"><span class="n">10.</span> Automatizaciones</h2>
+      <h2 class="sec" id="automatizaciones"><span class="n">15.</span> Automatizaciones</h2>
       <p class="lead">Reglas que trabajan solas: cuando pasa algo, el CRM decide y actúa.</p>
       <figure>
         <a href="img/automations.png" target="_blank" rel="noopener" title="Abrir la imagen a tamaño completo"><img src="img/automations.png" alt="Automatizaciones"></a>
@@ -783,7 +970,7 @@
       </table>
       <div class="note"><b>Todos los envíos pasan por la Bandeja IA</b> Aunque elijas auto-enviar, el correo respeta el modo seguro y la cuota diaria. Nada sale sin control.</div>
 
-      <h2 class="sec" id="equipo"><span class="n">11.</span> Equipo y metas</h2>
+      <h2 class="sec" id="equipo"><span class="n">16.</span> Equipo y metas</h2>
       <p class="lead">El mapa 3D de ventas de Estados Unidos, las metas del equipo y el perfil de cada persona.</p>
       <figure>
         <a href="img/analytics.png" target="_blank" rel="noopener" title="Abrir la imagen a tamaño completo"><img src="img/analytics.png" alt="Vista de equipo y metas con mapa 3D"></a>
@@ -877,7 +1064,7 @@
         <li>Pulsa <b>“Guardar cuotas”</b>. El aviso confirma la nueva meta grupal y los paneles se recalculan.</li>
       </ol>
 
-      <h2 class="sec" id="integraciones"><span class="n">12.</span> Integraciones</h2>
+      <h2 class="sec" id="integraciones"><span class="n">17.</span> Integraciones</h2>
       <p class="lead">El estado de los canales que alimentan al CRM.</p>
       <figure>
         <a href="img/integrations.png" target="_blank" rel="noopener" title="Abrir la imagen a tamaño completo"><img src="img/integrations.png" alt="Centro de integraciones"></a>
@@ -885,7 +1072,7 @@
       </figure>
 
       <h3>Tarjetas de integración</h3>
-      <p>Nueve canales, cada uno con su tarjeta: <b>Meta Business Platform</b> (WhatsApp, Instagram y Lead Ads), <b>Facebook Messenger</b>, <b>Instagram DM</b>, <b>WhatsApp Business</b>, <b>USPS Logistics &amp; Tracking</b> (REST API v3 + webhooks), <b>Gmail Sync</b> (etiqueta <code>LuxeGrip/CRM</code>), <b>Google Sheets</b> (la base de datos) y dos que vienen apagados: <b>Stripe (pagos)</b> y <b>Shopify (catálogo)</b>.</p>
+      <p>Cada canal con su tarjeta: <b>Meta Business Platform</b> (WhatsApp, Instagram y Lead Ads), <b>Facebook Messenger</b>, <b>Instagram DM</b>, <b>WhatsApp Business</b>, <b>USPS Logistics &amp; Tracking</b>, <b>Gmail</b> (correo saliente y respuestas) y dos que vienen apagados: <b>Stripe (pagos)</b> y <b>Shopify (catálogo)</b>, que por ahora son informativos.</p>
       <p>Cada tarjeta muestra: nombre y descripción, etiqueta de salud (<span class="pill ok">100% OK</span>, <span class="pill">98.8% OK</span>, <span class="pill">Inactiva</span>), eventos de los últimos 7 días, última sincronización y el aviso “Credenciales configuradas” o “Requiere credenciales”.</p>
       <p>El botón <b>Activar / Desactivar</b> enciende o apaga ese canal. Si una integración aparece en rojo o con “Revisar”, suele ser por claves vencidas: se cargan en Ajustes.</p>
 
@@ -901,7 +1088,21 @@
       <ul>
         <li><b>Credenciales:</b> lleva a Ajustes para pegar las claves (USPS API Key, Meta App ID, Meta Verify Token).</li>
         <li><b>Probar webhooks:</b> lanza una prueba y responde “Webhooks probados: 3/3 correctos”. Sirve para verificar la conexión después de cargar claves.</li>
+        <li><b>Roadmap del CRM:</b> abre el roadmap de ejecución y cobro del proyecto. Solo lo ven el <b>administrador</b> y el <b>super usuario</b>; a los demás roles no les aparece el botón.</li>
       </ul>
+
+      <h3>Guías de conexión, integración por integración</h3>
+      <p>Cada tarjeta de Ajustes tiene su propio botón de <b>guía de conexión paso a paso</b>, con qué va en cada campo, de dónde sale el dato, cómo se guarda y cómo probar. Son cinco:</p>
+      <table>
+        <thead><tr><th>Guía</th><th>Dónde está el botón</th><th>Qué cubre</th></tr></thead>
+        <tbody>
+          <tr><td><b>Mensajería Meta</b></td><td>Ajustes → Mensajería Meta</td><td>Tokens de Messenger, Instagram y WhatsApp, suscripción de cada canal y pruebas.</td></tr>
+          <tr><td><b>USPS</b></td><td>Ajustes → Integraciones</td><td>Consumer Key vs OAuth, ambiente test/producción, modo simulado/real y monitor.</td></tr>
+          <tr><td><b>Correo (Gmail)</b></td><td>Ajustes → Correo saliente</td><td>Contraseña de aplicación de 16 caracteres, SMTP, puerto y envío de prueba.</td></tr>
+          <tr><td><b>Inteligencia artificial</b></td><td>Ajustes → Inteligencia artificial</td><td>Claves por proveedor, modelos y reparto por tarea.</td></tr>
+          <tr><td><b>Webhooks de Meta</b></td><td>Ajustes → Webhooks de Meta</td><td>Callback URL, Verify Token, firma y suscripción de campos.</td></tr>
+        </tbody>
+      </table>
 
       <h3>Audiencias publicitarias</h3>
       <figure>
@@ -962,7 +1163,55 @@
       <div class="warn"><b>Antes de subir</b> Usa solo contactos que aceptaron recibir comunicaciones y no incluyas datos sensibles: Meta y Google pueden rechazar la lista. Con menos de 100 contactos la coincidencia es baja; se recomiendan listas de 1,000 o más.</div>
       <div class="note"><b>Estado actual</b> Los webhooks funcionan en modo simulación. Al cargar las claves reales el sistema validará firma y ZIP+4 antes de procesar cualquier evento.</div>
 
-      <h2 class="sec" id="ajustes"><span class="n">13.</span> Ajustes</h2>
+      <h2 class="sec" id="usuarios"><span class="n">18.</span> Usuarios</h2>
+      <p class="lead">Aquí se crean las cuentas de los colaboradores, se les asigna un rol y se ajusta a qué secciones pueden entrar. Es la única sección que solo ve el super usuario.</p>
+      <figure>
+        <a href="img/usuarios.png" target="_blank" rel="noopener" title="Abrir la imagen a tamaño completo"><img src="img/usuarios.png" alt="Usuarios y permisos"></a>
+        <figcaption>Usuarios: indicadores de cuentas, tabla de colaboradores y los roles predefinidos con sus permisos.</figcaption>
+      </figure>
+
+      <h3>Los tres indicadores</h3>
+      <table>
+        <thead><tr><th>Indicador</th><th>Qué mide</th></tr></thead>
+        <tbody>
+          <tr><td><b>Usuarios</b></td><td>Cuentas creadas en el CRM, activas o no.</td></tr>
+          <tr><td><b>Activos</b></td><td>Cuentas que pueden iniciar sesión ahora mismo.</td></tr>
+          <tr><td><b>Super usuarios</b></td><td>Cuentas con acceso total, incluida esta pantalla.</td></tr>
+        </tbody>
+      </table>
+
+      <h3>Los cinco roles predefinidos</h3>
+      <p>Al crear una cuenta eliges un rol, que es el punto de partida. Después puedes ajustar cada permiso uno por uno.</p>
+      <table>
+        <thead><tr><th>Rol</th><th>Qué puede hacer</th></tr></thead>
+        <tbody>
+          <tr><td><b>Super usuario</b></td><td>Todo, incluida la gestión de usuarios. Su cuenta no se puede eliminar y siempre debe quedar al menos uno activo.</td></tr>
+          <tr><td><b>Administrador</b></td><td>Todo el CRM salvo la pantalla Usuarios.</td></tr>
+          <tr><td><b>Ventas</b></td><td>Pipeline, cuentas, cotizaciones, conversaciones y correo.</td></tr>
+          <tr><td><b>Operaciones</b></td><td>Pedidos, envíos, bodega, importación, informes y cronograma.</td></tr>
+          <tr><td><b>Solo lectura</b></td><td>Consulta de las pantallas principales, sin cambios ni envíos.</td></tr>
+        </tbody>
+      </table>
+
+      <h4>Crear un colaborador</h4>
+      <ol class="steps">
+        <li>Pulsa <b>Nuevo usuario</b>.</li>
+        <li>Escribe el <b>usuario</b> (con el que inicia sesión), el <b>nombre visible</b>, el correo y una <b>contraseña</b> inicial.</li>
+        <li>Elige el <b>rol</b>. Si el rol no encaja del todo, ajusta los permisos por sección y por acción (crear y editar, eliminar, usar la IA, enviar correos, exportar datos).</li>
+        <li>Pulsa <b>Guardar</b>. La cuenta queda activa al instante.</li>
+        <li>Pídele al colaborador que cambie la contraseña al entrar: el CRM se lo recuerda con un aviso en la parte superior.</li>
+      </ol>
+
+      <h4>Restablecer una contraseña</h4>
+      <ol class="steps">
+        <li>En la fila del colaborador pulsa el botón de <b>llave</b> (Restablecer contraseña).</li>
+        <li>Escribe la nueva contraseña temporal y confirma.</li>
+        <li>Avisa al colaborador: al entrar verá el aviso de contraseña temporal hasta que la cambie.</li>
+      </ol>
+      <div class="note"><b>Recuperación por correo</b> Desde la pantalla de entrada, el enlace <b>¿Olvidaste tu contraseña?</b> envía un código de 30 minutos. Para que el correo salga de verdad, el CRM debe tener configurado el remitente y la contraseña de aplicación de Gmail en Ajustes → Correo saliente. Sin eso, el código se genera pero no llega.</div>
+      <div class="tip"><b>Los permisos se aplican al instante</b> El cambio queda activo en el servidor de inmediato; el colaborador verá el menú actualizado al recargar la página.</div>
+
+      <h2 class="sec" id="ajustes"><span class="n">19.</span> Ajustes</h2>
       <p class="lead">Aquí se configura el CRM. Es la única pantalla que conviene tocar con cuidado: cambia el comportamiento de todo el sistema.</p>
       <figure>
         <a href="img/settings.png" target="_blank" rel="noopener" title="Abrir la imagen a tamaño completo"><img src="img/settings.png" alt="Ajustes del CRM"></a>
@@ -1006,7 +1255,7 @@
       <table>
         <thead><tr><th>Campo</th><th>Qué hace</th><th>Valor sugerido</th></tr></thead>
         <tbody>
-          <tr><td>Tope diario operativo</td><td>Máximo de correos que el CRM envía por día.</td><td>80 (Apps Script permite 100/día en cuentas personales)</td></tr>
+          <tr><td>Tope diario operativo</td><td>Máximo de correos que el CRM envía por día.</td><td>80 (margen seguro para una cuenta de Gmail personal)</td></tr>
           <tr><td>Lote por ejecución</td><td>Cuántos correos procesa cada pasada automática.</td><td>20</td></tr>
           <tr><td>Etiqueta de Gmail para respuestas</td><td>Etiqueta donde se buscan las respuestas de clientes para sincronizarlas.</td><td><code>LuxeGrip/CRM</code></td></tr>
           <tr><td>Meta trimestral (USD)</td><td>Meta global del trimestre; de ella salen los % del CRM.</td><td>Según el plan del año</td></tr>
@@ -1046,15 +1295,14 @@
       <table>
         <thead><tr><th>Acción</th><th>Qué hace</th><th>Riesgo</th></tr></thead>
         <tbody>
-          <tr><td><b>Abrir hoja</b></td><td>Abre la hoja de Google Sheets donde vive todo.</td><td>Ninguno.</td></tr>
+          <tr><td><b>Vaciar datos</b></td><td>Deja el CRM sin registros operativos para empezar de cero.</td><td>Muy alto: no se puede deshacer.</td></tr>
           <tr><td><b>Regenerar</b> (favicon)</td><td>Vuelve a generar el icono de la app.</td><td>Ninguno.</td></tr>
           <tr><td><b>Recargar demo</b></td><td>Borra y recrea los datos de demostración.</td><td><span class="pill err">Alto</span> se pierde lo capturado.</td></tr>
-          <tr><td><b>Vaciar</b></td><td>Deja todas las hojas sin registros.</td><td><span class="pill err">Muy alto</span> no se puede deshacer.</td></tr>
         </tbody>
       </table>
       <p>Todo lo demás se guarda con el botón <b>“Guardar cambios”</b> de arriba a la derecha.</p>
 
-      <h2 class="sec" id="recorridos"><span class="n">14.</span> Recorridos paso a paso</h2>
+      <h2 class="sec" id="recorridos"><span class="n">20.</span> Recorridos paso a paso</h2>
       <p class="lead">Los cinco trabajos que se hacen todos los días, en orden, de principio a fin.</p>
 
       <h3>A. De un cliente nuevo al paquete en camino</h3>
@@ -1136,7 +1384,7 @@
         <li>Deja el hilo en <b>Pendiente</b> si esperas respuesta o en <b>Cerrado</b> si ya terminó.</li>
       </ol>
 
-      <h2 class="sec" id="problemas"><span class="n">15.</span> Mensajes y problemas</h2>
+      <h2 class="sec" id="problemas"><span class="n">21.</span> Mensajes y problemas</h2>
 
       <h3>Los avisos del sistema, traducidos</h3>
       <table>
@@ -1188,7 +1436,7 @@
       <h4>Las respuestas no salen de WhatsApp</h4>
       <p>Revisa el estado del mensaje: <b>simulado</b> significa que falta token o que el modo simulación está activo; <b>error</b> suele ser la ventana de 24 h cerrada (usa una plantilla aprobada) o un token vencido.</p>
 
-      <h2 class="sec" id="glosario"><span class="n">16.</span> Glosario</h2>
+      <h2 class="sec" id="glosario"><span class="n">22.</span> Glosario</h2>
       <table>
         <thead><tr><th>Término</th><th>Qué significa en este CRM</th></tr></thead>
         <tbody>
@@ -1201,7 +1449,7 @@
           <tr><td><b>Ticket promedio</b></td><td>Venta media por pedido en un estado o ciudad.</td></tr>
           <tr><td><b>Participación</b></td><td>Porcentaje que representa ese estado sobre el total vendido.</td></tr>
           <tr><td><b>Material</b></td><td>Con qué se va a fabricar el pedido (cobre, latón, cuero, nogal…). Agrupa los pedidos activos en la pestaña Materiales.</td></tr>
-          <tr><td><b>Boceto</b></td><td>La imagen o foto que aprobó el cliente. Se guarda en Drive y se ve en la pestaña Bocetos.</td></tr>
+          <tr><td><b>Boceto</b></td><td>La imagen o foto que aprobó el cliente. Se guarda en el servidor y se ve en la pestaña Bocetos.</td></tr>
           <tr><td><b>Piezas</b></td><td>La cantidad pedida. Suma la lista de materiales y es lo que se despacha.</td></tr>
           <tr><td><b>Guía</b></td><td>Número de rastreo del paquete, con el formato del transportista.</td></tr>
           <tr><td><b>ETA</b></td><td>Fecha y hora estimada de entrega.</td></tr>
@@ -1213,32 +1461,23 @@
         </tbody>
       </table>
 
-      <h2 class="sec" id="datos"><span class="n">17.</span> Dónde se guarda todo</h2>
-      <p class="lead">Para administradores: cada dato vive en una hoja de Google Sheets vinculada al script. Se abre desde Ajustes → Datos → “Abrir hoja”.</p>
+      <h2 class="sec" id="datos"><span class="n">23.</span> Dónde se guarda todo</h2>
+      <p class="lead">Para administradores: el CRM no usa hojas de cálculo. Los datos viven en una base de datos <b>SQLite</b> en el servidor, un único archivo respaldado a diario. Los archivos (bocetos, adjuntos y etiquetas) se guardan en el propio servidor, no en la nube de terceros.</p>
       <table>
-        <thead><tr><th>Hoja</th><th>Qué guarda</th></tr></thead>
+        <thead><tr><th>Qué</th><th>Dónde vive</th></tr></thead>
         <tbody>
-          <tr><td><code>Settings</code></td><td>Todos los parámetros de Ajustes: marca, cuotas, claves y remitente de guías.</td></tr>
-          <tr><td><code>Users</code></td><td>Personas del CRM con su rol y meta trimestral.</td></tr>
-          <tr><td><code>Accounts</code></td><td>Cuentas con dirección, ciudad, estado, ZIP, salud y ARR.</td></tr>
-          <tr><td><code>Contacts</code></td><td>Contactos y comité de compra.</td></tr>
-          <tr><td><code>Deals</code></td><td>Oportunidades con etapa, valor, score y siguiente acción.</td></tr>
-          <tr><td><code>Activities</code></td><td>Llamadas, reuniones, notas y correos registrados.</td></tr>
-          <tr><td><code>Emails</code></td><td>Borradores, cola y correos enviados o simulados.</td></tr>
-          <tr><td><code>Automations</code></td><td>Secuencias y sus tres pasos.</td></tr>
-          <tr><td><code>Quotes</code> y <code>QuoteItems</code></td><td>Cabecera de la cotización y sus conceptos.</td></tr>
-          <tr><td><code>CustomOrders</code></td><td>Los pedidos personalizados: cliente, producto, material, boceto, imagen, cantidad, precio, anticipo, estado y agenda.</td></tr>
-          <tr><td><code>Shipments</code></td><td>Órdenes de envío con contacto, dirección, peso, guía, destino, ETA y valor.</td></tr>
-          <tr><td><code>ShipmentEvents</code></td><td>Eventos de rastreo de cada envío (la línea de tiempo).</td></tr>
-          <tr><td><code>Integrations</code> y <code>IntegrationEvents</code></td><td>Estado de los canales y sus flujos cruzados.</td></tr>
-          <tr><td><code>SyncedMessages</code></td><td>Respuestas de Gmail sincronizadas a la bandeja.</td></tr>
-          <tr><td><code>Conversations</code></td><td>Un registro por chat: canal, identificador externo (PSID/IGSID/teléfono), cuenta vinculada, estado, responsable y no leídos.</td></tr>
-          <tr><td><code>ChatMessages</code></td><td>Cada mensaje con dirección (entrante/saliente), autor, texto, adjunto, identificador de Meta y estado de entrega.</td></tr>
+          <tr><td>Clientes, oportunidades, cotizaciones, pedidos, envíos, conversaciones y usuarios</td><td>Base de datos del servidor (tablas relacionales).</td></tr>
+          <tr><td>Parámetros de Ajustes, claves de integración y remitente de las guías</td><td>Tabla de configuración de la misma base, con las claves guardadas y nunca visibles en el navegador.</td></tr>
+          <tr><td>Bocetos, imágenes de pedidos, adjuntos del chat y guías PDF</td><td>Carpeta de archivos del servidor, ligada a su registro.</td></tr>
+          <tr><td>Historial de eventos de Meta y auditoría de cambios</td><td>Tablas propias, con límite de registros para que no crezcan sin control.</td></tr>
+          <tr><td>Respaldo</td><td>Copia automática de la base con un comando del servidor; la frecuencia la define quien administra el hosting.</td></tr>
         </tbody>
       </table>
-      <div class="warn"><b>No borres filas ni columnas a mano</b> El CRM escribe las columnas en un orden fijo. Si necesitas corregir un dato, hazlo desde la aplicación; para cambios de estructura, consulta la guía de instalación.</div>
+      <div class="warn"><b>Dos entornos separados</b> El CRM guarda por separado los datos de <b>simulación</b> y los <b>reales</b>. Si cargas clientes reales mientras el CRM está en modo simulación, esos registros quedan en el entorno de prueba y no se ven al pasar a modo real. Antes de empezar a operar de verdad, cambia a <b>Modo real</b> en Ajustes → Modo de operación.</div>
+      <div class="tip"><b>Lo que se guarda solo</b> Cada acción (mover una tarjeta, registrar un pedido, crear un envío) se escribe al instante en el servidor y la ven todos los usuarios con permiso. No hay botón de guardar en las pantallas de trabajo.</div>
 
-      <div class="tip"><b>Resumen en una frase</b> El Centro de mando dice <i>qué</i> atender, el Pipeline y las Cuentas 360° dicen <i>a quién</i>, Cotizaciones dice <i>por cuánto</i>, Inventario dice <i>con qué</i>, la Bandeja y las Automatizaciones dicen <i>cómo se comunica</i>, y Equipo y metas dice <i>cómo va el equipo</i>.</div>
+      <div class="tip"><b>Resumen en una frase</b> El Centro de mando dice <i>qué</i> atender, el Pipeline y las Cuentas 360° dicen <i>a quién</i>, Cotizaciones dice <i>por cuánto</i>, Pedidos y Bodega dicen <i>con qué y de dónde sale</i>, Informes dice <i>cuánto costó</i>, la Bandeja y las Automatizaciones dicen <i>cómo se comunica</i>, IA dice <i>qué conviene hacer primero</i>, y Equipo y metas dice <i>cómo va el equipo</i>.</div>
+
 
 
 
