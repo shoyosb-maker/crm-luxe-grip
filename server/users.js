@@ -21,6 +21,10 @@ const SECTIONS = [
   { key: 'chats', label: 'Conversaciones', icon: 'forum' },
   { key: 'automations', label: 'Automatizaciones', icon: 'bolt' },
   { key: 'analytics', label: 'Equipo y metas', icon: 'leaderboard' },
+  { key: 'warehouse', label: 'Bodega', icon: 'warehouse' },
+  { key: 'reports', label: 'Informes', icon: 'summarize' },
+  { key: 'imports', label: 'Importar', icon: 'upload_file' },
+  { key: 'ia', label: 'IA', icon: 'auto_awesome' },
   { key: 'integrations', label: 'Integraciones', icon: 'hub' },
   { key: 'settings', label: 'Ajustes', icon: 'settings' }
 ];
@@ -88,19 +92,20 @@ const ROLES = [
     label: 'Ventas',
     description: 'Pipeline, cuentas, cotizaciones, conversaciones y correo.',
     permissions: ['dashboard', 'pipeline', 'timeline', 'account', 'quotes', 'chats', 'inbox',
-      'analytics', 'edit', 'ai', 'email']
+      'analytics', 'reports', 'ia', 'edit', 'ai', 'email']
   },
   {
     key: 'operaciones',
     label: 'Operaciones',
-    description: 'Pedidos, envíos, cotizaciones y cronograma.',
-    permissions: ['dashboard', 'timeline', 'inventory', 'quotes', 'analytics', 'edit', 'delete']
+    description: 'Pedidos, envíos, bodega, importación, informes y cronograma.',
+    permissions: ['dashboard', 'timeline', 'inventory', 'quotes', 'analytics', 'warehouse',
+      'reports', 'imports', 'ia', 'edit', 'delete']
   },
   {
     key: 'lectura',
     label: 'Solo lectura',
     description: 'Consulta de las pantallas principales, sin cambios ni envíos.',
-    permissions: ['dashboard', 'pipeline', 'timeline', 'account', 'quotes', 'inventory', 'analytics']
+    permissions: ['dashboard', 'pipeline', 'timeline', 'account', 'quotes', 'inventory', 'analytics', 'reports']
   }
 ];
 
@@ -255,6 +260,7 @@ function toPublic(row) {
     id: row.id,
     usuario: row.usuario,
     nombre: row.nombre,
+    email: row.email || '',
     rol,
     rolLabel: roleLabel(rol),
     super: superUser,
@@ -403,10 +409,10 @@ function createUser(payload) {
 
   const now = new Date().toISOString();
   const id = 'USR-' + Date.now().toString(36).toUpperCase() + crypto.randomInt(10, 99);
-  db.prepare(`INSERT INTO users (id, usuario, nombre, rol, password_hash, activo, permisos,
+  db.prepare(`INSERT INTO users (id, usuario, nombre, email, rol, password_hash, activo, permisos,
                                  debe_cambiar, creado, actualizado, ultimo_acceso)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')`)
-    .run(id, usuario, nombre, rol, hashPassword(password),
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')`)
+    .run(id, usuario, nombre, String(p.email || '').trim().slice(0, 160), rol, hashPassword(password),
       p.activo === false || String(p.activo) === 'false' ? 0 : 1,
       JSON.stringify(permisos), p.debe_cambiar ? 1 : 0, now, now);
 
@@ -444,9 +450,11 @@ function updateUser(payload) {
     permisos = parsePermissions(row.permisos);
   }
 
-  db.prepare(`UPDATE users SET usuario = ?, nombre = ?, rol = ?, activo = ?, permisos = ?,
+  db.prepare(`UPDATE users SET usuario = ?, nombre = ?, email = ?, rol = ?, activo = ?, permisos = ?,
                               actualizado = ? WHERE id = ?`)
-    .run(usuario, nombre, rol, activo ? 1 : 0, JSON.stringify(permisos), new Date().toISOString(), row.id);
+    .run(usuario, nombre,
+      p.email === undefined ? (row.email || '') : String(p.email || '').trim().slice(0, 160),
+      rol, activo ? 1 : 0, JSON.stringify(permisos), new Date().toISOString(), row.id);
 
   return { ok: true, user: toPublic(rowById(row.id)) };
 }
@@ -512,6 +520,55 @@ const METHOD_RULES = {
   deleteOrderFile: ['inventory', 'delete'],
   createShipment: ['inventory', 'edit'],
   shipmentData: ['inventory'],
+  updateShipmentState: ['inventory', 'edit'],
+  annulShipment: ['inventory', 'delete'],
+  reprintShipment: ['inventory', 'edit'],
+  saveShipmentCosts: ['inventory', 'edit'],
+
+  warehousesData: { any: ['warehouse', 'inventory', 'settings'] },
+  saveWarehouse: ['warehouse', 'edit'],
+  saveLocation: ['warehouse', 'edit'],
+  deleteLocation: ['warehouse', 'delete'],
+
+  reportsData: { any: ['reports', 'analytics'] },
+  auditData: { any: ['settings', 'reports'] },
+
+  csvTemplate: ['imports'],
+  csvPreview: ['imports'],
+  csvCommit: ['imports', 'edit'],
+
+  emailTemplatesData: { any: ['settings', 'integrations'] },
+  saveEmailTemplate: { any: ['settings', 'integrations', 'edit'] },
+  emailEventsData: { any: ['settings', 'integrations'] },
+
+  uspsConfigData: { any: ['integrations', 'settings'] },
+  uspsSaveConfig: { any: ['integrations', 'settings', 'edit'] },
+  refreshTracking: ['inventory', 'edit'],
+  uspsMonitor: ['inventory', 'edit'],
+  trackingDashboard: { any: ['inventory', 'integrations'] },
+
+  saveAccountAddress: ['account', 'edit'],
+  deleteAccountAddress: ['account', 'delete'],
+
+  requestPasswordReset: null,
+  resetPassword: null,
+
+  convertProspect: ['pipeline', 'edit'],
+  loseProspect: ['pipeline', 'edit'],
+
+  metaData: { any: ['integrations', 'chats', 'pipeline'] },
+  metaSaveConfig: { any: ['integrations', 'settings', 'edit'] },
+  metaSendTemplate: { any: ['chats', 'edit'] },
+  metaSaveTemplate: { any: ['integrations', 'edit'] },
+  metaLeadConvert: ['pipeline', 'edit'],
+
+  aiPriorityPanel: { any: ['ia', 'analytics', 'pipeline'] },
+  aiSaveScoring: { any: ['ia', 'edit'] },
+  aiClientSummary: { any: ['ia', 'account', 'analytics'] },
+  aiDailyBrief: { any: ['ia', 'analytics', 'dashboard'] },
+  aiExtractDocument: ['ia'],
+  aiUsageData: { any: ['ia', 'settings', 'analytics'] },
+  aiSaveLimit: { any: ['ia', 'settings', 'edit'] },
 
   quotesData: ['quotes'],
   quoteDetail: ['quotes'],

@@ -115,6 +115,19 @@ sesión al momento.
 útil para monitoreo (público). La app compara ese `build` cada 90 s y, si cambió, muestra
 un aviso **"Hay una versión nueva del CRM · Recargar"** para no quedarse con una pestaña vieja.
 
+`GET /api/roadmap` entrega el roadmap de ejecución y cobro (`server/roadmap.html`) y exige
+sesión con rol **administrador** o **super usuario**; a cualquier otro rol le responde `403`.
+En la app se abre con el botón **Roadmap del CRM** de Integraciones, que solo se dibuja para
+esos dos roles. `server/roadmap.html` es una copia de `Roadmap-CRM-Luxe-Grip.html` del
+repositorio de la propuesta; cuando cambie allá, sincronízala con:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\sync-roadmap.ps1
+```
+
+El script copia el archivo y reescribe los enlaces a la propuesta original por anclas
+internas, porque ese HTML no se publica dentro del CRM.
+
 Webhook de Meta (público, sin sesión):
 
 | Ruta | Qué hace |

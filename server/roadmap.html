@@ -1,0 +1,1168 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#11130f">
+  <title>Roadmap de ejecución y cobro — Luxe Grip CRM</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #11130f;
+      --panel: #1a1d17;
+      --panel-2: #20231c;
+      --line: #34372d;
+      --text: #f3efe3;
+      --muted: #b7b3a5;
+      --gold: #ddb96f;
+      --green: #88c69a;
+      --amber: #e3b65e;
+      --red: #df8d79;
+      --blue: #9dc2d9;
+      --violet: #c4a8df;
+      --radius: 18px;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      color: var(--text);
+      background:
+        radial-gradient(900px 460px at 90% -8%, rgba(221, 185, 111, .13), transparent 68%),
+        radial-gradient(700px 360px at 0% 15%, rgba(117, 139, 102, .1), transparent 70%),
+        var(--bg);
+      line-height: 1.55;
+    }
+
+    a { color: var(--gold); }
+    a:hover { color: #f4d894; }
+    .wrap { width: min(1120px, calc(100% - 36px)); margin: 0 auto; }
+
+    header {
+      padding: 34px 0 42px;
+      border-bottom: 1px solid rgba(221, 185, 111, .17);
+    }
+
+    .topline, .phase-heading, .module-heading, .section-heading, .footer-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 11px;
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 750;
+      letter-spacing: .12em;
+      text-decoration: none;
+      text-transform: uppercase;
+    }
+
+    .brand-mark {
+      display: grid;
+      width: 36px;
+      height: 36px;
+      place-items: center;
+      border: 1px solid rgba(221, 185, 111, .7);
+      border-radius: 50%;
+      color: var(--gold);
+      font-family: Georgia, serif;
+      font-size: 18px;
+    }
+
+    .asof, .eyebrow {
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 750;
+      letter-spacing: .15em;
+      text-transform: uppercase;
+    }
+
+    h1, h2, h3, p { margin-top: 0; }
+    h1 {
+      max-width: 820px;
+      margin: 42px 0 12px;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: clamp(36px, 6vw, 68px);
+      font-weight: 500;
+      letter-spacing: -.035em;
+      line-height: 1.03;
+    }
+
+    .intro {
+      max-width: 780px;
+      margin-bottom: 24px;
+      color: #d3d0c4;
+      font-size: clamp(15px, 2vw, 18px);
+    }
+
+    .quick-links { display: flex; flex-wrap: wrap; gap: 9px; }
+    .quick-links a, .nav a {
+      padding: 8px 12px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--text);
+      font-size: 12px;
+      text-decoration: none;
+      transition: border-color .2s, background .2s;
+    }
+
+    .quick-links a:hover, .nav a:hover {
+      border-color: var(--gold);
+      background: rgba(221, 185, 111, .08);
+    }
+
+    .nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 24px 0 0;
+    }
+
+    main { padding: 30px 0 64px; }
+    section { scroll-margin-top: 22px; }
+    .section-heading { align-items: end; margin: 38px 0 17px; }
+    .section-heading h2 {
+      margin: 0;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: clamp(25px, 3.5vw, 36px);
+      font-weight: 500;
+    }
+
+    .section-heading p {
+      max-width: 560px;
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .summary-grid, .foundation-grid, .phase-grid, .module-grid, .work-grid {
+      display: grid;
+      gap: 13px;
+    }
+
+    .summary-grid { grid-template-columns: repeat(3, 1fr); }
+    .foundation-grid { grid-template-columns: 1.1fr 1.9fr; }
+    .phase-grid { grid-template-columns: repeat(2, 1fr); }
+    .module-grid { grid-template-columns: repeat(2, 1fr); }
+    .work-grid { grid-template-columns: repeat(2, 1fr); }
+
+    .card, .phase, .module, .work-item {
+      min-width: 0;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: linear-gradient(145deg, rgba(255,255,255,.025), transparent 70%), var(--panel);
+      box-shadow: 0 14px 40px rgba(0,0,0,.12);
+    }
+
+    .card { padding: 18px; }
+    .summary-card { min-height: 128px; }
+    .summary-card strong {
+      display: block;
+      margin: 8px 0 4px;
+      font-family: Georgia, serif;
+      font-size: 23px;
+      font-weight: 500;
+    }
+
+    .summary-card p, .card p, .phase-intro, .module p, .work-item p {
+      margin-bottom: 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .foundation {
+      border-color: rgba(136,198,154,.4);
+      background: linear-gradient(140deg, rgba(136,198,154,.12), transparent 72%), var(--panel);
+    }
+
+    .foundation h3, .phase h3, .work-item h3 {
+      margin: 0 0 8px;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .foundation p { margin: 0; color: #c9d3c7; font-size: 13px; }
+    .foundation-list { display: grid; grid-template-columns: repeat(2,1fr); gap: 8px 16px; }
+    .foundation-list span { color: #d2d0c7; font-size: 12px; }
+    .foundation-list span::before { content: "✓"; margin-right: 7px; color: var(--green); }
+
+    .phase {
+      padding: 20px;
+      overflow: hidden;
+    }
+
+    .phase-heading { align-items: flex-start; margin-bottom: 9px; }
+    .phase-title { display: flex; align-items: center; gap: 10px; }
+    .phase-number {
+      display: grid;
+      width: 34px;
+      height: 34px;
+      flex: 0 0 auto;
+      place-items: center;
+      border: 1px solid rgba(221,185,111,.45);
+      border-radius: 11px;
+      color: var(--gold);
+      font-family: Georgia, serif;
+      font-size: 17px;
+    }
+
+    .phase h3 { margin: 0; font-family: Georgia, serif; font-size: 20px; font-weight: 500; }
+    .phase-intro { margin: 0 0 15px; }
+    .phase .module-grid { margin-top: 14px; }
+    .phase-1 { grid-column: 1 / -1; }
+    .phase-1 .module-grid { grid-template-columns: repeat(3, 1fr); }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex: 0 0 auto;
+      padding: 5px 9px;
+      border: 1px solid currentColor;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: .06em;
+      line-height: 1.2;
+      text-transform: uppercase;
+    }
+
+    .status::before { width: 6px; height: 6px; border-radius: 50%; background: currentColor; content: ""; }
+    .status.partial { color: var(--amber); background: rgba(227,182,94,.08); }
+    .status.pending { color: #b8bdc1; background: rgba(184,189,193,.07); }
+    .status.optional { color: var(--violet); background: rgba(196,168,223,.08); }
+    .status.ready { color: var(--green); background: rgba(136,198,154,.08); }
+    .status.danger { color: var(--red); background: rgba(223,141,121,.12); }
+
+    .module {
+      padding: 14px;
+      background: var(--panel-2);
+      box-shadow: none;
+    }
+
+    .module-heading { align-items: flex-start; margin-bottom: 9px; }
+    .module h4 { margin: 0; font-size: 13px; font-weight: 750; }
+    .module .status { padding: 4px 7px; font-size: 9px; }
+    .module ul, .check-list, .work-item ul {
+      display: grid;
+      gap: 7px;
+      margin: 0;
+      padding-left: 17px;
+      color: #d3d0c5;
+      font-size: 12px;
+    }
+
+    .module ul + ul { margin-top: 10px; }
+    .module .label {
+      display: block;
+      margin: 9px 0 5px;
+      color: var(--green);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+    }
+    .module .label.missing { color: var(--amber); }
+    .phase-1 .module:nth-child(4), .phase-1 .module:nth-child(5), .phase-1 .module:nth-child(6) { min-height: 200px; }
+    .phase-1 .module:nth-child(7), .phase-1 .module:nth-child(8), .phase-1 .module:nth-child(9) { min-height: 200px; }
+
+    .phase-2 { border-color: rgba(184,189,193,.27); }
+    .phase-3 { border-color: rgba(196,168,223,.32); }
+    .phase-4 { border-color: rgba(157,194,217,.32); }
+    .callout {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-left: 2px solid var(--gold);
+      border-radius: 0 10px 10px 0;
+      background: rgba(221,185,111,.07);
+      color: #e2ddcf;
+      font-size: 12px;
+    }
+
+    .work-item { padding: 17px; }
+    .work-item .step {
+      display: inline-block;
+      margin-bottom: 11px;
+      color: var(--gold);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: .13em;
+      text-transform: uppercase;
+    }
+
+    .work-item h3 { margin-bottom: 6px; }
+    .work-item p { margin-bottom: 9px; }
+    .work-item ul { gap: 5px; }
+    .work-item.gate { border-color: rgba(136,198,154,.35); }
+
+    .source-note {
+      margin-top: 24px;
+      padding: 17px 19px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: rgba(0,0,0,.12);
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .source-note strong { color: var(--text); }
+    .source-note p:last-child { margin-bottom: 0; }
+    footer { padding: 20px 0 34px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+    footer a { text-decoration: none; }
+
+    @media (max-width: 850px) {
+      .summary-grid { grid-template-columns: 1fr; }
+      .foundation-grid { grid-template-columns: 1fr; }
+      .phase-1 .module-grid { grid-template-columns: repeat(2,1fr); }
+      .phase-grid { grid-template-columns: 1fr; }
+      .phase-1 { grid-column: auto; }
+    }
+
+    @media (max-width: 560px) {
+      .wrap { width: min(100% - 24px, 1120px); }
+      header { padding-top: 22px; }
+      .topline, .section-heading { align-items: flex-start; flex-direction: column; }
+      .asof { margin-left: 47px; }
+      h1 { margin-top: 32px; }
+      .phase-1 .module-grid, .module-grid, .work-grid, .foundation-list { grid-template-columns: 1fr; }
+      .phase { padding: 15px; }
+      .module { padding: 12px; }
+      .status { max-width: 140px; text-align: center; }
+      .footer-row { align-items: flex-start; flex-direction: column; }
+    }
+
+    @media print {
+      :root { color-scheme: light; --bg:#fff; --panel:#fff; --panel-2:#fff; --line:#bbb; --text:#161616; --muted:#444; }
+      body { background:#fff; color:#161616; }
+      header { padding-top: 12px; }
+      .nav, .quick-links { display:none; }
+      .card, .phase, .module, .work-item, .source-note { box-shadow:none; break-inside:avoid; }
+      .phase-1 .module-grid { grid-template-columns:repeat(2,1fr); }
+      a { color:#333; }
+    }
+    /* Progreso y cobro */
+    .progress-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .progress-table th, .progress-table td { padding: 9px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+    .progress-table th { color: var(--muted); font-size: 10px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+    .progress-table td.num, .progress-table th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .progress-table tfoot td { font-weight: 700; border-top: 2px solid var(--line); border-bottom: 0; }
+    .progress-table .money { color: var(--gold); }
+    .bar { height: 6px; border-radius: 999px; background: #2a2d25; overflow: hidden; min-width: 64px; }
+    .bar > i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #88c69a, #ddb96f); }
+    .billing-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 16px 0 6px; }
+    .billing-card { padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: linear-gradient(145deg, rgba(255,255,255,.03), transparent 70%), var(--panel); }
+    .billing-card .kicker { color: var(--muted); font-size: 10px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+    .billing-card > strong { display: block; margin: 7px 0 3px; font-family: Georgia, serif; font-size: 23px; font-weight: 500; }
+    .billing-card small strong { color: var(--fg); font-weight: 700; }
+    .billing-card small { color: var(--muted); font-size: 11px; }
+    .billing-card.paid { border-color: rgba(136,198,154,.42); }
+    .billing-card.due { border-color: rgba(221,185,111,.5); }
+
+    /* Pago en línea · card luxury */
+    .pay-card {
+      position: relative; overflow: hidden; margin: 18px 0 6px; padding: 26px 28px;
+      border: 1px solid rgba(221,185,111,.46); border-radius: 22px;
+      background:
+        linear-gradient(180deg, rgba(221,185,111,.62), rgba(221,185,111,0) 3px) top / 100% 3px no-repeat,
+        radial-gradient(680px 260px at 88% -30%, rgba(221,185,111,.22), transparent 70%),
+        linear-gradient(135deg, rgba(221,185,111,.12), rgba(26,29,23,.92) 46%, rgba(17,19,15,.96));
+      box-shadow: 0 26px 60px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.06);
+      display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 22px; align-items: center;
+    }
+    .pay-card::before {
+      content: ""; position: absolute; inset: 0; pointer-events: none;
+      background: radial-gradient(320px 160px at 12% 0%, rgba(221,185,111,.16), transparent 72%);
+    }
+    .pay-card::after {
+      content: ""; position: absolute; inset: 5px; border-radius: 18px;
+      border: 1px solid rgba(221,185,111,.18); pointer-events: none;
+    }
+    .pay-eyebrow {
+      position: relative; color: var(--gold); text-transform: uppercase; letter-spacing: .22em;
+      font-size: 9.5px; font-weight: 800;
+    }
+    .pay-title {
+      position: relative; margin: 8px 0 6px; color: #f7f2e4; line-height: 1.25;
+      font-family: Georgia, serif; font-size: 26px; font-weight: 400; letter-spacing: -.01em;
+    }
+    .pay-sub { position: relative; margin: 0; max-width: 62ch; color: var(--muted); font-size: 12.5px; }
+    .pay-note {
+      position: relative; margin: 12px 0 0; padding-left: 14px; color: #e3dcc6; font-size: 12px;
+      border-left: 2px solid rgba(221,185,111,.6);
+    }
+    .pay-note b { color: var(--gold); font-weight: 700; }
+    .pay-cta {
+      position: relative; display: inline-flex; align-items: center; justify-content: space-between;
+      gap: 22px; min-width: 282px; padding: 16px 22px; border-radius: 24px; text-decoration: none;
+      background: linear-gradient(180deg, #fdf7e8 0%, #f4e5c0 52%, #e7d0a0 100%);
+      border: 1px solid rgba(255,255,255,.82);
+      box-shadow:
+        0 7px 0 #b9975a,
+        0 22px 34px rgba(0,0,0,.42),
+        inset 0 1px 0 rgba(255,255,255,.95),
+        inset 0 -1px 0 rgba(171,131,65,.35);
+      transition: transform .16s ease, box-shadow .16s ease, filter .16s ease;
+    }
+    .pay-cta:hover {
+      transform: translateY(-2px); filter: brightness(1.03);
+      box-shadow:
+        0 9px 0 #b9975a,
+        0 26px 38px rgba(0,0,0,.46),
+        inset 0 1px 0 rgba(255,255,255,1),
+        inset 0 -1px 0 rgba(171,131,65,.4);
+    }
+    .pay-cta:active {
+      transform: translateY(4px); filter: none;
+      box-shadow:
+        0 3px 0 #b9975a,
+        0 12px 20px rgba(0,0,0,.36),
+        inset 0 1px 0 rgba(255,255,255,.95);
+    }
+    .pay-cta .cta-copy { display: block; text-align: left; }
+    .pay-cta .cta-title { display: block; color: #241b0c; font-size: 16.5px; font-weight: 800; letter-spacing: -.01em; }
+    .pay-cta .cta-sub { display: block; margin-top: 2px; color: #97793f; font-size: 11px; font-weight: 600; letter-spacing: .01em; }
+    .pay-cta .cta-plus { color: #3a2b12; font-size: 24px; font-weight: 400; line-height: 1; }
+    .pay-link { position: relative; display: block; margin-top: 12px; color: var(--muted); font-size: 10.5px; }
+    .task-list { display: grid; gap: 10px; }
+    .task { display: grid; grid-template-columns: 30px 1fr; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 13px; background: var(--panel); }
+    .task .tick { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+    .task strong { display: block; font-size: 14px; }
+    .task p { margin: 3px 0 0; color: var(--muted); font-size: 12.5px; }
+    .task .owner { margin-top: 6px; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--gold); }
+    @media (max-width: 820px) {
+      .billing-grid { grid-template-columns: repeat(2,1fr); }
+      .pay-card { grid-template-columns: 1fr; padding: 22px 20px; }
+      .pay-cta { justify-self: start; }
+      .pay-title { font-size: 22px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <div class="topline">
+        <a class="brand" href="#resumen">
+          <span class="brand-mark" aria-hidden="true">L</span>
+          <span>Luxe Grip <span style="color:var(--gold)">&amp;</span> Cattle Brand</span>
+        </a>
+        <div class="asof">Corte de ejecución · 9 de diciembre de 2026</div>
+      </div>
+
+      <p class="eyebrow" style="margin:34px 0 0">Roadmap de ejecución · estado y cobro</p>
+      <h1>Fases 1 a 4 ejecutadas.</h1>
+      <p class="intro">
+        El CRM ya está desplegado. Con este corte se completó el trabajo técnico de la
+        Fase 1 (núcleo logístico, bodega, informes, CSV, correos y auditoría), la
+        Fase 2 (integración USPS), la Fase 3 (Lead Ads, WhatsApp) y la Fase 4 (scoring,
+        resúmenes y extracción con IA). El alcance se ajustó a la operación real del
+        cliente: <strong>pedidos personalizados y una sola sede</strong>. Lo que depende de
+        terceros quedó separado en la línea de tareas del cliente.
+      </p>
+      <div class="quick-links">
+        <a href="https://github.com/shoyosb-maker/crm-luxe-grip">Repositorio del CRM ↗</a>
+      </div>
+      <nav class="nav" aria-label="Navegar por el roadmap">
+        <a href="#resumen">Resumen</a>
+        <a href="#progreso">Progreso y cobro</a>
+        <a href="#pago">Pagos 50/30/20</a>
+        <a href="#costos">Costos recurrentes</a>
+        <a href="#fase-1">Fase 1 · CRM base</a>
+        <a href="#fase-2">Fase 2 · USPS</a>
+        <a href="#cliente">Tareas del cliente</a>
+        <a href="#fase-3">Fase 3 · Meta</a>
+        <a href="#fase-4">Fase 4 · IA</a>
+        <a href="#siguiente">Siguiente ruta</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section id="resumen" aria-labelledby="summary-title">
+      <div class="section-heading">
+        <h2 id="summary-title">Dónde estamos</h2>
+        <p>La presencia de una pantalla o una función parecida no equivale a cumplir todos los criterios de aceptación de la propuesta.</p>
+      </div>
+
+      <div class="summary-grid">
+        <article class="card summary-card">
+          <span class="status ready">Ejecutada</span>
+          <strong>Fase 1 · CRM base</strong>
+          <p>7 de 9 módulos al 100 %. Quedan dos ajustes menores: nombres de etapas del pipeline y verificación de dominio de correo.</p>
+        </article>
+        <article class="card summary-card">
+          <span class="status ready">Técnica completa</span>
+          <strong>Fase 2 · USPS</strong>
+          <p>Cliente de API, normalización, monitor, alertas, deduplicación y registro de errores listos. La validación en real espera credenciales del cliente.</p>
+        </article>
+        <article class="card summary-card">
+          <span class="status ready">Ejecutadas</span>
+          <strong>Fases 3 y 4 · contratadas</strong>
+          <p>Lead Ads, WhatsApp, scoring, resúmenes, extracción y límites de IA implementados. Quedan ajustes de validación con el cliente y aprobaciones de Meta.</p>
+        </article>
+      </div>
+
+      <div class="foundation-grid" style="margin-top:13px">
+        <article class="card foundation">
+          <span class="status ready">Base operativa + Fase 1 y 2</span>
+          <h3 style="margin-top:12px">El sistema está en producción</h3>
+          <p>Además de la base comercial, ya opera el núcleo logístico y la integración de tracking del corte actual.</p>
+        </article>
+        <article class="card">
+          <div class="foundation-list">
+            <span>App web en producción con Node.js + SQLite.</span>
+            <span>Login, roles, permisos y recuperación de contraseña.</span>
+            <span>Auditoría de cambios relevantes.</span>
+            <span>Clientes con identificación fiscal y múltiples direcciones.</span>
+            <span>Bodega única configurable + custodia y ubicaciones.</span>
+            <span>9 estados de envío con transiciones controladas.</span>
+            <span>Numeración consecutiva de guías y anti-duplicados.</span>
+            <span>Guía PDF con QR, código de barras y firma.</span>
+            <span>Informes logísticos con balance y exportación CSV.</span>
+            <span>Importación CSV con validación y rechazos.</span>
+            <span>6 correos transaccionales bilingües sin duplicados.</span>
+            <span>Tracking USPS con normalización y monitor.</span>
+            <span>Lead Ads a pipeline con deduplicación y reportes.</span>
+            <span>WhatsApp con plantillas e idempotencia.</span>
+            <span>Scoring IA, resúmenes y extracción de documentos.</span>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section id="fase-1" aria-labelledby="phase1-title">
+      <div class="section-heading">
+        <h2 id="phase1-title">Fase 1 · CRM base</h2>
+        <p>Nueve módulos. Ocho quedaron cubiertos y probados; dos conservan un ajuste menor de configuración o de dominio de correo.</p>
+      </div>
+
+      <article class="phase phase-1">
+        <div class="phase-heading">
+          <div class="phase-title">
+            <span class="phase-number">01</span>
+            <div>
+              <h3>Estado general: ejecutada</h3>
+              <p class="phase-intro">El núcleo logístico, la bodega, los informes, los correos y la carga CSV ya operan sobre el CRM desplegado.</p>
+            </div>
+          </div>
+          <span class="status ready">98 % ejecutado</span>
+        </div>
+
+        <div class="module-grid">
+          <article class="module">
+            <div class="module-heading"><h4>3.1 Usuarios, roles y seguridad</h4><span class="status ready">Completo</span></div>
+            <span class="label">Ya existía</span>
+            <ul><li>Login, contraseñas con scrypt, roles y permisos aplicados en el backend.</li><li>Cambio y restablecimiento administrativo de contraseña.</li></ul>
+            <span class="label">Agregado en este corte</span>
+            <ul><li>Bitácora de auditoría de cambios relevantes.</li><li>Recuperación autoservicio con código enviado por correo.</li></ul>
+          </article>
+
+          <article class="module">
+            <div class="module-heading"><h4>3.2 Clientes y direcciones</h4><span class="status ready">Completo</span></div>
+            <span class="label">Agregado en este corte</span>
+            <ul><li>Tipo persona/empresa e identificación tributaria; correo del cliente.</li><li>Múltiples direcciones tipificadas (envío, facturación, bodega) con predeterminada.</li><li>Etiquetas y notas; búsqueda por identificación, correo y teléfono.</li></ul>
+          </article>
+
+          <article class="module">
+            <div class="module-heading"><h4>3.3 Prospectos y oportunidades</h4><span class="status partial">Ajuste menor</span></div>
+            <span class="label">Ya existía</span>
+            <ul><li>Pipeline Kanban, responsables, valores, actividades y próxima acción.</li></ul>
+            <span class="label">Agregado en este corte</span>
+            <ul><li>Conversión de prospecto a cliente conservando el historial.</li><li>Registro del motivo de pérdida.</li></ul>
+            <span class="label missing">Pendiente de configuración</span>
+            <ul><li>Alinear los nombres de etapa al flujo exacto y habilitar la vista de lista con filtros.</li></ul>
+          </article>
+
+          <article class="module">
+            <div class="module-heading"><h4>3.4 Bodegas y ubicaciones</h4><span class="status ready">Completo · 1 sede</span></div>
+            <span class="label">Agregado en este corte</span>
+            <ul><li>Catálogo de la sede con dirección, contacto, horario y capacidad.</li><li>Ubicaciones internas (zona, rack, nivel) y custodia del paquete.</li><li>Etiquetas con QR por paquete.</li></ul>
+            <span class="label">Ajuste de alcance</span>
+            <ul><li>Se omiten sedes múltiples y asignación compleja de espacios: la operación tiene una sola sede y pedidos personalizados.</li></ul>
+          </article>
+
+          <article class="module">
+            <div class="module-heading"><h4>3.5 Envíos y guía de entrega</h4><span class="status ready">Completo</span></div>
+            <span class="label">Agregado en este corte</span>
+            <ul><li>Numeración consecutiva por prefijo con control de duplicados.</li><li>Bultos, valor declarado, costo y observaciones.</li><li>Los 9 estados con transiciones controladas.</li><li>Anulación y reimpresión con trazabilidad.</li></ul>
+            <span class="label">Ya existía</span>
+            <ul><li>Guía PDF con logo, remitente, destinatario, QR, código de barras y firma.</li></ul>
+          </article>
+
+          <article class="module">
+            <div class="module-heading"><h4>3.6 Balances e informes</h4><span class="status ready">Completo</span></div>
+            <span class="label">Agregado en este corte</span>
+            <ul><li>Informes por estado, bodega, cliente, transportista y período.</li><li>Guías emitidas, pendientes, entregadas y con novedad.</li><li>Balance de ingresos, costos y margen.</li><li>Exportación a CSV e impresión a PDF.</li></ul>
+          </article>
+
+          <article class="module">
+            <div class="module-heading"><h4>3.7 Notificaciones por correo</h4><span class="status partial">Ajuste menor</span></div>
+            <span class="label">Agregado en este corte</span>
+            <ul><li>Seis correos transaccionales bilingües y editables.</li><li>Disparo por evento con prevención de duplicados y registro.</li></ul>
+            <span class="label missing">Depende del cliente</span>
+            <ul><li>Verificación del dominio remitente (SPF/DKIM) y textos finales de cada correo.</li></ul>
+          </article>
+
+          <article class="module">
+            <div class="module-heading"><h4>3.8 Importación y exportación CSV</h4><span class="status ready">Completo</span></div>
+            <span class="label">Agregado en este corte</span>
+            <ul><li>Importador UTF-8 de clientes, envíos y prospectos (hasta 2.000 filas).</li><li>Vista previa, validación, duplicados y descarga de rechazos con motivo.</li><li>Exportación operativa desde el módulo de informes.</li></ul>
+          </article>
+
+          <article class="module">
+            <div class="module-heading"><h4>3.9 Campos mínimos de importación</h4><span class="status ready">Completo</span></div>
+            <span class="label">Agregado en este corte</span>
+            <ul><li>Mapeo de los 12 campos (cliente, tax_id, correo, teléfono, dirección, ciudad/estado/ZIP, bodega, referencia, bultos, peso, notas).</li><li>Plantillas CSV descargables y validaciones por campo.</li></ul>
+          </article>
+        </div>
+      </article>
+    </section>
+
+    <section aria-labelledby="later-title">
+      <div class="section-heading">
+        <h2 id="later-title">Fases 3 y 4 · contratadas</h2>
+        <p>El cliente contrató ambas fases. Aquí se muestra el alcance ejecutado, lo pendiente de validación y lo que depende de aprobaciones de terceros.</p>
+      </div>
+
+      <div class="phase-grid">
+        <article class="phase phase-2" id="fase-2">
+          <div class="phase-heading">
+            <div class="phase-title"><span class="phase-number">02</span><h3>USPS · tracking</h3></div>
+            <span class="status ready">Técnica completa</span>
+          </div>
+          <p class="phase-intro">La integración está implementada y probada en modo simulado. La validación en entorno real solo espera las credenciales del cliente.</p>
+          <span class="label">Agregado en este corte</span>
+          <ul class="check-list">
+            <li>Cliente de la API USPS (OAuth client_id/client_secret) con entorno de pruebas y producción.</li>
+            <li>Consulta de tracking e historial de eventos guardado en el CRM.</li>
+            <li>Normalización de estados USPS a los 9 estados internos.</li>
+            <li>Monitor configurable, alertas por cambio y correos automáticos al cliente.</li>
+            <li>Deduplicación de eventos y registro de errores de consulta.</li>
+            <li>Modo simulación para operar sin credenciales.</li>
+          </ul>
+          <span class="label missing">Depende del cliente</span>
+          <ul class="check-list"><li>Cuenta de desarrollador USPS aprobada, client_id/client_secret y guías de prueba para validar en real.</li></ul>
+          <div class="callout">El código está listo. En cuanto el cliente entregue las credenciales, se cambia el modo a “Real” desde Integraciones y se valida con sus guías.</div>
+        </article>
+
+        <article class="phase phase-3" id="fase-3">
+          <div class="phase-heading">
+            <div class="phase-title"><span class="phase-number">03</span><h3>Meta · Lead Ads y WhatsApp</h3></div>
+            <span class="status ready">Ejecutada · 93 %</span>
+          </div>
+          <p class="phase-intro">La captación automática de leads y el envío de plantillas de WhatsApp están implementados y probados en simulación.</p>
+          <span class="label">Agregado en este corte</span>
+          <ul class="check-list"><li>Recepción de Lead Ads por webhook con verificación de firma.</li><li>Mapeo de campos, deduplicación por lead y asignación de responsable (fija o rotativa).</li><li>Creación automática de la oportunidad con origen, formulario y campaña.</li><li>Reporte de leads por campaña, formulario, responsable y estado.</li><li>WhatsApp Business: plantillas editables, envío idempotente y registro de reintentos.</li></ul>
+          <span class="label missing">Depende del cliente</span>
+          <ul class="check-list"><li>Meta Business verificada, permisos de la app y plantillas de WhatsApp aprobadas.</li><li>Pruebas con formularios y números reales.</li></ul>
+        </article>
+
+        <article class="phase phase-4" id="fase-4">
+          <div class="phase-heading">
+            <div class="phase-title"><span class="phase-number">04</span><h3>Inteligencia artificial</h3></div>
+            <span class="status ready">Ejecutada · 95 %</span>
+          </div>
+          <p class="phase-intro">Priorización, resúmenes, extracción y controles de uso implementados; con proveedor configurado usa el modelo, y sin él opera con reglas deterministas.</p>
+          <span class="label">Agregado en este corte</span>
+          <ul class="check-list"><li>Scoring configurable y panel de oportunidades priorizadas.</li><li>Resumen del historial de un cliente y resumen diario con próxima acción.</li><li>Extracción estructurada de guías, facturas y comprobantes.</li><li>Búsqueda en lenguaje natural a través del asistente del CRM.</li><li>Trazabilidad de cada consulta y límite mensual de tokens.</li></ul>
+          <span class="label missing">Depende del cliente</span>
+          <ul class="check-list"><li>Definir proveedor y presupuesto de consumo de IA.</li><li>Validar la extracción con documentos reales.</li></ul>
+        </article>
+      </div>
+    </section>
+
+    <section id="progreso" aria-labelledby="progreso-title">
+      <div class="section-heading">
+        <h2 id="progreso-title">Progreso de trabajo y cobro</h2>
+        <p>Valor por línea según la propuesta (COP). El abono inicial equivale al 50 % de la base (Fase 1 + Fase 2).</p>
+      </div>
+
+      <div class="billing-grid">
+        <div class="billing-card">
+          <span class="kicker">Contratado (F1–F4)</span>
+          <strong>$10.700.000</strong>
+          <small>COP · programa completo · 15 semanas</small>
+        </div>
+        <div class="billing-card paid">
+          <span class="kicker">Pagado</span>
+          <strong>$2.850.000</strong>
+          <small>50 % Fase 1 + 50 % Fase 2</small>
+        </div>
+        <div class="billing-card">
+          <span class="kicker">Ejecutado valorizado</span>
+          <strong>$10.275.000</strong>
+          <small>96,0 % del total · trabajo entregado</small>
+        </div>
+        <div class="billing-card due">
+          <span class="kicker">Pendiente por ejecutar</span>
+          <strong>$425.000</strong>
+          <small>ajustes y validaciones con el cliente</small>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="progress-table">
+          <thead>
+            <tr>
+              <th>Línea de trabajo</th>
+              <th class="num">Valor</th>
+              <th class="num" style="width:120px">Avance</th>
+              <th class="num">Ejecutado</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>Diseño UX/UI y arquitectura</td><td class="num">$450.000</td><td class="num"><div class="bar"><i style="width:100%"></i></div></td><td class="num money">$450.000</td></tr>
+            <tr><td>Autenticación, usuarios y roles</td><td class="num">$400.000</td><td class="num"><div class="bar"><i style="width:100%"></i></div></td><td class="num money">$400.000</td></tr>
+            <tr><td>Clientes y direcciones</td><td class="num">$650.000</td><td class="num"><div class="bar"><i style="width:100%"></i></div></td><td class="num money">$650.000</td></tr>
+            <tr><td>Prospectos y pipeline comercial</td><td class="num">$650.000</td><td class="num"><div class="bar"><i style="width:90%"></i></div></td><td class="num money">$585.000</td></tr>
+            <tr><td>Bodegas y ubicaciones (1 sede)</td><td class="num">$550.000</td><td class="num"><div class="bar"><i style="width:100%"></i></div></td><td class="num money">$550.000</td></tr>
+            <tr><td>Envíos y guía de entrega en PDF</td><td class="num">$900.000</td><td class="num"><div class="bar"><i style="width:100%"></i></div></td><td class="num money">$900.000</td></tr>
+            <tr><td>Balances, informes y tablero</td><td class="num">$600.000</td><td class="num"><div class="bar"><i style="width:100%"></i></div></td><td class="num money">$600.000</td></tr>
+            <tr><td>Notificaciones por correo</td><td class="num">$350.000</td><td class="num"><div class="bar"><i style="width:90%"></i></div></td><td class="num money">$315.000</td></tr>
+            <tr><td>Importación y exportación CSV</td><td class="num">$350.000</td><td class="num"><div class="bar"><i style="width:100%"></i></div></td><td class="num money">$350.000</td></tr>
+            <tr><td>Pruebas, seguridad, despliegue y documentación</td><td class="num">$400.000</td><td class="num"><div class="bar"><i style="width:100%"></i></div></td><td class="num money">$400.000</td></tr>
+            <tr><td><strong>Subtotal Fase 1</strong></td><td class="num"><strong>$5.300.000</strong></td><td class="num"><div class="bar"><i style="width:98%"></i></div></td><td class="num money"><strong>$5.200.000</strong></td></tr>
+            <tr><td>Fase 2 · Integración USPS (tracking, monitor, alertas)</td><td class="num">$400.000</td><td class="num"><div class="bar"><i style="width:90%"></i></div></td><td class="num money">$360.000</td></tr>
+            <tr><td>Conexión Meta Lead Ads + webhooks y firmas</td><td class="num">$400.000</td><td class="num"><div class="bar"><i style="width:100%"></i></div></td><td class="num money">$400.000</td></tr>
+            <tr><td>Mapeo de campos, deduplicación y asignación</td><td class="num">$350.000</td><td class="num"><div class="bar"><i style="width:100%"></i></div></td><td class="num money">$350.000</td></tr>
+            <tr><td>Origen/campaña y reportes por formulario</td><td class="num">$300.000</td><td class="num"><div class="bar"><i style="width:100%"></i></div></td><td class="num money">$300.000</td></tr>
+            <tr><td>WhatsApp: plantillas, idempotencia y reintentos</td><td class="num">$400.000</td><td class="num"><div class="bar"><i style="width:85%"></i></div></td><td class="num money">$340.000</td></tr>
+            <tr><td>Pruebas con formularios/números y documentación</td><td class="num">$150.000</td><td class="num"><div class="bar"><i style="width:70%"></i></div></td><td class="num money">$105.000</td></tr>
+            <tr><td><strong>Subtotal Fase 3</strong></td><td class="num"><strong>$1.600.000</strong></td><td class="num"><div class="bar"><i style="width:93%"></i></div></td><td class="num money"><strong>$1.495.000</strong></td></tr>
+            <tr><td>Scoring configurable + panel de oportunidades priorizadas</td><td class="num">$800.000</td><td class="num"><div class="bar"><i style="width:100%"></i></div></td><td class="num money">$800.000</td></tr>
+            <tr><td>Resúmenes de historial + resumen diario</td><td class="num">$800.000</td><td class="num"><div class="bar"><i style="width:100%"></i></div></td><td class="num money">$800.000</td></tr>
+            <tr><td>Extracción estructurada de documentos</td><td class="num">$900.000</td><td class="num"><div class="bar"><i style="width:80%"></i></div></td><td class="num money">$720.000</td></tr>
+            <tr><td>Búsqueda en lenguaje natural</td><td class="num">$400.000</td><td class="num"><div class="bar"><i style="width:100%"></i></div></td><td class="num money">$400.000</td></tr>
+            <tr><td>Privacidad, trazabilidad y límites de uso</td><td class="num">$500.000</td><td class="num"><div class="bar"><i style="width:100%"></i></div></td><td class="num money">$500.000</td></tr>
+            <tr><td><strong>Subtotal Fase 4</strong></td><td class="num"><strong>$3.400.000</strong></td><td class="num"><div class="bar"><i style="width:95%"></i></div></td><td class="num money"><strong>$3.220.000</strong></td></tr>
+          </tbody>
+          <tfoot>
+            <tr><td>Total programa (Fases 1–4)</td><td class="num">$10.700.000</td><td class="num">96,0 %</td><td class="num money">$10.275.000</td></tr>
+          </tfoot>
+        </table>
+      </div>
+
+      <div class="callout" style="margin-top:14px">
+        <strong>Pendiente por ejecutar: $425.000.</strong> No se cobra todavía:
+        pipeline (etapas + vista de lista, $65.000), textos/SPF-DKIM de correos ($35.000),
+        validación real de USPS ($40.000), aprobación de plantillas WhatsApp y pruebas con formularios reales ($105.000)
+        y validación de extracción con documentos reales ($180.000).
+        Buena parte depende de insumos o aprobaciones del cliente.
+      </div>
+    </section>
+
+    <section id="pago" aria-labelledby="pago-title">
+      <div class="section-heading">
+        <h2 id="pago-title">Cobro del programa (50 / 30 / 20)</h2>
+        <p>Liquidación de las cuatro fases con la estructura 50 % inicial, 30 % intermedio y 20 % final sobre el valor de cada fase.</p>
+      </div>
+
+      <div class="billing-grid">
+        <div class="billing-card paid">
+          <span class="kicker">Pagado · 4 dic 2026</span>
+          <strong>$2.850.000</strong>
+          <small>dato a cobrar $2.850.000 <strong>+ fee $50.000 = $2.900.000</strong> · fee de $50.000 pendiente</small>
+        </div>
+        <div class="billing-card due">
+          <span class="kicker">Anticipo Fases 3 y 4</span>
+          <strong>$2.589.286</strong>
+          <small>dato a cobrar $2.544.643 <strong>+ fee $44.643</strong> · inicio/elaboración · <span style="color:var(--red);font-weight:700">Por cobrar</span></small>
+        </div>
+        <div class="billing-card">
+          <span class="kicker">Por cobrar el 30 % · semana 3</span>
+          <strong>$3.324.642</strong>
+          <small>dato a cobrar $3.267.321 <strong>+ fee $57.321</strong> · 24 dic 2026</small>
+        </div>
+        <div class="billing-card">
+          <span class="kicker">Cobro del 20 % · semana 5</span>
+          <strong>$2.216.428</strong>
+          <small>dato a cobrar $2.178.214 <strong>+ fee $38.214</strong> · 8 ene 2027</small>
+        </div>
+      </div>
+
+      <div class="pay-card">
+        <div>
+          <div class="pay-eyebrow">Pago en línea · Wompi × Nequi</div>
+          <p class="pay-title">Paga tu anticipo o cuota en un solo enlace</p>
+          <p class="pay-sub">Checkout seguro de Wompi: Nequi, tarjeta o PSE. Sirve para el
+            anticipo de Fases 3 y 4, la cuota del 30 % o el cierre del 20 %.</p>
+          <p class="pay-note"><b>Monto máximo por transferencia: $2.000.000.</b> Si tu cuota es mayor
+            (por ejemplo $2.589.286 o $3.324.642), hazlo en dos pagos: primero $2.000.000 y luego el saldo.</p>
+        </div>
+        <div>
+          <a class="pay-cta" href="https://checkout.nequi.wompi.co/l/SWqLJB"
+             target="_blank" rel="noopener noreferrer">
+            <span class="cta-copy">
+              <span class="cta-title">Pagar ahora</span>
+              <span class="cta-sub">Wompi · Nequi · tarjeta o PSE</span>
+            </span>
+            <span class="cta-plus" aria-hidden="true">+</span>
+          </a>
+          <span class="pay-link">checkout.nequi.wompi.co/l/SWqLJB</span>
+        </div>
+      </div>
+
+      <div class="callout" style="margin-top:12px">
+        <strong>El fee de Wompi se SUMA (≈ 1,754 %):</strong> a cada <strong>dato a cobrar</strong> se le
+        <strong>suma</strong> el fee y ese resultado es el <strong>valor neto</strong> que se le cobra al cliente,
+        así el fee no sale de tu bolsillo. Ejemplo: $2.544.643 + $44.643 = <strong>$2.589.286</strong>.
+      </div>
+
+      <div class="table-wrap" style="margin-top:16px">
+        <table class="progress-table">
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Semana</th>
+              <th>Concepto</th>
+              <th class="num">Datos a cobrar</th>
+              <th class="num">+ Fee Wompi</th>
+              <th class="num">= Valor neto</th>
+              <th>Estado</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="code" style="white-space:nowrap">4 dic 2026</td>
+              <td>Inicio</td>
+              <td>50 % Fases 1 y 2</td>
+              <td class="num">$2.850.000</td>
+              <td class="num">$50.000</td>
+              <td class="num money">$2.900.000</td>
+              <td><span class="status ready">Pagado $2.850.000</span></td>
+            </tr>
+            <tr>
+              <td class="code" style="white-space:nowrap">—</td>
+              <td>Anticipo</td>
+              <td>Anticipo de inicio · Fases 3 y 4 (50 %)</td>
+              <td class="num">$2.544.643</td>
+              <td class="num">$44.643</td>
+              <td class="num money">$2.589.286</td>
+              <td><span class="status danger">Por cobrar</span></td>
+            </tr>
+            <tr>
+              <td class="code" style="white-space:nowrap">24 dic 2026</td>
+              <td>Semana 3</td>
+              <td>30 % Fases 1 a 4</td>
+              <td class="num">$3.267.321</td>
+              <td class="num">$57.321</td>
+              <td class="num money">$3.324.642</td>
+              <td><span class="status partial">Por cobrar</span></td>
+            </tr>
+            <tr>
+              <td class="code" style="white-space:nowrap">8 ene 2027</td>
+              <td>Semana 5</td>
+              <td>20 % Fases 1 a 4 (tras revisiones)</td>
+              <td class="num">$2.178.214</td>
+              <td class="num">$38.214</td>
+              <td class="num money">$2.216.428</td>
+              <td><span class="status partial">Por cobrar</span></td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colspan="3">Total programa</td>
+              <td class="num">$10.840.178</td>
+              <td class="num">$190.178</td>
+              <td class="num money">$11.030.356</td>
+              <td></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      <div class="callout" style="margin-top:12px">
+        <strong>Fechas:</strong> primer pago el <strong>viernes 4 de diciembre de 2026</strong>;
+        el cobro del 30 % (semana 3) el
+        <strong>jueves 24 de diciembre de 2026</strong> (el 25 es festivo), el anticipo de inicio de
+        Fases 3 y 4 <strong style="color:var(--red)">por cobrar</strong>, y el <strong>20 % final</strong>
+        el <strong>viernes 8 de enero de 2027</strong>, con todo entregado y tras las revisiones.
+        <strong>Fee Wompi (≈ 1,754 %):</strong> se toma como referencia el cobro real de
+        <strong>$50.000 sobre $2.850.000</strong> y se <strong>suma</strong> a los datos a cobrar para que el
+        fee lo pague el cliente: fees de <strong>$50.000 · $44.643 · $57.321 · $38.214</strong>.
+        El valor real depende del medio de pago.
+      </div>
+
+      <div class="card-title" style="margin:18px 0 8px;font-size:14px">Valores pactados por fase (neto, antes del fee)</div>
+      <div class="table-wrap">
+        <table class="progress-table">
+          <thead>
+            <tr>
+              <th>Fase</th>
+              <th class="num">Contratado</th>
+              <th class="num">50 % inicial</th>
+              <th class="num">30 % intermedio</th>
+              <th class="num">20 % final</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Fase 1 · CRM base</td>
+              <td class="num">$5.300.000</td>
+              <td class="num money">$2.650.000<br><span class="status ready">Pagado</span></td>
+              <td class="num money">$1.590.000</td>
+              <td class="num money">$1.060.000</td>
+            </tr>
+            <tr>
+              <td>Fase 2 · USPS</td>
+              <td class="num">$400.000</td>
+              <td class="num money">$200.000<br><span class="status ready">Pagado</span></td>
+              <td class="num money">$120.000</td>
+              <td class="num money">$80.000</td>
+            </tr>
+            <tr>
+              <td>Fase 3 · Meta</td>
+              <td class="num">$1.600.000</td>
+              <td class="num money">$800.000<br><span class="status danger">Por cobrar</span></td>
+              <td class="num money">$480.000</td>
+              <td class="num money">$320.000</td>
+            </tr>
+            <tr>
+              <td>Fase 4 · IA</td>
+              <td class="num">$3.400.000</td>
+              <td class="num money">$1.700.000<br><span class="status danger">Por cobrar</span></td>
+              <td class="num money">$1.020.000</td>
+              <td class="num money">$680.000</td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr>
+              <td>Total programa</td>
+              <td class="num">$10.700.000</td>
+              <td class="num money">$5.350.000</td>
+              <td class="num money">$3.210.000</td>
+              <td class="num money">$2.140.000</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      <div class="callout" style="margin-top:14px">
+        <strong>Resumen del cobro (el fee se suma):</strong> datos a cobrar <strong>$10.840.178</strong>
+        + fee Wompi <strong>$190.178</strong> = valor neto <strong>$11.030.356</strong>.
+        Desglose: anticipo <strong>$2.544.643 + $44.643 = $2.589.286</strong>,
+        30 % <strong>$3.267.321 + $57.321 = $3.324.642</strong> y 20 % <strong>$2.178.214 + $38.214 = $2.216.428</strong>.
+        Del primer pago quedan <strong>$50.000</strong> de fee pendientes (se suman al próximo cobro).
+      </div>
+    </section>
+
+    <section id="costos" aria-labelledby="costos-title">
+      <div class="section-heading">
+        <h2 id="costos-title">Costos recurrentes</h2>
+        <p>Mantenimiento mensual y renovación del dominio, separados del pago del desarrollo.</p>
+      </div>
+
+      <div class="billing-grid" style="grid-template-columns:repeat(2,1fr)">
+        <div class="billing-card due">
+          <span class="kicker">Mantenimiento · desde 9 ene 2027</span>
+          <strong>USD $75<span style="font-size:14px">/mes</span></strong>
+          <small><strong>+ fee Wompi USD $1,32 = USD $76,32</strong> · cobro el día 9 de cada mes · incluye el servidor del CRM</small>
+        </div>
+        <div class="billing-card">
+          <span class="kicker">Dominio · renovación 2027</span>
+          <strong>$117.900 COP</strong>
+          <small><strong>+ fee Wompi $2.068 = $119.968</strong> solo si el pago pasa por mí y yo hago la renovación · si lo pagan directo al proveedor: $117.900 · 6 dic 2027</small>
+        </div>
+      </div>
+
+      <div class="table-wrap" style="margin-top:16px">
+        <table class="progress-table">
+          <thead>
+            <tr><th>Concepto</th><th class="num">Dato a cobrar</th><th class="num">+ Fee Wompi</th><th class="num">= Valor neto</th><th>Periodicidad</th><th>Próximo cobro</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Mantenimiento del CRM</td>
+              <td class="num">USD $75</td>
+              <td class="num">USD $1,32</td>
+              <td class="num money">USD $76,32</td>
+              <td>Mensual · día 9</td>
+              <td class="code" style="white-space:nowrap">9 ene 2027</td>
+            </tr>
+            <tr>
+              <td>Renovación del dominio</td>
+              <td class="num">$117.900</td>
+              <td class="num">$2.068</td>
+              <td class="num money">$119.968</td>
+              <td>Anual</td>
+              <td class="code" style="white-space:nowrap">6 dic 2027</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout" style="margin-top:12px">
+        El mantenimiento se cobra como <strong>USD $75/mes + fee Wompi USD $1,32 = USD $76,32</strong>
+        (≈ COP $262.500 + fee) desde el <strong>9 de enero de 2027</strong>, el
+        <strong>día 9 de cada mes</strong> (9 ene, 9 feb, 9 mar…); con ese valor se cubre el
+        <strong>servidor</strong> donde está alojado el CRM. La <strong>renovación del dominio</strong> se paga el
+        <strong>6 de diciembre de 2027</strong>: si el pago pasa por mí y yo hago la renovación, son
+        <strong>$117.900 + fee $2.068 = $119.968 COP</strong>; si lo pagan <strong>directo al proveedor</strong>,
+        son <strong>$117.900 sin fee</strong>. Ninguno de estos valores forma parte del precio del desarrollo.
+      </div>
+    </section>
+
+    <section id="cliente" aria-labelledby="cliente-title">
+      <div class="section-heading">
+        <h2 id="cliente-title">Tareas del cliente</h2>
+        <p>Insumos y aprobaciones que no dependen del desarrollo. Hasta no completarse, el trabajo técnico asociado permanece en modo simulación o pendiente de validación.</p>
+      </div>
+
+      <div class="task-list">
+        <div class="task">
+          <span class="tick">1</span>
+          <div>
+            <strong>Cuenta de desarrollador USPS</strong>
+            <p>Solicitar la cuenta, entregar <code>client_id</code> y <code>client_secret</code> (entorno de pruebas y producción) y facilitar números de guía reales para validar el tracking.</p>
+            <div class="owner">Cliente · bloquea validación real de Fase 2</div>
+          </div>
+        </div>
+        <div class="task">
+          <span class="tick">2</span>
+          <div>
+            <strong>Dominio de correo y registros SPF/DKIM</strong>
+            <p>Definir el remitente (por ejemplo <code>notificaciones@dominio</code>) y publicar los registros SPF/DKIM, o autorizar el proveedor transaccional elegido.</p>
+            <div class="owner">Cliente · bloquea envío real de correos</div>
+          </div>
+        </div>
+        <div class="task">
+          <span class="tick">3</span>
+          <div>
+            <strong>Textos definitivos de los 6 correos (ES/EN)</strong>
+            <p>Revisar y aprobar bienvenida, asignación de prospecto, guía generada, cambio de estado, entrega confirmada y novedad.</p>
+            <div class="owner">Cliente · plantillas ya editables en Integraciones</div>
+          </div>
+        </div>
+        <div class="task">
+          <span class="tick">4</span>
+          <div>
+            <strong>Datos reales de la sede</strong>
+            <p>Dirección, contacto, horario y capacidad de la única sede, además del prefijo de numeración de guías deseado.</p>
+            <div class="owner">Cliente · se carga en Bodega</div>
+          </div>
+        </div>
+        <div class="task">
+          <span class="tick">5</span>
+          <div>
+            <strong>Base de clientes para carga inicial</strong>
+            <p>Compartir el archivo CSV con clientes, direcciones y envíos (plantillas ya descargables en Importar) para ejecutar la carga de arranque.</p>
+            <div class="owner">Cliente · módulo CSV listo</div>
+          </div>
+        </div>
+        <div class="task">
+          <span class="tick">6</span>
+          <div>
+            <strong>Usuarios y roles del equipo</strong>
+            <p>Indicar quiénes ingresan y qué rol tiene cada uno (administrador, comercial, operaciones o solo lectura).</p>
+            <div class="owner">Cliente · se crean en Usuarios</div>
+          </div>
+        </div>
+        <div class="task">
+          <span class="tick">7</span>
+          <div>
+            <strong>Meta Business verificada y plantillas aprobadas</strong>
+            <p>Verificar el negocio, aprobar los permisos de la aplicación (Lead Ads y WhatsApp) y someter las plantillas de WhatsApp a aprobación de Meta.</p>
+            <div class="owner">Cliente · bloquea validación real de Fase 3</div>
+          </div>
+        </div>
+        <div class="task">
+          <span class="tick">8</span>
+          <div>
+            <strong>Proveedor de IA, presupuesto y política de datos</strong>
+            <p>Definir el proveedor (o la clave API), el presupuesto mensual de tokens y la política de uso de datos para la Fase 4.</p>
+            <div class="owner">Cliente · bloquea resúmenes y extracción con IA</div>
+          </div>
+        </div>
+        <div class="task">
+          <span class="tick">9</span>
+          <div>
+            <strong>Documentos reales de muestra</strong>
+            <p>Compartir guías, facturas y comprobantes de ejemplo para validar la extracción estructurada.</p>
+            <div class="owner">Cliente · valida extracción de Fase 4</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="siguiente" aria-labelledby="next-title">
+      <div class="section-heading">
+        <h2 id="next-title">Estado de la ruta de trabajo</h2>
+        <p>Nueve bloques entregados y una puerta de aceptación final. El cobro por hitos se detalla en “Pagos por hito”.</p>
+      </div>
+
+      <div class="work-grid">
+        <article class="work-item">
+          <span class="step">01 · Datos base · Completado</span>
+          <h3>Bodega única y direcciones</h3>
+          <ul><li>Sede con horario, capacidad y ubicaciones internas.</li><li>Direcciones múltiples y datos fiscales del cliente.</li></ul>
+        </article>
+        <article class="work-item">
+          <span class="step">02 · Operación · Completado</span>
+          <h3>Ciclo de envío completo</h3>
+          <ul><li>Nueve estados con transiciones y custodia.</li><li>Numeración consecutiva, guía, reimpresión y anulación trazables.</li></ul>
+        </article>
+        <article class="work-item">
+          <span class="step">03 · Comercial y seguridad · Completado</span>
+          <h3>Clientes, auditoría y cuentas</h3>
+          <ul><li>Conversión de prospecto y motivo de pérdida.</li><li>Bitácora, roles y recuperación de contraseña.</li><li>Ajuste menor: nombres de etapa y vista de lista del pipeline.</li></ul>
+        </article>
+        <article class="work-item">
+          <span class="step">04 · Datos masivos · Completado</span>
+          <h3>Importación y exportación</h3>
+          <ul><li>CSV UTF-8, hasta 2.000 filas, vista previa y deduplicación.</li><li>Rechazos descargables y exportes operativos.</li></ul>
+        </article>
+        <article class="work-item">
+          <span class="step">05 · Comunicación · Completado</span>
+          <h3>Correos transaccionales</h3>
+          <ul><li>Seis eventos, plantillas ES/EN editables y deduplicación.</li><li>Pendiente del cliente: dominio y SPF/DKIM.</li></ul>
+        </article>
+        <article class="work-item">
+          <span class="step">06 · Control de gestión · Completado</span>
+          <h3>Balances e informes logísticos</h3>
+          <ul><li>Filtros por cliente, bodega, transportista y período.</li><li>Ingresos, costos, margen y exportación CSV/PDF.</li></ul>
+        </article>
+        <article class="work-item">
+          <span class="step">07 · Fase 2 · Completado técnico</span>
+          <h3>USPS tracking</h3>
+          <ul><li>Consulta, normalización, monitor, alertas y errores.</li><li>Validación en real a la espera de credenciales del cliente.</li></ul>
+        </article>
+        <article class="work-item">
+          <span class="step">08 · Fase 3 · Completado técnico</span>
+          <h3>Meta Lead Ads y WhatsApp</h3>
+          <ul><li>Leads a pipeline con deduplicación, asignación y reportes.</li><li>Plantillas WhatsApp con idempotencia y reintentos.</li></ul>
+        </article>
+        <article class="work-item">
+          <span class="step">09 · Fase 4 · Completado técnico</span>
+          <h3>IA aplicada al CRM</h3>
+          <ul><li>Scoring, panel priorizado, resúmenes y extracción.</li><li>Trazabilidad y límite mensual de tokens.</li></ul>
+        </article>
+        <article class="work-item gate">
+          <span class="step">10 · Puerta de aceptación</span>
+          <h3>Recorrido con el cliente y cierre de cobro</h3>
+          <ul><li>Validar USPS, Meta, plantillas, IA y documentos con datos reales.</li><li>Formalizar la aceptación y facturar los hitos ejecutados.</li></ul>
+        </article>
+      </div>
+    </section>
+
+    <aside class="source-note">
+      <p><strong>Cómo leer este estado.</strong> “Completo” significa que el requisito está cubierto y probado. “Ajuste menor” significa que la función opera pero queda un ajuste de configuración o de dominio. “Depende del cliente” son insumos que no puede ejecutar el desarrollo.</p>
+      <p><strong>Alcance ajustado a la operación real.</strong> El cliente trabaja con pedidos personalizados y una sola sede. Por eso la bodega se implementó como sede única (sin sedes múltiples ni asignación compleja de espacios), y los envíos se numeran de forma consecutiva por prefijo.</p>
+      <p><strong>Corte y límites.</strong> Ejecución y pruebas al 9 de diciembre de 2026: flujos de servidor y de interfaz probados en entorno de pruebas con base aislada. No se validaron credenciales reales de USPS, Meta ni proveedor de IA, ni la aceptación formal del cliente. El valor ejecutado es una valorización del trabajo entregado y los pagos siguen el esquema 50/30/20 de la propuesta.</p>
+      <p><strong>Documento de seguimiento.</strong> La propuesta original permanece sin cambios. Este archivo resume el estado, el cobro y las tareas del cliente.</p>
+    </aside>
+  </main>
+
+  <footer>
+    <div class="wrap footer-row">
+      <span>Roadmap de ejecución y cobro · Luxe Grip &amp; Cattle Brand · 09/12/2026</span>
+      <a href="#resumen">Volver al inicio del roadmap</a>
+    </div>
+  </footer>
+</body>
+</html>

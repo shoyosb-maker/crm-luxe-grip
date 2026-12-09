@@ -72,6 +72,16 @@ function clientIp(req) {
   return forwarded || (req.socket && req.socket.remoteAddress) || '';
 }
 
+/** Límite simple para la recuperación de contraseña (evita abuso de correo). */
+const resetAttempts = new Map();
+function resetLimited(ip) {
+  const now = Date.now();
+  const prev = (resetAttempts.get(ip) || []).filter((t) => now - t < 10 * 60 * 1000);
+  prev.push(now);
+  resetAttempts.set(ip, prev);
+  return prev.length > 5;
+}
+
 /**
  * Devuelve la sesión con el usuario actual cargado desde la base. Si el
  * usuario fue desactivado o borrado, la sesión deja de ser válida al momento.
@@ -204,6 +214,27 @@ const server = http.createServer(async (req, res) => {
     }
     if (serveStatic(req, res, pathname)) return;
 
+    // Roadmap de ejecución y cobro: solo administrador y super usuario.
+    if (pathname === '/api/roadmap' && req.method === 'GET') {
+      const session = sessionFrom(req);
+      const user = session && session.user;
+      if (!user || !(user.super || user.rol === 'admin')) {
+        return json(res, 403, { error: 'Solo el administrador puede ver el roadmap' });
+      }
+      const file = path.join(__dirname, 'roadmap.html');
+      if (!fs.existsSync(file)) return json(res, 404, { error: 'Roadmap no encontrado' });
+      const stat = fs.statSync(file);
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Content-Length': stat.size,
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff'
+      });
+      const stream = fs.createReadStream(file);
+      stream.on('error', () => res.destroy());
+      return stream.pipe(res);
+    }
+
     if (pathname === '/api/health' && req.method === 'GET') {
       return json(res, 200, api.health());
     }
@@ -269,6 +300,25 @@ const server = http.createServer(async (req, res) => {
 
     if (!pathname.startsWith('/api/')) {
       return json(res, 404, { error: 'Ruta no encontrada' });
+    }
+
+    // Recuperación de contraseña: pública por diseño (usuario olvidó su clave).
+    const publicRpc = pathname.match(/^\/api\/rpc\/(requestPasswordReset|resetPassword)$/);
+    if (publicRpc) {
+      if (req.method !== 'POST') return json(res, 405, { error: 'Usa POST' });
+      const ip = clientIp(req);
+      if (publicRpc[1] === 'requestPasswordReset' && resetLimited(ip)) {
+        return json(res, 429, { error: 'Demasiadas solicitudes. Espera unos minutos.' });
+      }
+      const raw = await readBody(req);
+      let payload = {};
+      try {
+        payload = raw ? JSON.parse(raw.replace(/^\uFEFF/, '')) : {};
+      } catch (err) {
+        return json(res, 400, { error: 'JSON inválido' });
+      }
+      const result = await api[publicRpc[1]](payload, null);
+      return json(res, 200, { result });
     }
 
     const session = sessionFrom(req);
@@ -355,7 +405,29 @@ server.listen(PORT, HOST, () => {
   if (!process.env.AUTH_SECRET) {
     console.warn('Aviso: AUTH_SECRET no está definido; las sesiones se invalidan al reiniciar.');
   }
+  startTrackingMonitor();
 });
+
+/**
+ * Monitor de tracking USPS (Fase 2). Solo corre si el administrador lo activó
+ * en Integraciones; consulta los envíos activos a la frecuencia configurada.
+ */
+let trackingTimer = null;
+function startTrackingMonitor() {
+  if (String(process.env.USPS_MONITOR || '1') === '0') return;
+  const tick = async () => {
+    try {
+      const cfg = api.uspsConfigData().config;
+      if (!cfg.enabled || !cfg.ready) return;
+      await api.uspsMonitor({ limite: 10 }, null);
+    } catch (err) {
+      console.error('monitor USPS:', err.message);
+    }
+  };
+  const every = Math.max(5, Number(process.env.USPS_MONITOR_MIN || 10)) * 60000;
+  trackingTimer = setInterval(tick, every);
+  if (trackingTimer.unref) trackingTimer.unref();
+}
 
 function shutdown(signal) {
   console.log(`Cerrando por ${signal}`);

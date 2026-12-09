@@ -15,6 +15,12 @@ const ai = require('./ai');
 const guiaPdf = require('./guia');
 const emailer = require('./email');
 const voice = require('./voice');
+const ops = require('./ops');
+const csvimport = require('./csvimport');
+const usps = require('./usps');
+const transaccional = require('./transaccional');
+const meta = require('./meta');
+const insights = require('./insights');
 
 const VERSION = '1.0.0';
 const WAREHOUSE = 'Hub Central';
@@ -818,8 +824,16 @@ function accountDetail(payload) {
       ownerId: row.owner_id || '',
       ciudad: row.ciudad || '',
       estado: row.estado || '',
-      zip: row.zip || ''
+      zip: row.zip || '',
+      email: row.email || '',
+      telefono: row.telefono || '',
+      contacto: row.contacto || '',
+      taxId: row.tax_id || '',
+      tipo: row.tipo || 'empresa',
+      tags: row.tags || '',
+      notas: row.notas || ''
     },
+    direcciones: addressesFor(row.id),
     stats: {
       arr: Number(row.arr) || 0,
       probability: 0,
@@ -857,7 +871,12 @@ function accountsList() {
       arr: Number(a.arr) || 0,
       riesgo: a.riesgo,
       owner: a.owner,
-      ownerId: a.owner_id || ''
+      ownerId: a.owner_id || '',
+      email: a.email || '',
+      taxId: a.tax_id || '',
+      tipo: a.tipo || 'empresa',
+      tags: a.tags || '',
+      notas: a.notas || ''
     }));
 }
 
@@ -951,18 +970,36 @@ function createAccount(payload, session) {
   const id = `CTE-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 90 + 10)}`;
   const owner = resolveOwner(p.ownerId, session);
   const demo = envFlag();
+  const email = text(p.email || p.correo, 160);
+  const tipo = String(p.tipo || 'empresa').toLowerCase() === 'persona' ? 'persona' : 'empresa';
   db.prepare(`INSERT INTO accounts
       (id, nombre, industria, tamano, direccion, ciudad, estado, zip, contacto, telefono,
-       salud, arr, riesgo, owner, owner_id, created_at, is_demo)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`)
+       salud, arr, riesgo, owner, owner_id, created_at, is_demo, tax_id, email, tipo, tags, notas)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(
       id, nombre,
       text(p.industria, 80), text(p.tamano, 40), text(p.direccion, 160),
       text(p.ciudad, 80), text(p.estado, 10).toUpperCase(), zip,
       text(p.contacto, 120), text(p.telefono, 40),
       Math.min(100, Math.max(0, num(p.salud) || 60)),
-      text(p.riesgo, 40) || 'Medio', owner.nombre, owner.id, nowIso(), demo
+      text(p.riesgo, 40) || 'Medio', owner.nombre, owner.id, nowIso(), demo,
+      text(p.taxId || p.tax_id, 40), email, tipo, text(p.tags, 200), text(p.notas, 500)
     );
+
+  if (text(p.direccion, 160) || text(p.ciudad, 80)) {
+    db.prepare(`INSERT INTO account_addresses (id, account_id, tipo, etiqueta, linea1, ciudad, estado, zip, pais, predeterminada, created_at)
+      VALUES (?, ?, 'envio', 'Principal', ?, ?, ?, ?, 'Estados Unidos', 1, ?)`)
+      .run('ADR-' + Date.now().toString(36).toUpperCase(), id, text(p.direccion, 160),
+        text(p.ciudad, 80), text(p.estado, 10).toUpperCase(), zip, nowIso());
+  }
+
+  ops.logAudit(session && session.user, 'crear', 'cuenta', id, nombre);
+  if (emailer.isEmail(email)) {
+    transaccional.dispatch('bienvenida', {
+      refId: id, refKey: 'bienvenida:' + id, para: email,
+      vars: { contacto: text(p.contacto, 120) || nombre, cliente: nombre, asesor: owner.nombre }
+    }).catch(() => {});
+  }
 
   return {
     ok: true,
@@ -977,6 +1014,9 @@ function createAccount(payload, session) {
       zip,
       contacto: text(p.contacto, 120),
       telefono: text(p.telefono, 40),
+      email,
+      taxId: text(p.taxId || p.tax_id, 40),
+      tipo,
       salud: Math.min(100, Math.max(0, num(p.salud) || 60)),
       arr: 0,
       riesgo: text(p.riesgo, 40) || 'Medio',
@@ -984,6 +1024,48 @@ function createAccount(payload, session) {
       ownerId: owner.id
     }
   };
+}
+
+/* Direcciones múltiples del cliente (envío, facturación, bodega). */
+function addressesFor(accountId) {
+  return db.prepare('SELECT * FROM account_addresses WHERE account_id = ? ORDER BY predeterminada DESC, created_at')
+    .all(String(accountId)).map((r) => ({
+      id: r.id, tipo: r.tipo, etiqueta: r.etiqueta, linea1: r.linea1, linea2: r.linea2,
+      ciudad: r.ciudad, estado: r.estado, zip: r.zip, pais: r.pais, predeterminada: Boolean(r.predeterminada)
+    }));
+}
+
+function saveAccountAddress(payload, session) {
+  const p = payload || {};
+  const account = envRow('accounts', p.accountId || p.account_id, 'Cuenta');
+  const tipo = ['envio', 'facturacion', 'bodega'].includes(String(p.tipo)) ? String(p.tipo) : 'envio';
+  const linea1 = text(p.linea1 || p.direccion, 300);
+  if (!linea1) throw new Error('Escribe la dirección');
+  const id = text(p.id, 60) || 'ADR-' + Date.now().toString(36).toUpperCase();
+  const predet = p.predeterminada === true || String(p.predeterminada) === 'true' ? 1 : 0;
+  if (predet) db.prepare('UPDATE account_addresses SET predeterminada = 0 WHERE account_id = ?').run(account.id);
+  const exists = db.prepare('SELECT id FROM account_addresses WHERE id = ?').get(id);
+  if (exists) {
+    db.prepare(`UPDATE account_addresses SET tipo = ?, etiqueta = ?, linea1 = ?, linea2 = ?, ciudad = ?,
+                estado = ?, zip = ?, pais = ?, predeterminada = ? WHERE id = ?`).run(
+      tipo, text(p.etiqueta, 80), linea1, text(p.linea2, 200), text(p.ciudad, 120),
+      text(p.estado, 10).toUpperCase(), text(p.zip, 12), text(p.pais, 80) || 'Estados Unidos', predet, id);
+  } else {
+    db.prepare(`INSERT INTO account_addresses (id, account_id, tipo, etiqueta, linea1, linea2, ciudad, estado, zip, pais, predeterminada, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      id, account.id, tipo, text(p.etiqueta, 80), linea1, text(p.linea2, 200), text(p.ciudad, 120),
+      text(p.estado, 10).toUpperCase(), text(p.zip, 12), text(p.pais, 80) || 'Estados Unidos', predet, nowIso());
+  }
+  ops.logAudit(session && session.user, exists ? 'editar' : 'crear', 'direccion', account.id, `${tipo} · ${linea1}`);
+  return { ok: true, id, addresses: addressesFor(account.id) };
+}
+
+function deleteAccountAddress(payload, session) {
+  const p = payload || {};
+  const account = envRow('accounts', p.accountId || p.account_id, 'Cuenta');
+  db.prepare('DELETE FROM account_addresses WHERE id = ? AND account_id = ?').run(text(p.id, 60), account.id);
+  ops.logAudit(session && session.user, 'eliminar', 'direccion', account.id, text(p.id, 60));
+  return { ok: true, addresses: addressesFor(account.id) };
 }
 
 /* ------------------------------------------------------------------ */
@@ -1058,10 +1140,17 @@ function materialsFrom(orders) {
   return Object.values(map).sort((a, b) => (b.piezas - a.piezas) || a.nombre.localeCompare(b.nombre));
 }
 
+function warehouseName(id) {
+  if (!id) return 'Hub Central';
+  const row = db.prepare('SELECT nombre FROM warehouses WHERE id = ?').get(String(id));
+  return row ? row.nombre : 'Hub Central';
+}
+
 function shipmentView(row) {
   return {
     id: row.id,
     numero: row.numero,
+    serie: row.serie || row.numero,
     accountId: row.account_id,
     cuenta: row.cuenta,
     contacto: row.contacto,
@@ -1071,6 +1160,18 @@ function shipmentView(row) {
     servicio: row.servicio,
     guia: row.guia,
     estado: row.estado,
+    transiciones: ops.allowedTransitions(row.estado),
+    bodegaId: row.bodega_id || '',
+    bodega: warehouseName(row.bodega_id),
+    bultos: num(row.bultos) || 1,
+    valorDeclarado: num(row.valor_declarado),
+    costo: num(row.costo),
+    notas: row.notas || '',
+    anulada: Boolean(row.anulada),
+    reimpresiones: num(row.reimpresiones),
+    trackingEstado: row.tracking_estado || '',
+    trackingActualizado: row.tracking_actualizado || '',
+    trackingError: row.tracking_error || '',
     items: row.items,
     peso: row.peso,
     destino: row.destino,
@@ -1105,7 +1206,9 @@ function inventoryData() {
     customPriorities: CUSTOM_ORDER_PRIORITIES,
     customMaterials: materials,
     suggestedMaterials: CUSTOM_ORDER_MATERIALS,
-    warehouse: WAREHOUSE,
+    warehouse: ops.defaultWarehouse(),
+    warehouses: ops.warehouseList(),
+    shipmentStates: ops.SHIPMENT_STATES,
     summary: { transitShipments: enTransito, onTime: 100 }
   };
 }
@@ -1416,7 +1519,7 @@ function trackingUrl(carrier, guia) {
   return `https://tools.usps.com/go/TrackConfirmAction?tLabels=${clean}`;
 }
 
-function createShipment(payload) {
+function createShipment(payload, session) {
   const p = payload || {};
   let raw = [];
   try {
@@ -1450,10 +1553,21 @@ function createShipment(payload) {
   const servicio = text(p.servicio, 60) || 'Priority Mail';
   const medidas = text(p.medidas, 120);
 
+  const bodega = p.bodegaId ? ops.warehouseRow(p.bodegaId) : ops.defaultWarehouse();
+  const bultos = Math.max(1, Math.round(num(p.bultos) || 1));
+  const costo = Math.max(0, num(p.costo));
+  const valorDeclarado = Math.max(0, num(p.valorDeclarado !== undefined ? p.valorDeclarado : p.valorDeclarado));
+  const notas = text(p.notas, 500);
+
   const id = nextId('shipments', 'SHP', 9000);
-  const guia = /^UPS/i.test(carrier)
+  const serieInfo = ops.nextSerie(bodega.prefijo);
+  const guiaSugerida = /^UPS/i.test(carrier)
     ? `1Z 999 AA1 01 ${Math.floor(10000000 + Math.random() * 89999999)}`
     : `9400 ${Math.floor(100000000000 + Math.random() * 899999999999)}`;
+  const guia = text(p.guia, 40) || guiaSugerida;
+  const duplicado = db.prepare('SELECT id FROM shipments WHERE guia = ? AND is_demo = ?').get(guia, envFlag());
+  if (duplicado && p.guia) throw new Error('Ya existe un envío con esa guía');
+
   const eta = new Date(Date.now() + 2 * 86400000).toISOString();
   const items = picked.map((x) => `${x.cantidad} ${orderView(x.order).producto}`).join(' + ');
   const valor = round2(picked.reduce((sum, x) => sum + orderView(x.order).precio * x.cantidad, 0));
@@ -1461,25 +1575,51 @@ function createShipment(payload) {
   const destino = `${ciudad}, ${estadoGeo} ${zip}`;
   const now = nowIso();
   const demo = envFlag();
+  const estadoInicial = 'Registrado';
 
   db.prepare(`
     INSERT INTO shipments (id, numero, account_id, cuenta, contacto, direccion, ciudad, estado_geo, zip,
-      transportista, servicio, guia, estado, items, peso, destino, eta, valor, is_demo, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'En tránsito', ?, ?, ?, ?, ?, ?, ?)`
+      transportista, servicio, guia, estado, items, peso, destino, eta, valor, is_demo, created_at,
+      serie, bodega_id, bultos, valor_declarado, costo, notas)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
-    id, `#${id}`, account ? account.id : '', text(p.cliente || (account ? account.nombre : ''), 200),
+    id, serieInfo.serie, account ? account.id : '', text(p.cliente || (account ? account.nombre : ''), 200),
     text(p.contacto || (account ? account.contacto : ''), 200), direccion, ciudad, estadoGeo, zip,
-    carrier, servicio, guia, items, pesoTexto, destino, eta, valor, demo, now
+    carrier, servicio, guia, estadoInicial, items, pesoTexto, destino, eta, valor, demo, now,
+    serieInfo.serie, bodega.id, bultos, valorDeclarado, costo, notas
   );
 
   db.prepare('INSERT INTO shipment_events (shipment_id, titulo, detalle, fecha) VALUES (?, ?, ?, ?)')
-    .run(id, 'Etiqueta creada · ' + WAREHOUSE, 'Guía ' + guia, now);
+    .run(id, 'Etiqueta creada · ' + bodega.nombre, 'Guía ' + serieInfo.serie + ' · tracking ' + guia, now);
+  ops.logHistory(id, estadoInicial, '', 'Guía generada en ' + bodega.nombre, ops.actorLabel(session && session.user), now);
 
   for (const item of picked) {
     db.prepare("UPDATE custom_orders SET estado = 'Enviado', updated_at = ? WHERE id = ?").run(now, item.order.id);
   }
 
-  return { ok: true, shipment: shipmentView(db.prepare('SELECT * FROM shipments WHERE id = ?').get(id)), unidades: picked.reduce((s, x) => s + x.cantidad, 0) };
+  ops.logAudit(session && session.user, 'crear', 'envio', id,
+    `${serieInfo.serie} · ${carrier} · ${destino}`);
+
+  const para = (account && account.email) || (account && account.contacto) || '';
+  if (para && emailer.isEmail(para)) {
+    transaccional.dispatch('guia_generada', {
+      refId: id,
+      refKey: 'guia:' + id,
+      para,
+      vars: {
+        contacto: (account && account.contacto) || '', cliente: (account && account.nombre) || '',
+        serie: serieInfo.serie, guia, destino, transportista: carrier,
+        tracking: trackingUrl(carrier, guia)
+      }
+    }).catch(() => {});
+  }
+
+  return {
+    ok: true,
+    shipment: shipmentView(db.prepare('SELECT * FROM shipments WHERE id = ?').get(id)),
+    serie: serieInfo.serie,
+    unidades: picked.reduce((s, x) => s + x.cantidad, 0)
+  };
 }
 
 function shipmentData(payload) {
@@ -1490,11 +1630,18 @@ function shipmentData(payload) {
   const settings = publicSettings();
   const url = trackingUrl(s.transportista, s.guia);
   const events = db.prepare('SELECT titulo, detalle, fecha FROM shipment_events WHERE shipment_id = ? ORDER BY fecha').all(id);
+  const tracking = db.prepare('SELECT estado, descripcion, ubicacion, ocurrido, fuente FROM tracking_events WHERE shipment_id = ? ORDER BY ocurrido DESC, id DESC').all(id);
+  const historial = ops.historyFor(id);
+  const bodega = row.bodega_id ? db.prepare('SELECT * FROM warehouses WHERE id = ?').get(row.bodega_id) : null;
   return {
     shipment: s,
     trackingUrl: url,
+    transiciones: ops.allowedTransitions(s.estado),
+    historial: historial.map((h) => ({ estado: h.estado, anterior: h.anterior, nota: h.nota, actor: h.actor, ts: h.ts })),
+    tracking,
     guide: {
-      numero: s.numero,
+      numero: s.serie,
+      serie: s.serie,
       guia: s.guia,
       codigo: String(s.guia).replace(/[^A-Za-z0-9]/g, ''),
       transportista: s.transportista,
@@ -1503,6 +1650,9 @@ function shipmentData(payload) {
       peso: s.peso,
       items: s.items,
       valor: s.valor,
+      valorDeclarado: s.valorDeclarado,
+      bultos: s.bultos,
+      notas: s.notas,
       eta: s.eta,
       creado: s.created_at,
       destino: {
@@ -1514,16 +1664,219 @@ function shipmentData(payload) {
         pais: 'Estados Unidos'
       },
       origen: {
-        nombre: settings.ship_from_name,
-        linea1: settings.ship_from_line1,
-        ciudad: settings.ship_from_city,
-        telefono: settings.ship_from_phone,
-        email: settings.ship_from_email
+        nombre: (bodega && bodega.nombre) || settings.ship_from_name,
+        linea1: (bodega && bodega.direccion) || settings.ship_from_line1,
+        ciudad: (bodega && bodega.ciudad) || settings.ship_from_city,
+        telefono: (bodega && bodega.telefono) || settings.ship_from_phone,
+        email: (bodega && bodega.email) || settings.ship_from_email
       },
       trackingUrl: url
     },
     events: events.map((e) => ({ titulo: e.titulo, detalle: e.detalle, fecha: e.fecha }))
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* Estados del envío, anulación, reimpresión y tracking USPS (Fase 2)  */
+/* ------------------------------------------------------------------ */
+
+function findShipmentRow(id) {
+  const row = db.prepare('SELECT * FROM shipments WHERE id = ?').get(String(id || ''));
+  if (!row) throw new Error('Envío no encontrado');
+  if (Boolean(row.is_demo) !== !realMode()) throw new Error('Envío no encontrado');
+  return row;
+}
+
+function notifyShipmentState(row, estado, detalle) {
+  let para = '';
+  if (row.account_id) {
+    const acc = db.prepare('SELECT nombre, contacto, email FROM accounts WHERE id = ?').get(row.account_id);
+    if (acc) para = acc.email || acc.contacto || '';
+  }
+  if (!para || !emailer.isEmail(para)) return;
+  const plantilla = estado === 'Entregado' ? 'entrega_confirmada'
+    : estado === 'Con novedad' ? 'novedad_registrada' : 'estado_envio';
+  const stamp = String(row.serie || row.id) + ':' + estado;
+  transaccional.dispatch(plantilla, {
+    refId: row.id,
+    refKey: 'estado:' + stamp,
+    para,
+    vars: {
+      contacto: row.contacto || '', cliente: row.cuenta || '', serie: row.serie || row.id,
+      estado, detalle: detalle || '', destino: row.destino || '',
+      tracking: trackingUrl(row.transportista, row.guia)
+    }
+  }).catch(() => {});
+}
+
+function updateShipmentState(payload, session) {
+  const p = payload || {};
+  const row = findShipmentRow(p.id);
+  const nuevo = text(p.estado, 40);
+  if (!ops.isShipmentState(nuevo)) throw new Error('Estado de envío no válido');
+  if (row.anulada) throw new Error('El envío está anulado: no admite cambios de estado');
+  if (nuevo === row.estado) return { ok: true, shipment: shipmentView(row) };
+  if (!ops.canTransition(row.estado, nuevo)) {
+    throw new Error(`Transición no permitida: ${row.estado} → ${nuevo}`);
+  }
+  const nota = text(p.nota, 300);
+  const now = nowIso();
+  db.prepare('UPDATE shipments SET estado = ?, eta = eta WHERE id = ?').run(nuevo, row.id);
+  db.prepare('INSERT INTO shipment_events (shipment_id, titulo, detalle, fecha) VALUES (?, ?, ?, ?)')
+    .run(row.id, 'Estado: ' + nuevo, nota || 'Cambio manual de estado', now);
+  ops.logHistory(row.id, nuevo, row.estado, nota, ops.actorLabel(session && session.user), now);
+  ops.logAudit(session && session.user, 'estado', 'envio', row.id, `${row.estado} → ${nuevo}${nota ? ' · ' + nota : ''}`);
+  notifyShipmentState(row, nuevo, nota);
+  return { ok: true, shipment: shipmentView(findShipmentRow(row.id)), transiciones: ops.allowedTransitions(nuevo) };
+}
+
+function annulShipment(payload, session) {
+  const p = payload || {};
+  const row = findShipmentRow(p.id);
+  if (row.anulada) return { ok: true, yaAnulada: true };
+  const nota = text(p.motivo || p.nota, 300);
+  if (!nota) throw new Error('Escribe el motivo de la anulación');
+  const now = nowIso();
+  db.prepare("UPDATE shipments SET anulada = 1, estado = 'Cancelado' WHERE id = ?").run(row.id);
+  db.prepare('INSERT INTO shipment_events (shipment_id, titulo, detalle, fecha) VALUES (?, ?, ?, ?)')
+    .run(row.id, 'Guía anulada', nota, now);
+  ops.logHistory(row.id, 'Cancelado', row.estado, 'Anulación: ' + nota, ops.actorLabel(session && session.user), now);
+  ops.logAudit(session && session.user, 'anular', 'envio', row.id, nota);
+  return { ok: true, shipment: shipmentView(findShipmentRow(row.id)) };
+}
+
+function reprintShipment(payload, session) {
+  const p = payload || {};
+  const row = findShipmentRow(p.id);
+  if (row.anulada) throw new Error('No se puede reimprimir una guía anulada');
+  const now = nowIso();
+  db.prepare('UPDATE shipments SET reimpresiones = reimpresiones + 1 WHERE id = ?').run(row.id);
+  db.prepare('INSERT INTO shipment_events (shipment_id, titulo, detalle, fecha) VALUES (?, ?, ?, ?)')
+    .run(row.id, 'Guía reimpresa', 'Reimpresión #' + (num(row.reimpresiones) + 1), now);
+  ops.logAudit(session && session.user, 'reimprimir', 'envio', row.id, 'Reimpresión de guía');
+  return { ok: true, reimpresiones: num(row.reimpresiones) + 1 };
+}
+
+function saveShipmentCosts(payload, session) {
+  const p = payload || {};
+  const row = findShipmentRow(p.id);
+  const costo = Math.max(0, num(p.costo));
+  const valorDeclarado = Math.max(0, num(p.valorDeclarado));
+  const notas = text(p.notas, 500);
+  db.prepare('UPDATE shipments SET costo = ?, valor_declarado = ?, notas = ? WHERE id = ?')
+    .run(costo, valorDeclarado, notas, row.id);
+  ops.logAudit(session && session.user, 'editar', 'envio', row.id, `costo ${costo} · declarado ${valorDeclarado}`);
+  return { ok: true, shipment: shipmentView(findShipmentRow(row.id)) };
+}
+
+/** Consulta el tracking de un envío y guarda los eventos sin duplicar. */
+async function refreshTracking(payload, session) {
+  const p = payload || {};
+  const row = findShipmentRow(p.id);
+  if (!row.guia) throw new Error('El envío no tiene número de guía');
+  const now = nowIso();
+  let result;
+  try {
+    result = await usps.track(row.guia);
+  } catch (err) {
+    db.prepare('UPDATE shipments SET tracking_error = ?, tracking_actualizado = ? WHERE id = ?')
+      .run(err.message, now, row.id);
+    db.prepare('INSERT INTO tracking_queries (shipment_id, guia, ok, modo, mensaje, ts) VALUES (?, ?, 0, ?, ?, ?)')
+      .run(row.id, row.guia, 'real', err.message, now);
+    throw new Error('No se pudo consultar USPS: ' + err.message);
+  }
+
+  const insertEvent = db.prepare(`INSERT INTO tracking_events (shipment_id, hash, estado, descripcion, ubicacion, ocurrido, fuente, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(shipment_id, hash) DO NOTHING`);
+  let nuevos = 0;
+  for (const evt of result.eventos) {
+    const estado = evt.estado || usps.normalizeStatus(evt);
+    const info = insertEvent.run(row.id, usps.eventHash(evt), estado, evt.descripcion || '', evt.ubicacion || '',
+      evt.ocurrido || now, result.modo === 'real' ? 'usps' : 'simulado', now);
+    if (Number(info.changes) > 0) nuevos += 1;
+  }
+
+  let estadoFinal = result.estado || '';
+  if (!ops.isShipmentState(estadoFinal)) estadoFinal = '';
+  const anterior = row.estado;
+  const cambia = estadoFinal && estadoFinal !== anterior && !row.anulada && ops.canTransition(anterior, estadoFinal);
+  if (cambia) {
+    db.prepare('UPDATE shipments SET estado = ? WHERE id = ?').run(estadoFinal, row.id);
+    ops.logHistory(row.id, estadoFinal, anterior, 'Actualización automática USPS', 'USPS', now);
+    db.prepare('INSERT INTO shipment_events (shipment_id, titulo, detalle, fecha) VALUES (?, ?, ?, ?)')
+      .run(row.id, 'USPS: ' + estadoFinal, 'Tracking ' + row.guia, now);
+    notifyShipmentState(row, estadoFinal, 'Actualizado desde USPS');
+  }
+  db.prepare('UPDATE shipments SET tracking_estado = ?, tracking_actualizado = ?, tracking_error = ? WHERE id = ?')
+    .run(estadoFinal || anterior, now, '', row.id);
+  db.prepare('INSERT INTO tracking_queries (shipment_id, guia, ok, modo, mensaje, ts) VALUES (?, ?, 1, ?, ?, ?)')
+    .run(row.id, row.guia, result.modo, `${nuevos} evento(s) nuevo(s)`, now);
+
+  return {
+    ok: true,
+    modo: result.modo,
+    estado: estadoFinal || anterior,
+    nuevos,
+    eventos: result.eventos,
+    shipment: shipmentView(findShipmentRow(row.id))
+  };
+}
+
+/** Refresca todos los envíos activos (monitor de Fase 2). */
+async function uspsMonitor(payload, session) {
+  const p = payload || {};
+  const limite = Math.min(50, Math.max(1, Math.round(num(p.limite) || 20)));
+  const rows = db.prepare(`SELECT * FROM shipments WHERE is_demo = ? AND anulada = 0
+    AND estado NOT IN ('Entregado','Devuelto','Cancelado') AND guia <> ''
+    ORDER BY COALESCE(tracking_actualizado, '') ASC LIMIT ?`).all(envFlag(), limite);
+  const out = { consultados: 0, ok: 0, error: 0, cambios: 0, modo: usps.config().mode, detalle: [] };
+  for (const row of rows) {
+    out.consultados += 1;
+    try {
+      const res = await refreshTracking({ id: row.id }, session);
+      out.ok += 1;
+      if (res.estado !== row.estado) out.cambios += 1;
+      out.detalle.push({ id: row.id, serie: row.serie || row.id, ok: true, estado: res.estado });
+    } catch (err) {
+      out.error += 1;
+      out.detalle.push({ id: row.id, serie: row.serie || row.id, ok: false, error: err.message });
+    }
+  }
+  return out;
+}
+
+function trackingDashboard() {
+  const rows = db.prepare('SELECT * FROM shipments WHERE is_demo = ? ORDER BY created_at DESC').all(envFlag());
+  const counts = { enTransito: 0, entregados: 0, conNovedad: 0, pendientes: 0, total: rows.length };
+  for (const r of rows) {
+    if (r.estado === 'Entregado') counts.entregados += 1;
+    else if (r.estado === 'Con novedad') counts.conNovedad += 1;
+    else if (r.anulada || r.estado === 'Cancelado') { /* no cuenta */ }
+    else counts.enTransito += 1;
+    if (['Registrado', 'Alistado', 'Despachado'].includes(r.estado)) counts.pendientes += 1;
+  }
+  return {
+    counts,
+    config: usps.publicConfig(),
+    recientes: rows.slice(0, 12).map((r) => ({
+      id: r.id, serie: r.serie || r.numero, guia: r.guia, cliente: r.cuenta, estado: r.estado,
+      trackingEstado: r.tracking_estado || '', trackingActualizado: r.tracking_actualizado || '',
+      trackingError: r.tracking_error || ''
+    })),
+    consultas: db.prepare('SELECT * FROM tracking_queries ORDER BY ts DESC LIMIT 20').all().map((q) => ({
+      shipmentId: q.shipment_id, guia: q.guia, ok: Boolean(q.ok), modo: q.modo, mensaje: q.mensaje, ts: q.ts
+    }))
+  };
+}
+
+function uspsConfigData() {
+  return { config: usps.publicConfig(), dashboard: trackingDashboard() };
+}
+
+function uspsSaveConfig(payload, session) {
+  const config = usps.saveConfig(payload);
+  ops.logAudit(session && session.user, 'configurar', 'usps', 'usps', `modo ${config.mode} · entorno ${config.env}`);
+  return { ok: true, config };
 }
 
 /* ------------------------------------------------------------------ */
@@ -2110,15 +2463,15 @@ function realGlobalSearch(payload, session) {
   if (users.canAccess(actor, ['account'])) {
     const accounts = db.prepare('SELECT * FROM accounts' + realOnly()).all();
     accounts.forEach((a) => {
-      if (matches([a.nombre, a.industria, a.ciudad, a.estado, a.contacto].join(' '))) {
+      if (matches([a.nombre, a.industria, a.ciudad, a.estado, a.contacto, a.email, a.tax_id, a.telefono].join(' '))) {
         accountsOut.push({
           id: a.id,
           nombre: a.nombre,
-          meta: [a.industria, a.ciudad, a.estado].filter(Boolean).join(' · ')
+          meta: [a.industria, a.ciudad, a.estado, a.tax_id, a.telefono].filter(Boolean).join(' · ')
         });
       }
       if (a.contacto && matches(a.contacto + ' ' + a.nombre)) {
-        contactsOut.push({ id: a.id, nombre: a.contacto, meta: 'Contacto · ' + a.nombre });
+        contactsOut.push({ id: a.id, nombre: a.contacto, meta: 'Contacto · ' + a.nombre + (a.email ? ' · ' + a.email : '') });
       }
     });
   }
@@ -3046,10 +3399,20 @@ function webhookReceive(rawBody, headers, ip) {
     console.error('No se pudieron guardar los mensajes entrantes: ' + String((err && err.message) || err));
   }
 
+  // Fase 3: captación de Lead Ads. Se procesa sin bloquear la respuesta a Meta.
+  let leads = 0;
+  try {
+    const entries = Array.isArray(data.entry) ? data.entry : [];
+    leads = entries.reduce((n, e) => n + (Array.isArray(e.changes) ? e.changes.filter((c) => c.field === 'leadgen').length : 0), 0);
+    if (leads) meta.processWebhook(data).catch((err) => console.error('Lead Ads: ' + err.message));
+  } catch (err) {
+    console.error('Lead Ads: ' + err.message);
+  }
+
   return {
     ok: true,
     status: 200,
-    body: { received: true, mode: webhookMode(), signed: sig === true, object: info.objectType, mensajes: ingeridos.length }
+    body: { received: true, mode: webhookMode(), signed: sig === true, object: info.objectType, mensajes: ingeridos.length, leads }
   };
 }
 
@@ -6406,6 +6769,443 @@ function health() {
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* Bodega, informes, auditoría, CSV, plantillas y recuperación         */
+/* ------------------------------------------------------------------ */
+
+function warehousesData() {
+  return {
+    warehouses: ops.warehouseList(),
+    states: ops.SHIPMENT_STATES,
+    transitions: ops.SHIPMENT_TRANSITIONS,
+    custody: ops.warehouseCustody('', realMode())
+  };
+}
+
+function saveWarehouse(payload, session) {
+  const row = ops.warehouseSave(payload);
+  ops.logAudit(session && session.user, 'editar', 'bodega', row.id, row.nombre + ' · prefijo ' + row.prefijo);
+  return { ok: true, warehouse: row, warehouses: ops.warehouseList() };
+}
+
+function saveLocation(payload, session) {
+  const res = ops.locationSave(payload);
+  ops.logAudit(session && session.user, 'editar', 'ubicacion', res.id, text(payload && payload.zona, 40));
+  return Object.assign({ ok: true }, res, { warehouses: ops.warehouseList() });
+}
+
+function deleteLocation(payload, session) {
+  ops.locationDelete(payload);
+  ops.logAudit(session && session.user, 'eliminar', 'ubicacion', String((payload && payload.id) || ''), '');
+  return { ok: true, warehouses: ops.warehouseList() };
+}
+
+function reportsData(payload) {
+  return ops.logisticsReport(payload, realMode());
+}
+
+function auditData(payload) {
+  return ops.auditList(payload);
+}
+
+/* --------------------------- CSV -------------------------------- */
+
+function rowProblems(tipo, row) {
+  const t = csvimport.TEMPLATES[tipo];
+  const problemas = [];
+  for (const col of t.required) {
+    if (!String(row[col] || '').trim()) problemas.push('falta ' + col);
+  }
+  if (row.email && !csvimport.isEmail(row.email)) problemas.push('email inválido');
+  if (row.state && String(row.state).trim().length !== 2) problemas.push('state debe tener 2 letras');
+  if (row.zip && !/^\d{5}(-\d{4})?$/.test(String(row.zip).trim())) problemas.push('zip inválido');
+  return problemas;
+}
+
+function accountDuplicate(row) {
+  const taxId = String(row.tax_id || '').trim();
+  if (taxId) {
+    const hit = db.prepare('SELECT id FROM accounts WHERE tax_id = ? AND is_demo = ?').get(taxId, envFlag());
+    if (hit) return 'cliente ya existe (tax_id)';
+  }
+  const hit2 = db.prepare('SELECT id FROM accounts WHERE lower(nombre) = lower(?) AND lower(ciudad) = lower(?) AND is_demo = ?')
+    .get(String(row.client_name || '').trim(), String(row.city || '').trim(), envFlag());
+  if (hit2) return 'cliente ya existe (nombre + ciudad)';
+  return '';
+}
+
+function csvPreview(payload) {
+  const p = payload || {};
+  const tipo = String(p.tipo || '');
+  const parsed = csvimport.parseCsv(p.csv);
+  csvimport.validate(tipo, parsed);
+  const vistos = {};
+  const rejects = [];
+  const validos = [];
+  for (const row of parsed.rows) {
+    const problemas = rowProblems(tipo, row);
+    if (tipo === 'clientes') {
+      const dup = accountDuplicate(row);
+      if (dup) problemas.push(dup);
+    }
+    const llave = tipo === 'clientes'
+      ? [row.client_name, row.tax_id, row.city].join('|').toLowerCase()
+      : tipo === 'envios'
+        ? [row.client_name, row.address_line, row.zip].join('|').toLowerCase()
+        : [row.client_name, row.email].join('|').toLowerCase();
+    if (vistos[llave]) problemas.push('fila repetida en el archivo');
+    vistos[llave] = true;
+    if (problemas.length) rejects.push({ fila: row.__fila, motivo: problemas.join('; ') });
+    else validos.push(row);
+  }
+  const rechazosCsv = csvimport.toCsv(['fila', 'motivo'], rejects.map((r) => [r.fila, r.motivo]));
+  return {
+    tipo,
+    total: parsed.rows.length,
+    validos: validos.length,
+    rechazados: rejects.length,
+    rejects,
+    rechazosCsv,
+    preview: validos.slice(0, 50),
+    columns: csvimport.TEMPLATES[tipo].columns
+  };
+}
+
+let importSeq = 0;
+function importAccountRow(row, session) {
+  const nombre = text(row.client_name, 200);
+  const taxId = text(row.tax_id, 40);
+  const email = text(row.email, 160);
+  const ciudad = text(row.city, 120);
+  const estado = text(row.state, 4).toUpperCase();
+  const zip = text(row.zip, 12);
+  const direccion = text(row.address_line, 300);
+  const existente = taxId
+    ? db.prepare('SELECT id FROM accounts WHERE tax_id = ? AND is_demo = ?').get(taxId, envFlag())
+    : db.prepare('SELECT id FROM accounts WHERE lower(nombre) = lower(?) AND lower(ciudad) = lower(?) AND is_demo = ?')
+      .get(nombre, ciudad, envFlag());
+  if (existente) {
+    db.prepare('UPDATE accounts SET email = COALESCE(NULLIF(?, \'\'), email), telefono = COALESCE(NULLIF(?, \'\'), telefono) WHERE id = ?')
+      .run(email, text(row.phone, 40), existente.id);
+    return { actualizado: true, id: existente.id };
+  }
+  importSeq += 1;
+  const id = 'CTE-' + Date.now().toString(36).toUpperCase() + importSeq;
+  const tipo = String(row.tipo || 'empresa').toLowerCase() === 'persona' ? 'persona' : 'empresa';
+  db.prepare(`INSERT INTO accounts (id, nombre, industria, tamano, direccion, ciudad, estado, zip, contacto,
+      telefono, salud, arr, riesgo, owner, owner_id, created_at, is_demo, tax_id, email, tipo, tags, notas)
+      VALUES (?, ?, '', '', ?, ?, ?, ?, ?, ?, 60, 0, 'Medio', '', '', ?, ?, ?, ?, ?, '', ?)`).run(
+    id, nombre, direccion, ciudad, estado, zip, nombre, text(row.phone, 40), nowIso(), envFlag(),
+    taxId, email, tipo, text(row.notes, 500));
+  if (direccion) {
+    db.prepare(`INSERT INTO account_addresses (id, account_id, tipo, etiqueta, linea1, ciudad, estado, zip, pais, predeterminada, created_at)
+      VALUES (?, ?, 'envio', 'Principal', ?, ?, ?, ?, 'Estados Unidos', 1, ?)`)
+      .run(id + '-A1', id, direccion, ciudad, estado, zip, nowIso());
+  }
+  return { creado: true, id };
+}
+
+function importShipmentRow(row, session) {
+  const nombre = text(row.client_name, 200);
+  const email = text(row.email, 160);
+  const ciudad = text(row.city, 120);
+  const estado = text(row.state, 4).toUpperCase();
+  const zip = text(row.zip, 12);
+  let account = db.prepare('SELECT * FROM accounts WHERE lower(nombre) = lower(?) AND is_demo = ?').get(nombre, envFlag());
+  if (!account) {
+    importSeq += 1;
+    const accId = 'CTE-' + Date.now().toString(36).toUpperCase() + importSeq;
+    db.prepare(`INSERT INTO accounts (id, nombre, industria, tamano, direccion, ciudad, estado, zip, contacto,
+        telefono, salud, arr, riesgo, owner, owner_id, created_at, is_demo, tax_id, email, tipo, tags, notas)
+        VALUES (?, ?, '', '', ?, ?, ?, ?, ?, ?, 60, 0, 'Medio', '', '', ?, ?, '', ?, 'empresa', '', '')`).run(
+      accId, nombre, text(row.address_line, 300), ciudad, estado, zip, nombre, text(row.phone, 40), nowIso(), envFlag(), email);
+    account = db.prepare('SELECT * FROM accounts WHERE id = ?').get(accId);
+  }
+  const bodega = ops.defaultWarehouse();
+  const serieInfo = ops.nextSerie(bodega.prefijo);
+  const peso = Math.max(0, num(String(row.weight || '').replace(',', '.')));
+  const bultos = Math.max(1, Math.round(num(row.packages) || 1));
+  const valor = Math.max(0, num(row.valor));
+  const destino = `${ciudad}, ${estado} ${zip}`;
+  const id = nextId('shipments', 'SHP', 9000);
+  const now = nowIso();
+  db.prepare(`INSERT INTO shipments (id, numero, account_id, cuenta, contacto, direccion, ciudad, estado_geo, zip,
+      transportista, servicio, guia, estado, items, peso, destino, eta, valor, is_demo, created_at,
+      serie, bodega_id, bultos, valor_declarado, costo, notas)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+    id, serieInfo.serie, account.id, account.nombre, account.contacto || nombre, text(row.address_line, 300),
+    ciudad, estado, zip, 'USPS', 'Priority Mail', '', 'Registrado',
+    text(row.reference, 120) || 'Importación CSV', peso > 0 ? `${peso} kg` : '', destino, '',
+    valor, envFlag(), now, serieInfo.serie, bodega.id, bultos, 0, 0, text(row.notes, 500));
+  ops.logHistory(id, 'Registrado', '', 'Importado por CSV · ' + serieInfo.serie, ops.actorLabel(session && session.user), now);
+  return { creado: true, id, serie: serieInfo.serie };
+}
+
+function importProspectRow(row) {
+  const { stages } = pipelineState();
+  const etapa = pipelineStageFind(stages, row.etapa) || stages[0];
+  if (!etapa) throw new Error('No hay etapas de pipeline configuradas');
+  if (!Array.isArray(etapa.deals)) etapa.deals = [];
+  const deal = {
+    id: pipelineNextDealId(stages),
+    cuenta: text(row.client_name, 200),
+    contacto: text(row.contacto, 160),
+    valor: Math.max(0, num(row.valor)),
+    etapa: etapa.id,
+    probabilidad: num(etapa.conv),
+    owner: text(row.owner, 120),
+    siguiente_accion: '',
+    cierre_estimado: '',
+    origen: text(row.origen, 80) || 'Importación CSV',
+    notas: text(row.notes, 500)
+  };
+  etapa.deals.push(deal);
+  pipelinePersist(stages);
+  return { creado: true, id: deal.id };
+}
+
+function csvCommit(payload, session) {
+  const p = payload || {};
+  const tipo = String(p.tipo || '');
+  const preview = csvPreview(p);
+  const parsed = csvimport.parseCsv(p.csv);
+  const rejects = preview.rejects.slice();
+  let creados = 0;
+  const keepRows = parsed.rows.filter((row) => !preview.rejects.some((r) => r.fila === row.__fila));
+  for (const row of keepRows) {
+    try {
+      if (tipo === 'clientes') importAccountRow(row, session);
+      else if (tipo === 'envios') importShipmentRow(row, session);
+      else if (tipo === 'prospectos') importProspectRow(row);
+      else throw new Error('Tipo no soportado');
+      creados += 1;
+    } catch (err) {
+      rejects.push({ fila: row.__fila, motivo: err.message });
+    }
+  }
+  const jobId = 'IMP-' + Date.now().toString(36).toUpperCase();
+  db.prepare(`INSERT INTO import_jobs (id, tipo, total, creados, rechazados, detalle, actor, created_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(
+    jobId, tipo, parsed.rows.length, creados, rejects.length,
+    rejects.slice(0, 50).map((r) => `fila ${r.fila}: ${r.motivo}`).join(' | '),
+    ops.actorLabel(session && session.user), nowIso());
+  ops.logAudit(session && session.user, 'importar', 'csv', jobId, `${tipo}: ${creados} creados, ${rejects.length} rechazados`);
+  const rechazosCsv = csvimport.toCsv(['fila', 'motivo'], rejects.map((r) => [r.fila, r.motivo]));
+  return { ok: true, jobId, tipo, total: parsed.rows.length, creados, rechazados: rejects.length, rejects, rechazosCsv };
+}
+
+function csvTemplateData(payload) {
+  return csvimport.template(String((payload && payload.tipo) || 'clientes'));
+}
+
+/* ------------------- Plantillas de correo ----------------------- */
+
+function emailTemplatesData() {
+  return { templates: transaccional.listTemplates(), ready: transaccional.emailReady(), events: transaccional.eventsList(50) };
+}
+
+function saveEmailTemplate(payload, session) {
+  const res = transaccional.saveTemplate(payload);
+  ops.logAudit(session && session.user, 'editar', 'plantilla', String((payload && payload.key) || ''), '');
+  return { ok: true, templates: transaccional.listTemplates() };
+}
+
+function emailEventsData(payload) {
+  return { events: transaccional.eventsList((payload && payload.limit) || 100) };
+}
+
+/* ------------------- Recuperación de contraseña ----------------- */
+
+function requestPasswordReset(payload) {
+  const usuario = String((payload && payload.usuario) || '').trim();
+  const row = usuario ? users.findByUsername(usuario) : null;
+  // Respuesta uniforme para no revelar si el usuario existe.
+  if (!row || !row.activo || !row.email || !emailer.isEmail(row.email)) return { ok: true };
+  const token = crypto.randomBytes(24).toString('hex');
+  const hash = crypto.createHash('sha256').update(token).digest('hex');
+  const expira = new Date(Date.now() + 30 * 60000).toISOString();
+  db.prepare('DELETE FROM password_resets WHERE user_id = ?').run(row.id);
+  db.prepare('INSERT INTO password_resets (token_hash, user_id, expira, usado, creado) VALUES (?, ?, ?, 0, ?)')
+    .run(hash, row.id, expira, nowIso());
+  const s = rawSettings();
+  if (s.email_from && s.email_pass) {
+    emailer.sendMail({
+      from: s.email_from,
+      fromName: s.email_from_name || s.sender_name || s.brand_name || 'Luxe Grip',
+      to: row.email,
+      subject: 'Recupera tu contraseña · ' + (s.brand_name || 'Luxe Grip CRM'),
+      text: `Hola ${row.nombre || row.usuario},\n\nTu código para restablecer la contraseña es:\n\n${token}\n\nVence en 30 minutos. Si no lo solicitaste, ignora este mensaje.`
+    }).catch(() => {});
+  }
+  return { ok: true };
+}
+
+function resetPassword(payload) {
+  const p = payload || {};
+  const token = String(p.token || '').trim();
+  const password = String(p.password || '');
+  if (password.length < 6) throw new Error('La contraseña debe tener al menos 6 caracteres');
+  if (!token) throw new Error('Escribe el código recibido');
+  const hash = crypto.createHash('sha256').update(token).digest('hex');
+  const row = db.prepare('SELECT * FROM password_resets WHERE token_hash = ?').get(hash);
+  if (!row || row.usado || new Date(row.expira).getTime() < Date.now()) {
+    throw new Error('El código no es válido o expiró');
+  }
+  db.prepare('UPDATE users SET password_hash = ?, debe_cambiar = 0, actualizado = ? WHERE id = ?')
+    .run(users.hashPassword(password), nowIso(), row.user_id);
+  db.prepare('UPDATE password_resets SET usado = 1 WHERE token_hash = ?').run(hash);
+  ops.logAudit(null, 'recuperar', 'usuario', row.user_id, 'Restablecimiento con código');
+  return { ok: true };
+}
+
+/* ------------------- Prospectos: conversión y pérdida -------------- */
+
+function convertProspect(payload, session) {
+  const p = payload || {};
+  const { stages } = pipelineState();
+  const loc = pipelineLocate(stages, p.id);
+  if (!loc) throw new Error('Oportunidad no encontrada');
+  const deal = loc.deal;
+  if (deal.accountId) {
+    const existing = db.prepare('SELECT id FROM accounts WHERE id = ?').get(String(deal.accountId));
+    if (existing) return { ok: true, accountId: existing.id, yaCliente: true };
+  }
+
+  const nombre = text(deal.cuenta, 200);
+  if (!nombre) throw new Error('La oportunidad no tiene nombre de cliente');
+  let account = db.prepare('SELECT * FROM accounts WHERE lower(nombre) = lower(?) AND is_demo = ?').get(nombre, envFlag());
+  let accountId;
+  if (account) {
+    accountId = account.id;
+    if (deal.contacto && !account.contacto) {
+      db.prepare('UPDATE accounts SET contacto = ? WHERE id = ?').run(text(deal.contacto, 160), accountId);
+    }
+  } else {
+    accountId = 'CTE-' + Date.now().toString(36).toUpperCase() + Math.floor(Math.random() * 90 + 10);
+    db.prepare(`INSERT INTO accounts (id, nombre, industria, tamano, direccion, ciudad, estado, zip, contacto,
+        telefono, salud, arr, riesgo, owner, owner_id, created_at, is_demo, tax_id, email, tipo, tags, notas)
+        VALUES (?, ?, '', '', '', '', '', '', ?, '', 60, 0, 'Medio', ?, '', ?, ?, '', '', 'empresa', '', ?)`).run(
+      accountId, nombre, text(deal.contacto, 160), text(deal.owner, 160), nowIso(), envFlag(),
+      'Convertido desde oportunidad ' + String(deal.id || ''));
+  }
+
+  deal.accountId = accountId;
+  deal.estado = 'ganado';
+  deal.convertido_at = nowIso();
+  const ganado = pipelineStageFind(stages, 'ganado');
+  if (ganado && ganado.id !== loc.stage.id) {
+    loc.stage.deals.splice(loc.index, 1);
+    if (!Array.isArray(ganado.deals)) ganado.deals = [];
+    ganado.deals.push(deal);
+    deal.etapa = ganado.id;
+  }
+  pipelinePersist(stages);
+  ops.logAudit(session && session.user, 'convertir', 'oportunidad', String(deal.id || ''), `${nombre} → cliente ${accountId}`);
+  return { ok: true, accountId, dealId: deal.id, etapa: deal.etapa };
+}
+
+function loseProspect(payload, session) {
+  const p = payload || {};
+  const motivo = text(p.motivo, 300);
+  if (!motivo) throw new Error('Escribe el motivo de la pérdida');
+  const { stages } = pipelineState();
+  const loc = pipelineLocate(stages, p.id);
+  if (!loc) throw new Error('Oportunidad no encontrada');
+  const deal = loc.deal;
+  deal.estado = 'perdido';
+  deal.motivo_perdida = motivo;
+  deal.perdido_at = nowIso();
+  const perdido = pipelineStageFind(stages, 'perdido');
+  if (perdido && perdido.id !== loc.stage.id) {
+    loc.stage.deals.splice(loc.index, 1);
+    if (!Array.isArray(perdido.deals)) perdido.deals = [];
+    perdido.deals.push(deal);
+    deal.etapa = perdido.id;
+  }
+  pipelinePersist(stages);
+  ops.logAudit(session && session.user, 'perder', 'oportunidad', String(deal.id || ''), motivo);
+  return { ok: true, dealId: deal.id, motivo };
+}
+
+/* ------------------- Fase 3: Meta Lead Ads y WhatsApp ------------- */
+
+function metaDataRpc() {
+  return meta.metaData();
+}
+
+function metaSaveConfig(payload, session) {
+  const config = meta.saveConfig(payload);
+  ops.logAudit(session && session.user, 'configurar', 'meta_leadads', '', 'owner ' + config.ownerId + ' · autoDeal ' + config.autoDeal);
+  return { ok: true, config };
+}
+
+async function metaSendTemplate(payload, session) {
+  const res = await meta.sendTemplate(payload);
+  ops.logAudit(session && session.user, 'enviar', 'wa_template', String(payload && (payload.key || payload.plantilla) || ''), res.estado || '');
+  return res;
+}
+
+function metaSaveTemplate(payload, session) {
+  meta.saveTemplate(payload || {});
+  ops.logAudit(session && session.user, 'editar', 'wa_template', String((payload && payload.key) || ''), '');
+  return { ok: true, templates: meta.templatesList() };
+}
+
+function metaLeadConvert(payload, session) {
+  const row = db.prepare('SELECT * FROM meta_leads WHERE id = ?').get(String((payload && payload.id) || ''));
+  if (!row) throw new Error('Lead no encontrado');
+  if (row.deal_id) {
+    const res = convertProspect({ id: row.deal_id }, session);
+    if (res && res.accountId) db.prepare("UPDATE meta_leads SET estado = 'cliente' WHERE id = ?").run(row.id);
+    return res;
+  }
+  const acc = createAccount({
+    nombre: row.nombre || 'Lead Meta', email: row.email, telefono: row.telefono,
+    ciudad: row.ciudad, estado: row.estado_geo, zip: row.zip, contacto: row.nombre, tipo: 'persona'
+  }, session);
+  db.prepare("UPDATE meta_leads SET estado = 'cliente' WHERE id = ?").run(row.id);
+  ops.logAudit(session && session.user, 'convertir', 'meta_lead', row.id, row.email || row.nombre);
+  return { ok: true, accountId: acc.account.id };
+}
+
+/* ------------------- Fase 4: inteligencia artificial -------------- */
+
+function aiPriorityPanel(payload) {
+  return insights.priorityPanel(payload);
+}
+
+function aiSaveScoring(payload, session) {
+  const res = insights.saveScoring(payload);
+  ops.logAudit(session && session.user, 'configurar', 'ia_scoring', '', JSON.stringify(res.weights));
+  return res;
+}
+
+async function aiClientSummary(payload, session) {
+  return insights.clientSummary(payload, session);
+}
+
+async function aiDailyBrief(payload, session) {
+  return insights.dailyBrief(payload, session);
+}
+
+async function aiExtractDocument(payload, session) {
+  const res = await insights.extractDocument(payload, session);
+  ops.logAudit(session && session.user, 'extraer', 'documento', res.attachmentId, res.generadoConIA ? 'IA' : 'heurístico');
+  return res;
+}
+
+function aiUsageData() {
+  return { usage: insights.usage(), ready: insights.aiReady(), audit: insights.auditList(50) };
+}
+
+function aiSaveLimit(payload, session) {
+  const limite = Math.max(0, Math.round(num(payload && payload.limite)));
+  db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+    .run('ai_monthly_token_limit', String(limite));
+  ops.logAudit(session && session.user, 'configurar', 'ia_limite', '', String(limite));
+  return { ok: true, usage: insights.usage() };
+}
+
 module.exports = {
   health,
   bootstrap,
@@ -6425,7 +7225,46 @@ module.exports = {
   deleteQuote,
   createShipment,
   shipmentData,
+  updateShipmentState,
+  annulShipment,
+  reprintShipment,
+  saveShipmentCosts,
   sendGuideToChat,
+  warehousesData,
+  saveWarehouse,
+  saveLocation,
+  deleteLocation,
+  reportsData,
+  auditData,
+  csvTemplate: csvTemplateData,
+  csvPreview,
+  csvCommit,
+  emailTemplatesData,
+  saveEmailTemplate,
+  emailEventsData,
+  uspsConfigData,
+  uspsSaveConfig,
+  refreshTracking,
+  uspsMonitor,
+  trackingDashboard,
+  saveAccountAddress,
+  deleteAccountAddress,
+  requestPasswordReset,
+  resetPassword,
+  convertProspect,
+  loseProspect,
+  metaData: metaDataRpc,
+  metaSaveConfig,
+  metaSendTemplate,
+  metaSaveTemplate,
+  metaLeadConvert,
+  aiPriorityPanel,
+  aiSaveScoring,
+  aiClientSummary,
+  aiDailyBrief,
+  aiExtractDocument,
+  aiUsageData,
+  aiSaveLimit,
   analyticsData,
   citySales: citySalesData,
   timelineData,

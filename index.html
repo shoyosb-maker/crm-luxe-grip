@@ -769,6 +769,8 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
 }
 .modal.sm { max-width: 460px; }
 .modal.lg { max-width: 940px; }
+.modal.roadmap { max-width: 1280px; width: 96vw; height: 92vh; max-height: 92vh; }
+.modal.roadmap .modal-body { flex: 1; min-height: 0; padding: 0; overflow: hidden; }
 
 /* Panel de apariencia (colores, tipografía y radio). */
 .theme-label { font-size: 11px; color: var(--on-variant); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 8px; }
@@ -3637,6 +3639,17 @@ var SERVER_METHODS = {
   quotesData: 1, quoteDetail: 1, createQuote: 1, addQuoteItem: 1, saveQuote: 1, sendQuote: 1, deleteQuote: 1,
   analyticsData: 1, citySales: 1, timelineData: 1, saveUserQuotas: 1,
   createShipment: 1, shipmentData: 1, clearData: 1,
+  updateShipmentState: 1, annulShipment: 1, reprintShipment: 1, saveShipmentCosts: 1,
+  warehousesData: 1, saveWarehouse: 1, saveLocation: 1, deleteLocation: 1,
+  reportsData: 1, auditData: 1, csvTemplate: 1, csvPreview: 1, csvCommit: 1,
+  emailTemplatesData: 1, saveEmailTemplate: 1, emailEventsData: 1,
+  uspsConfigData: 1, uspsSaveConfig: 1, refreshTracking: 1, uspsMonitor: 1, trackingDashboard: 1,
+  saveAccountAddress: 1, deleteAccountAddress: 1,
+  requestPasswordReset: 1, resetPassword: 1,
+  convertProspect: 1, loseProspect: 1,
+  metaData: 1, metaSaveConfig: 1, metaSendTemplate: 1, metaSaveTemplate: 1, metaLeadConvert: 1,
+  aiPriorityPanel: 1, aiSaveScoring: 1, aiClientSummary: 1, aiDailyBrief: 1,
+  aiExtractDocument: 1, aiUsageData: 1, aiSaveLimit: 1,
   statesData: 1, saveState: 1, uploadOrderFile: 1, deleteOrderFile: 1,
   createAttachment: 1, deleteAttachment: 1, attachmentsFor: 1,
   webhookInfo: 1, webhookSelfTest: 1, clearWebhookEvents: 1,
@@ -4300,6 +4313,10 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
     analytics:   { title: 'Equipo y metas', sub: 'Analítica de equipo y metas' },
     quotes:      { title: 'Cotizaciones', sub: 'Cotizaciones y propuestas' },
     inventory:   { title: 'Pedidos', sub: 'Pedidos personalizados y despachos' },
+    warehouse:   { title: 'Bodega', sub: 'Sede, ubicaciones y custodia' },
+    reports:     { title: 'Informes', sub: 'Balance logístico y exportación' },
+    imports:     { title: 'Importar', sub: 'Carga CSV de clientes, envíos y prospectos' },
+    ia:          { title: 'IA', sub: 'Prioridades, resúmenes y extracción' },
     integrations:{ title: 'Integraciones', sub: 'Centro de integraciones' },
     users:       { title: 'Usuarios', sub: 'Colaboradores, roles y permisos' },
     settings:    { title: 'Ajustes', sub: 'Configuración del CRM' }
@@ -4312,6 +4329,10 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
     { id: 'account', label: 'Cuentas 360°', icon: 'domain' },
     { id: 'quotes', label: 'Cotizaciones', icon: 'receipt_long' },
     { id: 'inventory', label: 'Pedidos', icon: 'inventory_2' },
+    { id: 'warehouse', label: 'Bodega', icon: 'warehouse' },
+    { id: 'reports', label: 'Informes', icon: 'summarize' },
+    { id: 'imports', label: 'Importar', icon: 'upload_file' },
+    { id: 'ia', label: 'IA', icon: 'auto_awesome' },
     { id: 'inbox', label: 'Bandeja IA', icon: 'mark_email_unread', badge: 'drafts' },
     { id: 'chats', label: 'Conversaciones', icon: 'forum', badge: 'chats' },
     { id: 'automations', label: 'Automatizaciones', icon: 'bolt' },
@@ -5275,6 +5296,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
             '</div>' +
             '<p class="lg-msg" id="login-error" role="status" aria-live="polite">' + (message ? esc(message) : '') + '</p>' +
             '<button class="lg-enter" id="lg-enter" type="submit">Entrar</button>' +
+            '<button type="button" class="lg-forgot" id="lg-forgot" style="margin-top:12px;background:none;border:0;color:inherit;opacity:.75;text-decoration:underline;cursor:pointer;font-size:13px">¿Olvidaste tu contraseña?</button>' +
           '</form>' +
         '</div>' +
       '</div>';
@@ -5290,6 +5312,41 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
     });
 
     velasLogin(document.getElementById('lg-login'));
+
+    function lgRpc(name, payload) {
+      return fetch('/api/rpc/' + encodeURIComponent(name), {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload || {})
+      }).then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          if (!res.ok) throw new Error((data && data.error) || 'No se pudo completar la solicitud');
+          return data.result;
+        });
+      });
+    }
+
+    var forgot = document.getElementById('lg-forgot');
+    if (forgot) {
+      forgot.addEventListener('click', function () {
+        var error = document.getElementById('login-error');
+        var usuario = window.prompt('Escribe tu usuario y te enviaremos un código al correo registrado:', document.getElementById('lg-user').value || '');
+        if (!usuario) return;
+        lgRpc('requestPasswordReset', { usuario: usuario }).then(function () {
+          if (error) error.textContent = 'Si el correo está registrado, recibirás un código válido por 30 minutos.';
+          var codigo = window.prompt('Pega el código recibido por correo:');
+          if (!codigo) return;
+          var nueva = window.prompt('Escribe tu nueva contraseña (mínimo 6 caracteres):');
+          if (!nueva) return;
+          return lgRpc('resetPassword', { token: codigo, password: nueva }).then(function () {
+            if (error) error.textContent = 'Contraseña actualizada. Ya puedes iniciar sesión.';
+          });
+        }).catch(function (err) {
+          if (error) error.textContent = err.message || 'No se pudo recuperar la contraseña';
+        });
+      });
+    }
 
     var form = document.getElementById('login-form');
     form.addEventListener('submit', function (event) {
@@ -11573,10 +11630,43 @@ var qrcode = function() {
           '<div><div class="xs muted" style="margin-bottom:8px">Mover a etapa</div>' +
             '<div class="flex wrap" style="gap:6px">' + moves + '</div></div>',
         footer: '<button class="btn btn-ghost" data-act="close-drawer">Cerrar</button>' +
+          '<button class="btn btn-ghost" data-act="deal-lose" data-id="' + App.esc(deal.id) + '">' +
+            App.icon('block') + 'Perder</button>' +
+          (deal.accountId ? '' :
+            '<button class="btn btn-ghost" data-act="deal-convert" data-id="' + App.esc(deal.id) + '">' +
+              App.icon('person_add') + 'Convertir en cliente</button>') +
           '<button class="btn btn-primary" data-act="go-account" data-id="' + App.esc(deal.accountId) + '">' +
             App.icon('domain') + 'Abrir cuenta 360°</button>'
       });
     }).catch(function (err) { App.toast(err.message, 'err'); });
+  });
+
+  function lgReloadPipeline() {
+    return (App.reloadServerState ? App.reloadServerState() : Promise.resolve()).then(function () {
+      App.render();
+    }).catch(function () { App.render(); });
+  }
+
+  App.on('deal-convert', function (el) {
+    var id = el.getAttribute('data-id');
+    el.disabled = true;
+    return App.api('convertProspect', { id: id }).then(function (res) {
+      App.closeDrawer();
+      App.toast(res.yaCliente ? 'La oportunidad ya tenía cliente' : 'Oportunidad convertida en cliente', 'ok');
+      return lgReloadPipeline().then(function () { App.go('account', res.accountId); });
+    }).catch(function (err) { el.disabled = false; App.toast(err.message, 'err'); });
+  });
+
+  App.on('deal-lose', function (el) {
+    var id = el.getAttribute('data-id');
+    var motivo = window.prompt('Motivo de la pérdida de la oportunidad:');
+    if (!motivo) return;
+    el.disabled = true;
+    return App.api('loseProspect', { id: id, motivo: motivo }).then(function () {
+      App.closeDrawer();
+      App.toast('Oportunidad marcada como perdida', 'ok');
+      return lgReloadPipeline();
+    }).catch(function (err) { el.disabled = false; App.toast(err.message, 'err'); });
   });
 
   App.on('deal-move', function (el) {
@@ -11661,6 +11751,30 @@ var qrcode = function() {
           '<button class="btn btn-ghost btn-sm" data-act="go-quote" data-id="' + App.esc(q.id) + '">Abrir</button></div>';
       }).join('');
 
+      var direcciones = (data.direcciones || (data.account && data.account.direcciones) || []);
+      var addrRows = direcciones.map(function (d) {
+        return '<div class="list-row"><span class="grow" style="min-width:0">' +
+          '<span class="small strong" style="display:block">' + App.esc(d.tipo || 'envio') +
+            (d.predeterminada ? ' ' + App.badge('Predeterminada', 'success') : '') + '</span>' +
+          '<span class="xs muted">' + App.esc([d.linea1, d.ciudad, d.estado, d.zip].filter(Boolean).join(', ')) + '</span>' +
+        '</span>' + (App.can('edit') ? '<button class="btn btn-ghost btn-icon" data-act="addr-del" data-id="' + App.esc(d.id) + '" data-account="' + App.esc(a.id) + '">' + App.icon('delete') + '</button>' : '') + '</div>';
+      }).join('');
+      var addrCard = '<div class="card" style="margin-bottom:16px"><div class="card-head" style="margin-bottom:8px">' +
+          '<div class="small strong">' + App.icon('place') + ' Direcciones y datos fiscales</div>' +
+          '<span class="xs muted">' + App.esc((a.tipo === 'persona' ? 'Persona natural' : 'Empresa') +
+            (a.taxId ? ' · ' + a.taxId : '') + (a.email ? ' · ' + a.email : '')) + '</span></div>' +
+        (addrRows || '<div class="xs muted">Sin direcciones registradas.</div>') +
+        (App.can('edit') ? '<form class="flex" style="gap:8px;margin-top:10px;flex-wrap:wrap" onsubmit="return false" data-form="addr">' +
+          '<input type="hidden" name="accountId" value="' + App.esc(a.id) + '">' +
+          '<select name="tipo"><option value="envio">Envío</option><option value="facturacion">Facturación</option><option value="bodega">Bodega</option></select>' +
+          '<input name="linea1" placeholder="Dirección" style="flex:1;min-width:150px" required>' +
+          '<input name="ciudad" placeholder="Ciudad" style="width:120px">' +
+          '<input name="estado" placeholder="FL" maxlength="2" style="width:60px">' +
+          '<input name="zip" placeholder="ZIP" style="width:90px">' +
+          '<label class="field" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" name="predeterminada" style="width:auto"> Predet.</label>' +
+          '<button class="btn btn-ghost btn-sm" data-act="addr-save">' + App.icon('add') + 'Agregar</button></form>' : '') +
+        '</div>';
+
       return '' +
         '<div class="page-head">' +
           '<div>' +
@@ -11687,6 +11801,8 @@ var qrcode = function() {
             '<button class="btn btn-primary" data-act="account-proposal" data-id="' + App.esc(a.id) + '">' + App.icon('send') + 'Enviar propuesta</button>' +
           '</div>' +
         '</div>' +
+
+        addrCard +
 
         '<div class="grid grid-4" style="margin-bottom:16px">' +
           '<div class="card kpi"><div class="kicker">' + App.icon('payments') + 'ARR contratado</div>' +
@@ -11766,7 +11882,17 @@ var qrcode = function() {
       }
       if (!target) target = list[0];
       return App.api('accountData', target.id).then(function (detail) {
-        return detail || App.api('accountDetail', { id: target.id });
+        return App.api('accountDetail', { id: target.id }).then(function (full) {
+          if (detail && full) {
+            detail.direcciones = full.direcciones || (full.account && full.account.direcciones) || [];
+            if (detail.account && full.account) {
+              detail.account.taxId = detail.account.taxId || full.account.taxId || '';
+              detail.account.email = detail.account.email || full.account.email || '';
+              detail.account.tipo = detail.account.tipo || full.account.tipo || 'empresa';
+            }
+          }
+          return detail;
+        }).catch(function () { return detail; });
       }).catch(function () {
         return App.api('accountDetail', { id: target.id });
       });
@@ -11798,6 +11924,18 @@ var qrcode = function() {
           '<form id="account-form" class="flex-col" style="gap:12px">' +
             '<label class="field"><span>Nombre de la empresa</span>' +
               '<input type="text" name="nombre" placeholder="Ej. Rancho El Roble" required></label>' +
+            '<div class="ship-two">' +
+              '<label class="field"><span>Tipo</span>' +
+                '<select name="tipo"><option value="empresa">Empresa</option><option value="persona">Persona natural</option></select></label>' +
+              '<label class="field"><span>Identificación tributaria</span>' +
+                '<input type="text" name="taxId" placeholder="Tax ID / NIT"></label>' +
+            '</div>' +
+            '<div class="ship-two">' +
+              '<label class="field"><span>Correo</span>' +
+                '<input type="email" name="email" placeholder="compras@empresa.com"></label>' +
+              '<label class="field"><span>Dirección</span>' +
+                '<input type="text" name="direccion" placeholder="Calle y número"></label>' +
+            '</div>' +
             '<div class="ship-two">' +
               '<label class="field"><span>Industria</span>' +
                 '<input type="text" name="industria" placeholder="Ganadería"></label>' +
@@ -11845,8 +11983,28 @@ var qrcode = function() {
     });
   });
 
-  App.on('account-tab', function (el) {
-    var tab = el.getAttribute('data-tab');
+  App.on('addr-save', function (el) {
+    var form = document.querySelector('[data-form="addr"]');
+    if (!form) return;
+    var values = App.formValues(form);
+    if (!String(values.linea1 || '').trim()) { App.toast('Escribe la dirección', 'warn'); return; }
+    el.disabled = true;
+    return App.api('saveAccountAddress', values).then(function () {
+      App.toast('Dirección agregada', 'ok');
+      App.render();
+    }).catch(function (err) { el.disabled = false; App.toast(err.message, 'err'); });
+  });
+  App.on('addr-del', function (el) {
+    return App.api('deleteAccountAddress', {
+      accountId: el.getAttribute('data-account'),
+      id: el.getAttribute('data-id')
+    }).then(function () {
+      App.toast('Dirección eliminada', 'ok');
+      App.render();
+    }).catch(function (err) { App.toast(err.message, 'err'); });
+  });
+
+  App.on('account-tab', function (el) {    var tab = el.getAttribute('data-tab');
     ['activity', 'contacts', 'deals'].forEach(function (name) {
       var panel = document.getElementById('tab-' + name);
       if (panel) panel.style.display = name === tab ? '' : 'none';
@@ -14951,9 +15109,8 @@ var qrcode = function() {
     });
   });
 
-  App.on('shipment-open', function (el) {
-    var id = el.getAttribute('data-id');
-    App.api('shipmentData', id).then(function (data) {
+  function openShipmentCard(id) {
+    return App.api('shipmentData', id).then(function (data) {
       var sh = data.shipment;
       var events = data.events.map(function (e) {
         return '<div class="tl-item"><span class="tl-icon">' + App.icon('trip_origin') + '</span>' +
@@ -14961,25 +15118,62 @@ var qrcode = function() {
           '<div class="tl-body">' + App.esc(e.detalle) + '</div></div>';
       }).join('');
 
+      var trackingRows = (data.tracking || []).map(function (t) {
+        return '<div class="list-row"><span class="grow" style="min-width:0">' +
+          '<span class="small strong" style="display:block">' + App.esc(t.descripcion || t.estado) + '</span>' +
+          '<span class="xs muted">' + App.esc(t.ubicacion || '') + ' · ' + App.dateShort(t.ocurrido) + ' · ' + App.esc(t.fuente) + '</span>' +
+        '</span></div>';
+      }).join('');
+
+      var historyRows = (data.historial || []).map(function (h) {
+        return '<div class="list-row"><span class="grow" style="min-width:0">' +
+          '<span class="small strong" style="display:block">' + App.esc(h.estado) +
+            (h.anterior ? ' <span class="xs muted">← ' + App.esc(h.anterior) + '</span>' : '') + '</span>' +
+          '<span class="xs muted">' + App.esc(h.nota || '') + ' · ' + App.esc(h.actor || '') + ' · ' + App.dateShort(h.ts) + '</span>' +
+        '</span></div>';
+      }).join('');
+
+      var trans = (data.transiciones || []);
+      var transHtml = (trans.length && !sh.anulada)
+        ? '<div class="card-title" style="margin:14px 0 8px">Cambiar estado</div>' +
+          '<div class="flex" style="gap:8px;flex-wrap:wrap">' + trans.map(function (t) {
+            return '<button class="btn btn-ghost btn-sm" data-act="ship-state" data-id="' + App.esc(sh.id) +
+              '" data-estado="' + App.esc(t) + '">' + App.esc(t) + '</button>';
+          }).join('') + '</div>'
+        : '';
+
       App.modal({
-        title: 'Guía y tracking · ' + sh.numero,
+        title: 'Guía y tracking · ' + (sh.serie || sh.numero),
         size: 'sm',
         body:
           '<div style="background:var(--container);border:1px solid var(--outline-variant);border-radius:12px;padding:16px;margin-bottom:14px">' +
             '<div class="flex between" style="margin-bottom:8px">' +
               '<span class="xs" style="letter-spacing:.1em;text-transform:uppercase;color:var(--on-variant)">' +
                 App.esc(sh.transportista) + ' ' + App.esc(sh.servicio) + '</span>' +
-              App.badge(sh.estado, sh.estado === 'Retraso 24h' ? 'danger' : 'secondary') + '</div>' +
-            '<div class="mono" style="font-size:15px;letter-spacing:.06em">' + App.esc(sh.guia) + '</div>' +
-            '<div class="list-row" style="margin-top:10px"><span class="muted xs grow">Peso / medidas</span>' +
+              App.badge(sh.anulada ? 'Anulada' : sh.estado, sh.anulada || sh.estado === 'Con novedad' ? 'danger' : 'secondary') + '</div>' +
+            '<div class="mono" style="font-size:15px;letter-spacing:.06em">' + App.esc(sh.serie || sh.numero) +
+              (sh.guia ? ' <span class="xs muted">· ' + App.esc(sh.guia) + '</span>' : '') + '</div>' +
+            '<div class="list-row" style="margin-top:10px"><span class="muted xs grow">Bodega / bultos</span>' +
+              '<span class="xs">' + App.esc(sh.bodega || 'Hub Central') + ' · ' + (sh.bultos || 1) + '</span></div>' +
+            '<div class="list-row"><span class="muted xs grow">Peso / medidas</span>' +
               '<span class="xs">' + App.esc(sh.peso || '—') + '</span></div>' +
+            '<div class="list-row"><span class="muted xs grow">Valor declarado</span>' +
+              '<span class="xs">' + App.money(sh.valorDeclarado || 0) + '</span></div>' +
             '<div class="list-row"><span class="muted xs grow">Destino</span><span class="xs right">' + App.esc(sh.destino) + '</span></div>' +
             '<div class="list-row"><span class="muted xs grow">Entrega estimada</span>' +
-              '<span class="xs">' + App.dateLong(sh.eta) + ' ' + App.timeShort(sh.eta) + '</span></div>' +
+              '<span class="xs">' + (sh.eta ? App.dateLong(sh.eta) + ' ' + App.timeShort(sh.eta) : '—') + '</span></div>' +
+            (sh.reimpresiones ? '<div class="list-row"><span class="muted xs grow">Reimpresiones</span><span class="xs">' + sh.reimpresiones + '</span></div>' : '') +
+            (sh.trackingActualizado ? '<div class="list-row"><span class="muted xs grow">Último tracking</span><span class="xs">' + App.dateShort(sh.trackingActualizado) + '</span></div>' : '') +
           '</div>' +
-          '<div class="card-title" style="margin-bottom:10px">Línea de tiempo</div>' +
+          transHtml +
+          (trackingRows ? '<div class="card-title" style="margin:14px 0 8px">Tracking USPS</div><div class="list">' + trackingRows + '</div>' : '') +
+          (historyRows ? '<div class="card-title" style="margin:14px 0 8px">Historial de custodia</div><div class="list">' + historyRows + '</div>' : '') +
+          '<div class="card-title" style="margin:14px 0 10px">Línea de tiempo</div>' +
           '<div class="timeline">' + (events || '<div class="muted small">Sin eventos</div>') + '</div>',
         footer: '<button class="btn btn-ghost" data-act="close-modal">Cerrar</button>' +
+          (sh.anulada ? '' : '<button class="btn btn-ghost" data-act="ship-refresh" data-id="' + App.esc(sh.id) + '">' + App.icon('sync') + 'Tracking</button>' +
+            '<button class="btn btn-ghost" data-act="ship-reprint" data-id="' + App.esc(sh.id) + '">' + App.icon('print') + 'Reimprimir</button>' +
+            '<button class="btn btn-ghost" data-act="ship-annul" data-id="' + App.esc(sh.id) + '">' + App.icon('cancel') + 'Anular</button>') +
           (data.trackingUrl
             ? '<a class="btn btn-ghost" href="' + App.esc(data.trackingUrl) + '" target="_blank" rel="noopener">' +
               App.icon('open_in_new') + 'Rastrear</a>'
@@ -14988,6 +15182,47 @@ var qrcode = function() {
             App.icon('picture_as_pdf') + 'Emitir guía PDF</button>'
       });
     }).catch(function (err) { App.toast(err.message, 'err'); });
+  }
+
+  App.on('shipment-open', function (el) { return openShipmentCard(el.getAttribute('data-id')); });
+
+  App.on('ship-state', function (el) {
+    var id = el.getAttribute('data-id');
+    var estado = el.getAttribute('data-estado');
+    el.disabled = true;
+    return App.api('updateShipmentState', { id: id, estado: estado }).then(function (res) {
+      App.toast('Envío ' + (res.shipment.serie || res.shipment.id) + ' → ' + estado, 'ok');
+      return openShipmentCard(id).then(function () { App.render(); });
+    }).catch(function (err) { el.disabled = false; App.toast(err.message, 'err'); });
+  });
+
+  App.on('ship-refresh', function (el) {
+    var id = el.getAttribute('data-id');
+    el.disabled = true;
+    return App.api('refreshTracking', { id: id }).then(function (res) {
+      App.toast('Tracking ' + res.modo + ': ' + res.estado + ' · ' + res.nuevos + ' evento(s)', 'ok');
+      return openShipmentCard(id);
+    }).catch(function (err) { el.disabled = false; App.toast(err.message, 'err'); });
+  });
+
+  App.on('ship-reprint', function (el) {
+    var id = el.getAttribute('data-id');
+    el.disabled = true;
+    return App.api('reprintShipment', { id: id }).then(function (res) {
+      App.toast('Reimpresión #' + res.reimpresiones, 'ok');
+      return openShipmentCard(id);
+    }).catch(function (err) { el.disabled = false; App.toast(err.message, 'err'); });
+  });
+
+  App.on('ship-annul', function (el) {
+    var id = el.getAttribute('data-id');
+    var motivo = window.prompt('Motivo de la anulación de la guía:');
+    if (!motivo) return;
+    el.disabled = true;
+    return App.api('annulShipment', { id: id, motivo: motivo }).then(function () {
+      App.toast('Guía anulada', 'ok');
+      return openShipmentCard(id).then(function () { App.render(); });
+    }).catch(function (err) { el.disabled = false; App.toast(err.message, 'err'); });
   });
 
   /** Guía imprimible: etiqueta 4x6 in con logo, código de barras y QR. */
@@ -15039,7 +15274,9 @@ var qrcode = function() {
       var accounts = res[0] || [];
       var inventory = res[1] || {};
       var readyOrders = (inventory.customOrders || []).filter(function (o) { return o.estado === 'Listo'; });
-      var warehouse = inventory.warehouse || 'Hub Central';
+      var inventoryWh = inventory.warehouse || {};
+      var warehouse = inventoryWh.nombre || 'Hub Central';
+      var warehouseList = inventory.warehouses && inventory.warehouses.length ? inventory.warehouses : [inventoryWh];
       var bySku = {};
       var lines = [];   // [{ sku, cantidad }]
 
@@ -15166,6 +15403,24 @@ var qrcode = function() {
                 '<label class="field"><span>Medidas (opcional)</span>' +
                   '<input type="text" name="medidas" placeholder="40×30×25 cm"></label>' +
               '</div>' +
+              '<div class="ship-two" style="margin-top:10px">' +
+                '<label class="field"><span>Bultos</span>' +
+                  '<input type="number" name="bultos" min="1" step="1" value="1"></label>' +
+                '<label class="field"><span>Valor declarado (USD)</span>' +
+                  '<input type="number" name="valorDeclarado" min="0" step="0.01" value="0"></label>' +
+              '</div>' +
+              '<div class="ship-two" style="margin-top:10px">' +
+                '<label class="field"><span>Costo estimado (USD)</span>' +
+                  '<input type="number" name="costo" min="0" step="0.01" value="0"></label>' +
+                '<label class="field"><span>Bodega de origen</span><select name="bodegaId">' +
+                  warehouseList.map(function (w) {
+                    return '<option value="' + App.esc(w.id || '') + '">' + App.esc(w.nombre || 'Hub Central') +
+                      ' · ' + App.esc(w.prefijo || 'LG') + '</option>';
+                  }).join('') +
+                '</select></label>' +
+              '</div>' +
+              '<label class="field" style="margin-top:10px"><span>Observaciones (opcional)</span>' +
+                '<input type="text" name="notas" placeholder="Instrucciones de entrega, embalaje…"></label>' +
             '</section>' +
 
             '<section>' +
@@ -15801,13 +16056,555 @@ var qrcode = function() {
     messenger: 'chat', instagram: 'photo_camera', whatsapp: 'forum'
   };
 
+  /** Roadmap del CRM: solo administrador y super usuario. */
+  function lgIsAdmin() {
+    var u = App.state.boot && App.state.boot.user;
+    if (!u) return false;
+    return Boolean(u.super || u.rolKey === 'admin');
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Bodega (una sede), Informes e Importación CSV                     */
+  /* ---------------------------------------------------------------- */
+
+  var lgReportState = { csv: '' };
+  var lgImportState = { tipo: 'clientes', csv: '', preview: null, commit: null };
+  var lgTemplatesState = [];
+  var lgWaTemplates = [];
+
+  function lgDownload(name, text, mime) {
+    var blob = new Blob([text], { type: mime || 'text/plain;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 800);
+  }
+
+  function lgField(label, input) {
+    return '<label class="field"><span>' + App.esc(label) + '</span>' + input + '</label>';
+  }
+
+  function lgReportHtml(d) {
+    var r = d.resumen || {};
+    var b = r.balance || {};
+    function rows(list, label) {
+      if (!list || !list.length) return '<div class="muted small">Sin datos</div>';
+      return '<div class="list">' + list.map(function (x) {
+        return '<div class="list-row"><span class="grow small">' + App.esc(x.nombre || label) + '</span>' +
+          '<span class="mono xs">' + x.total + '</span></div>';
+      }).join('') + '</div>';
+    }
+    var estados = Object.keys(r.porEstado || {}).map(function (k) {
+      return '<div class="list-row"><span class="grow small">' + App.esc(k) + '</span><span class="mono xs">' + r.porEstado[k] + '</span></div>';
+    }).join('');
+    return '<div class="grid grid-4" style="margin-bottom:14px">' +
+        '<div class="card kpi"><div class="kicker">Emitidas</div><div class="kpi-value">' + (r.emitidas || 0) + '</div></div>' +
+        '<div class="card kpi"><div class="kicker">Pendientes</div><div class="kpi-value">' + (r.pendientes || 0) + '</div></div>' +
+        '<div class="card kpi"><div class="kicker">Entregadas</div><div class="kpi-value">' + (r.entregadas || 0) + '</div></div>' +
+        '<div class="card kpi"><div class="kicker">Con novedad</div><div class="kpi-value">' + (r.conNovedad || 0) + '</div></div>' +
+      '</div>' +
+      '<div class="grid grid-4" style="margin-bottom:16px">' +
+        '<div class="card kpi"><div class="kicker">Ingresos</div><div class="kpi-value">' + App.money(b.ingresos || 0) + '</div></div>' +
+        '<div class="card kpi"><div class="kicker">Costos</div><div class="kpi-value">' + App.money(b.costos || 0) + '</div></div>' +
+        '<div class="card kpi"><div class="kicker">Margen</div><div class="kpi-value">' + App.money(b.margen || 0) + '</div></div>' +
+        '<div class="card kpi"><div class="kicker">Anuladas</div><div class="kpi-value">' + (r.anuladas || 0) + '</div></div>' +
+      '</div>' +
+      '<div class="grid grid-2" style="gap:14px">' +
+        '<div class="card"><div class="card-title" style="margin-bottom:8px">Por estado</div>' + (estados || '<div class="muted small">Sin datos</div>') + '</div>' +
+        '<div class="card"><div class="card-title" style="margin-bottom:8px">Por transportista</div>' + rows(r.porTransportista) + '</div>' +
+        '<div class="card"><div class="card-title" style="margin-bottom:8px">Por bodega</div>' + rows(r.porBodega) + '</div>' +
+        '<div class="card"><div class="card-title" style="margin-bottom:8px">Top clientes</div>' + rows(r.porCliente) + '</div>' +
+      '</div>' +
+      '<div class="table-wrap" style="margin-top:16px"><table class="data"><thead><tr>' +
+        '<th>Serie</th><th>Cliente</th><th>Destino</th><th>Transportista</th><th>Estado</th>' +
+        '<th class="right">Valor</th><th class="right">Costo</th><th class="right">Margen</th>' +
+      '</tr></thead><tbody>' + (d.items || []).slice(0, 300).map(function (i) {
+        return '<tr><td class="mono xs">' + App.esc(i.serie) + (i.anulada ? ' ' + App.badge('Anulada', 'danger') : '') + '</td>' +
+          '<td class="small">' + App.esc(i.cliente || '') + '</td>' +
+          '<td class="xs muted">' + App.esc(i.destino || '') + '</td>' +
+          '<td class="xs">' + App.esc(i.transportista || '') + '</td>' +
+          '<td class="xs">' + App.esc(i.estado) + '</td>' +
+          '<td class="mono right xs">' + App.money(i.valor) + '</td>' +
+          '<td class="mono right xs">' + App.money(i.costo) + '</td>' +
+          '<td class="mono right xs">' + App.money(i.margen) + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+
+  function lgImportResultHtml() {
+    var p = lgImportState.preview;
+    if (lgImportState.commit) {
+      var c = lgImportState.commit;
+      return '<div class="card"><div class="card-title">Resultado de la carga ' + App.esc(c.jobId) + '</div>' +
+        '<div class="small" style="margin-top:6px">' + c.creados + ' fila(s) creadas · ' + c.rechazados + ' rechazada(s) de ' + c.total + '.</div>' +
+        (c.rechazados ? '<button class="btn btn-ghost btn-sm" style="margin-top:10px" data-act="csv-download-rejects">' +
+          App.icon('download') + 'Descargar rechazos</button>' : '') +
+        '<div class="table-wrap" style="margin-top:12px"><table class="data"><thead><tr><th>Fila</th><th>Motivo</th></tr></thead><tbody>' +
+        (c.rejects || []).map(function (r) {
+          return '<tr><td class="mono xs">' + r.fila + '</td><td class="xs">' + App.esc(r.motivo) + '</td></tr>';
+        }).join('') + '</tbody></table></div></div>';
+    }
+    if (!p) return '<div class="muted small">Carga un archivo CSV y pulsa “Vista previa”.</div>';
+    return '<div class="card"><div class="card-title">Vista previa</div>' +
+      '<div class="small" style="margin-top:6px">' + p.total + ' fila(s) · ' + p.validos + ' válidas · ' + p.rechazados + ' rechazadas.</div>' +
+      (p.rechazados ? '<div class="table-wrap" style="margin-top:10px"><table class="data"><thead><tr><th>Fila</th><th>Motivo</th></tr></thead><tbody>' +
+        p.rejects.map(function (r) { return '<tr><td class="mono xs">' + r.fila + '</td><td class="xs">' + App.esc(r.motivo) + '</td></tr>'; }).join('') +
+        '</tbody></table></div>' : '') + '</div>';
+  }
+
+  Views.warehouse = function () {
+    return App.api('warehousesData').then(function (d) {
+      var w = (d.warehouses && d.warehouses[0]) || {};
+      var custody = d.custody || { porEstado: {}, enCustodia: 0 };
+      var estados = Object.keys(custody.porEstado || {}).map(function (k) {
+        return '<div class="list-row"><span class="grow small">' + App.esc(k) + '</span><span class="mono xs">' + custody.porEstado[k] + '</span></div>';
+      }).join('');
+      var locs = (w.ubicaciones || []).map(function (u) {
+        return '<tr><td class="mono xs">' + App.esc(u.etiqueta) + '</td><td class="xs">' + App.esc(u.zona) + '</td>' +
+          '<td class="xs">' + App.esc(u.rack) + '</td><td class="xs">' + App.esc(u.nivel) + '</td>' +
+          '<td class="mono right xs">' + (u.capacidad || 0) + '</td>' +
+          '<td class="right"><button class="btn btn-ghost btn-icon" data-act="wh-loc-del" data-id="' + App.esc(u.id) + '">' + App.icon('delete') + '</button></td></tr>';
+      }).join('');
+      return '<div class="page-head"><div><h2>Bodega</h2><p>Sede única · numeración de guías por prefijo y control de custodia</p></div></div>' +
+        '<div class="grid grid-2" style="gap:14px">' +
+          '<div class="card"><div class="card-title" style="margin-bottom:10px">' + App.icon('warehouse') + ' Sede</div>' +
+            '<form id="wh-form" class="flex-col" style="gap:10px" onsubmit="return false">' +
+              '<input type="hidden" name="id" value="' + App.esc(w.id || 'WH-CENTRAL') + '">' +
+              '<div class="ship-two">' + lgField('Nombre', '<input name="nombre" required value="' + App.esc(w.nombre || 'Hub Central') + '">') +
+                lgField('Prefijo de guía', '<input name="prefijo" maxlength="8" value="' + App.esc(w.prefijo || 'LG') + '">') + '</div>' +
+              lgField('Dirección', '<input name="direccion" value="' + App.esc(w.direccion || '') + '">') +
+              '<div class="ship-addr">' + lgField('Ciudad', '<input name="ciudad" value="' + App.esc(w.ciudad || '') + '">') +
+                lgField('Estado', '<input name="estado" maxlength="2" value="' + App.esc(w.estado || '') + '">') +
+                lgField('ZIP', '<input name="zip" value="' + App.esc(w.zip || '') + '">') + '</div>' +
+              '<div class="ship-two">' + lgField('Teléfono', '<input name="telefono" value="' + App.esc(w.telefono || '') + '">') +
+                lgField('Correo', '<input name="email" value="' + App.esc(w.email || '') + '">') + '</div>' +
+              '<div class="ship-two">' + lgField('Contacto', '<input name="contacto" value="' + App.esc(w.contacto || '') + '">') +
+                lgField('Capacidad (paquetes)', '<input type="number" name="capacidad" min="0" value="' + (w.capacidad || 0) + '">') + '</div>' +
+              lgField('Horario', '<input name="horario" placeholder="Lun-Vie 9:00-18:00" value="' + App.esc(w.horario || '') + '">') +
+              '<div>' + (App.can('edit') ? '<button class="btn btn-primary" data-act="wh-save">Guardar sede</button>' : '') + '</div>' +
+            '</form></div>' +
+          '<div class="card"><div class="card-title" style="margin-bottom:10px">' + App.icon('inventory') + ' Custodia actual</div>' +
+            '<div class="kpi-value" style="margin-bottom:6px">' + (custody.enCustodia || 0) + '</div>' +
+            '<div class="xs muted" style="margin-bottom:10px">paquetes en custodia (registrado, alistado o despachado)</div>' +
+            (estados || '<div class="muted small">Sin envíos</div>') + '</div>' +
+        '</div>' +
+        '<div class="card" style="margin-top:14px"><div class="card-title" style="margin-bottom:10px">' + App.icon('shelves') + ' Ubicaciones internas</div>' +
+          '<div class="table-wrap"><table class="data"><thead><tr><th>Etiqueta</th><th>Zona</th><th>Rack</th><th>Nivel</th><th class="right">Capacidad</th><th></th></tr></thead><tbody>' +
+          (locs || '<tr><td colspan="6" class="xs muted">Sin ubicaciones registradas</td></tr>') + '</tbody></table></div>' +
+          (App.can('edit') ? '<form id="wh-loc-form" class="flex" style="gap:8px;margin-top:12px;flex-wrap:wrap" onsubmit="return false">' +
+            '<input type="hidden" name="warehouseId" value="' + App.esc(w.id || 'WH-CENTRAL') + '">' +
+            '<input name="zona" placeholder="Zona" required style="width:110px">' +
+            '<input name="rack" placeholder="Rack" style="width:90px">' +
+            '<input name="nivel" placeholder="Nivel" style="width:80px">' +
+            '<input type="number" name="capacidad" min="0" placeholder="Capacidad" style="width:110px">' +
+            '<button class="btn btn-ghost btn-sm" data-act="wh-loc-save">' + App.icon('add') + 'Agregar</button></form>' : '') +
+        '</div>';
+    });
+  };
+
+  Views.reports = function () {
+    return Promise.all([App.api('reportsData', {}), App.api('warehousesData')]).then(function (res) {
+      var d = res[0];
+      var whs = (res[1] && res[1].warehouses) || [];
+      lgReportState.csv = d.csv || '';
+      var estadoOpts = (res[1].states || []).map(function (s) { return '<option>' + App.esc(s) + '</option>'; }).join('');
+      return '<div class="page-head"><div><h2>Informes</h2><p>Envíos por estado, bodega, cliente, transportista y período · balance ingresos/costos/margen</p></div>' +
+        '<div class="spacer"></div><div class="page-actions">' +
+        '<button class="btn btn-ghost" data-act="report-csv">' + App.icon('download') + 'CSV</button>' +
+        '<button class="btn btn-ghost" data-act="report-print">' + App.icon('print') + 'PDF</button></div></div>' +
+        '<form id="report-form" class="card flex" style="gap:10px;flex-wrap:wrap;margin-bottom:14px" onsubmit="return false">' +
+          lgField('Desde', '<input type="date" name="desde">') +
+          lgField('Hasta', '<input type="date" name="hasta">') +
+          lgField('Estado', '<select name="estado"><option value="">Todos</option>' + estadoOpts + '</select>') +
+          lgField('Bodega', '<select name="bodegaId"><option value="">Todas</option>' + whs.map(function (x) {
+            return '<option value="' + App.esc(x.id) + '">' + App.esc(x.nombre) + '</option>';
+          }).join('') + '</select>') +
+          lgField('Transportista', '<input name="transportista" placeholder="USPS">') +
+          lgField('Cliente', '<input name="cliente" placeholder="Nombre o ID">') +
+          '<div style="align-self:end"><button class="btn btn-primary" data-act="report-run">Generar</button></div>' +
+        '</form>' +
+        '<div id="report-body">' + lgReportHtml(d) + '</div>';
+    });
+  };
+
+  Views.imports = function () {
+    return App.api('csvTemplate', { tipo: lgImportState.tipo }).then(function (tpl) {
+      var tipos = [['clientes', 'Clientes y direcciones'], ['envios', 'Envíos'], ['prospectos', 'Prospectos']]
+        .map(function (p) {
+          return '<option value="' + p[0] + '"' + (lgImportState.tipo === p[0] ? ' selected' : '') + '>' + p[1] + '</option>';
+        }).join('');
+      return '<div class="page-head"><div><h2>Importar CSV</h2><p>Carga de hasta 2.000 filas, UTF-8, con vista previa, duplicados y reporte de rechazos</p></div></div>' +
+        '<div class="card" style="margin-bottom:14px"><div class="flex" style="gap:10px;flex-wrap:wrap;align-items:end">' +
+          lgField('Tipo de carga', '<select id="csv-tipo" data-act="csv-tipo">' + tipos + '</select>') +
+          '<label class="field"><span>Archivo CSV</span><input type="file" accept=".csv,text/csv" data-act="csv-file"></label>' +
+          '<button class="btn btn-ghost btn-sm" data-act="csv-template">' + App.icon('download') + 'Plantilla</button>' +
+          '<button class="btn btn-ghost btn-sm" data-act="csv-preview">' + App.icon('preview') + 'Vista previa</button>' +
+          (App.can('edit') ? '<button class="btn btn-primary btn-sm" data-act="csv-commit">' + App.icon('upload') + 'Importar</button>' : '') +
+        '</div>' +
+        '<div class="xs muted" style="margin-top:8px">Columnas: ' + App.esc((tpl.columns || []).join(', ')) + '</div>' +
+        '<textarea id="csv-text" placeholder="…o pega aquí el contenido CSV" style="width:100%;min-height:90px;margin-top:10px;font-family:var(--font-mono,monospace);font-size:12px">' + App.esc(lgImportState.csv) + '</textarea>' +
+        '</div>' +
+        '<div id="import-result">' + lgImportResultHtml() + '</div>';
+    });
+  };
+
+  App.on('wh-save', function (el) {
+    var form = document.getElementById('wh-form');
+    if (!form) return;
+    el.disabled = true;
+    return App.api('saveWarehouse', App.formValues(form)).then(function () {
+      App.toast('Bodega guardada', 'ok'); App.render();
+    }).catch(function (err) { el.disabled = false; App.toast(err.message, 'err'); });
+  });
+  App.on('wh-loc-save', function (el) {
+    var form = document.getElementById('wh-loc-form');
+    if (!form) return;
+    el.disabled = true;
+    return App.api('saveLocation', App.formValues(form)).then(function () {
+      App.toast('Ubicación agregada', 'ok'); App.render();
+    }).catch(function (err) { el.disabled = false; App.toast(err.message, 'err'); });
+  });
+  App.on('wh-loc-del', function (el) {
+    return App.api('deleteLocation', { id: el.getAttribute('data-id') }).then(function () {
+      App.toast('Ubicación eliminada', 'ok'); App.render();
+    }).catch(function (err) { App.toast(err.message, 'err'); });
+  });
+  App.on('report-run', function (el) {
+    var form = document.getElementById('report-form');
+    el.disabled = true;
+    return App.api('reportsData', App.formValues(form)).then(function (d) {
+      lgReportState.csv = d.csv || '';
+      var box = document.getElementById('report-body');
+      if (box) box.innerHTML = lgReportHtml(d);
+    }).catch(function (err) { App.toast(err.message, 'err'); })
+      .then(function () { el.disabled = false; });
+  });
+  App.on('report-csv', function () {
+    if (!lgReportState.csv) { App.toast('Genera el informe primero', 'warn'); return; }
+    lgDownload('informe-logistico.csv', lgReportState.csv, 'text/csv;charset=utf-8');
+  });
+  App.on('report-print', function () { window.print(); });
+
+  App.on('csv-tipo', function (el) {
+    lgImportState = { tipo: el.value, csv: '', preview: null, commit: null };
+    App.render();
+  });
+  App.on('csv-file', function (el) {
+    var file = el.files && el.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      lgImportState.csv = String(reader.result || '');
+      lgImportState.preview = null;
+      lgImportState.commit = null;
+      var area = document.getElementById('csv-text');
+      if (area) area.value = lgImportState.csv;
+      App.toast('Archivo cargado: ' + file.name, 'ok');
+    };
+    reader.readAsText(file, 'utf-8');
+  });
+  App.on('csv-template', function () {
+    App.api('csvTemplate', { tipo: lgImportState.tipo }).then(function (tpl) {
+      lgDownload('plantilla-' + tpl.tipo + '.csv', tpl.csv, 'text/csv;charset=utf-8');
+    }).catch(function (err) { App.toast(err.message, 'err'); });
+  });
+  App.on('csv-preview', function (el) {
+    var area = document.getElementById('csv-text');
+    if (area && area.value.trim()) lgImportState.csv = area.value;
+    if (!lgImportState.csv.trim()) { App.toast('Carga un archivo CSV o pega su contenido', 'warn'); return; }
+    el.disabled = true;
+    return App.api('csvPreview', { tipo: lgImportState.tipo, csv: lgImportState.csv }).then(function (p) {
+      lgImportState.preview = p;
+      lgImportState.commit = null;
+      var box = document.getElementById('import-result');
+      if (box) box.innerHTML = lgImportResultHtml();
+    }).catch(function (err) { App.toast(err.message, 'err'); })
+      .then(function () { el.disabled = false; });
+  });
+  App.on('csv-commit', function (el) {
+    var area = document.getElementById('csv-text');
+    if (area && area.value.trim()) lgImportState.csv = area.value;
+    if (!lgImportState.csv.trim()) { App.toast('Carga un archivo CSV primero', 'warn'); return; }
+    el.disabled = true;
+    return App.api('csvCommit', { tipo: lgImportState.tipo, csv: lgImportState.csv }).then(function (c) {
+      lgImportState.commit = c;
+      var box = document.getElementById('import-result');
+      if (box) box.innerHTML = lgImportResultHtml();
+      App.toast(c.creados + ' fila(s) importadas · ' + c.rechazados + ' rechazadas', c.rechazados ? 'warn' : 'ok');
+    }).catch(function (err) { el.disabled = false; App.toast(err.message, 'err'); });
+  });
+  App.on('csv-download-rejects', function () {
+    var c = lgImportState.commit;
+    if (!c) return;
+    lgDownload('rechazos-' + (c.jobId || 'carga') + '.csv', c.rechazosCsv || 'fila,motivo', 'text/csv;charset=utf-8');
+  });
+
+  App.on('usps-save', function (el) {
+    var form = document.getElementById('usps-form');
+    if (!form) return;
+    el.disabled = true;
+    return App.api('uspsSaveConfig', App.formValues(form)).then(function () {
+      App.toast('Configuración USPS guardada', 'ok');
+      App.render();
+    }).catch(function (err) { el.disabled = false; App.toast(err.message, 'err'); });
+  });
+  App.on('usps-monitor', function (el) {
+    el.disabled = true;
+    return App.api('uspsMonitor', { limite: 15 }).then(function (r) {
+      App.toast('USPS ' + r.modo + ': ' + r.ok + ' ok, ' + r.error + ' error, ' + r.cambios + ' cambio(s)', r.error ? 'warn' : 'ok');
+      App.render();
+    }).catch(function (err) { el.disabled = false; App.toast(err.message, 'err'); });
+  });
+
+  App.on('tpl-edit', function (el) {
+    var key = el.getAttribute('data-key');
+    var t = lgTemplatesState.filter(function (x) { return x.key === key; })[0];
+    if (!t) return;
+    App.modal({
+      title: 'Plantilla · ' + t.nombre,
+      size: 'sm',
+      body: '<form id="tpl-form" class="flex-col" style="gap:10px" onsubmit="return false">' +
+        '<input type="hidden" name="key" value="' + App.esc(t.key) + '">' +
+        lgField('Nombre', '<input name="nombre" value="' + App.esc(t.nombre) + '">') +
+        '<div class="ship-two">' + lgField('Asunto (ES)', '<input name="asunto_es" value="' + App.esc(t.asunto_es) + '">') +
+          lgField('Subject (EN)', '<input name="asunto_en" value="' + App.esc(t.asunto_en) + '">') + '</div>' +
+        lgField('Cuerpo (ES)', '<textarea name="cuerpo_es" style="min-height:110px">' + App.esc(t.cuerpo_es) + '</textarea>') +
+        lgField('Body (EN)', '<textarea name="cuerpo_en" style="min-height:110px">' + App.esc(t.cuerpo_en) + '</textarea>') +
+        '<div class="xs muted">Variables: {{cliente}} {{contacto}} {{serie}} {{guia}} {{estado}} {{destino}} {{transportista}} {{tracking}} {{asesor}} {{detalle}} {{marca}}</div>' +
+        '</form>',
+      footer: '<button class="btn btn-ghost" data-act="close-modal">Cerrar</button>' +
+        '<button class="btn btn-primary" data-act="tpl-save">Guardar plantilla</button>'
+    });
+  });
+  App.on('tpl-save', function (el) {
+    var form = document.getElementById('tpl-form');
+    if (!form) return;
+    el.disabled = true;
+    return App.api('saveEmailTemplate', App.formValues(form)).then(function () {
+      App.closeModal();
+      App.toast('Plantilla guardada', 'ok');
+      App.render();
+    }).catch(function (err) { el.disabled = false; App.toast(err.message, 'err'); });
+  });
+
+  App.on('meta-save', function (el) {
+    var form = document.getElementById('meta-form');
+    if (!form) return;
+    el.disabled = true;
+    return App.api('metaSaveConfig', App.formValues(form)).then(function () {
+      App.toast('Configuración de Lead Ads guardada', 'ok');
+      App.render();
+    }).catch(function (err) { el.disabled = false; App.toast(err.message, 'err'); });
+  });
+  App.on('meta-lead-convert', function (el) {
+    el.disabled = true;
+    return App.api('metaLeadConvert', { id: el.getAttribute('data-id') }).then(function (res) {
+      App.toast('Lead convertido en cliente', 'ok');
+      return lgReloadPipeline().then(function () {
+        if (res && res.accountId) App.go('account', res.accountId);
+      });
+    }).catch(function (err) { el.disabled = false; App.toast(err.message, 'err'); });
+  });
+  App.on('wa-tpl-edit', function (el) {
+    var key = el.getAttribute('data-key');
+    var t = lgWaTemplates.filter(function (x) { return x.key === key; })[0];
+    if (!t) return;
+    App.modal({
+      title: 'Plantilla WhatsApp · ' + t.nombre,
+      size: 'sm',
+      body: '<form id="wa-tpl-form" class="flex-col" style="gap:10px" onsubmit="return false">' +
+        '<input type="hidden" name="key" value="' + App.esc(t.key) + '">' +
+        lgField('Nombre', '<input name="nombre" value="' + App.esc(t.nombre) + '">') +
+        '<div class="ship-two">' +
+          lgField('Idioma', '<input name="idioma" value="' + App.esc(t.idioma) + '" maxlength="5">') +
+          lgField('Categoría', '<select name="categoria"><option' + (t.categoria === 'UTILITY' ? ' selected' : '') + '>UTILITY</option><option' + (t.categoria === 'MARKETING' ? ' selected' : '') + '>MARKETING</option></select>') +
+        '</div>' +
+        lgField('Estado', '<select name="estado"><option value="borrador"' + (t.estado === 'borrador' ? ' selected' : '') + '>Borrador</option><option value="aprobada"' + (t.estado === 'aprobada' ? ' selected' : '') + '>Aprobada por Meta</option></select>') +
+        lgField('Cuerpo', '<textarea name="cuerpo" style="min-height:100px">' + App.esc(t.cuerpo) + '</textarea>') +
+        '<div class="xs muted">Variables: {{cliente}} {{serie}} {{guia}} {{estado}} {{destino}} {{marca}} {{asesor}}</div>' +
+        '</form>',
+      footer: '<button class="btn btn-ghost" data-act="close-modal">Cerrar</button>' +
+        '<button class="btn btn-primary" data-act="wa-tpl-save">Guardar plantilla</button>'
+    });
+  });
+  App.on('wa-tpl-save', function (el) {
+    var form = document.getElementById('wa-tpl-form');
+    if (!form) return;
+    el.disabled = true;
+    return App.api('metaSaveTemplate', App.formValues(form)).then(function () {
+      App.closeModal();
+      App.toast('Plantilla WhatsApp guardada', 'ok');
+      App.render();
+    }).catch(function (err) { el.disabled = false; App.toast(err.message, 'err'); });
+  });
+  App.on('wa-tpl-send', function (el) {
+    var telefono = window.prompt('Número destino con código de país (ej. 15551230000):');
+    if (!telefono) return;
+    el.disabled = true;
+    return App.api('metaSendTemplate', { telefono: telefono, key: el.getAttribute('data-key') }).then(function (res) {
+      App.toast('WhatsApp: ' + res.estado + (res.duplicado ? ' (ya enviado)' : ''), res.estado === 'error' ? 'err' : 'ok');
+      el.disabled = false;
+    }).catch(function (err) { el.disabled = false; App.toast(err.message, 'err'); });
+  });
+
+  /* ---------------------------------------------------------------- */
+  /* IA: prioridades, resúmenes, extracción (Fase 4)                   */
+  /* ---------------------------------------------------------------- */
+
+  function lgScoreBar(score) {
+    const pct = Math.max(0, Math.min(100, Math.round(score)));
+    const color = pct >= 70 ? 'var(--tertiary)' : pct >= 40 ? 'var(--primary)' : 'var(--on-variant)';
+    return '<div class="flex" style="gap:8px;align-items:center">' +
+      '<div style="flex:1;min-width:60px;height:6px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden">' +
+        '<i style="display:block;height:100%;width:' + pct + '%;background:' + color + '"></i></div>' +
+      '<span class="mono xs">' + pct + '</span></div>';
+  }
+
+  Views.ia = function () {
+    return Promise.all([
+      App.api('aiPriorityPanel', { limite: 12 }),
+      App.api('aiUsageData'),
+      App.api('accountsList').catch(function () { return []; })
+    ]).then(function (res) {
+      var panel = res[0] || { top: [], weights: {} };
+      var usage = (res[1] && res[1].usage) || {};
+      var ready = res[1] && res[1].ready;
+      var accounts = res[2] || [];
+      var w = panel.weights || {};
+      var rows = (panel.top || []).map(function (d) {
+        return '<tr><td><div class="small strong">' + App.esc(d.cuenta) + '</div><div class="xs muted">' + App.esc(d.owner || '') + '</div></td>' +
+          '<td class="xs">' + App.esc(d.etapa) + '</td>' +
+          '<td class="mono right xs">' + App.money(d.valor) + '</td>' +
+          '<td class="mono right xs">' + (d.probabilidad || 0) + '%</td>' +
+          '<td style="min-width:120px">' + lgScoreBar(d.score) + '</td>' +
+          '<td class="xs muted">' + App.esc(d.siguienteAccion || '—') + '</td></tr>';
+      }).join('');
+      var accOpts = accounts.map(function (a) {
+        return '<option value="' + App.esc(a.id) + '">' + App.esc(a.nombre) + '</option>';
+      }).join('');
+      return '<div class="page-head"><div><h2>Inteligencia artificial</h2>' +
+          '<p>Prioriza oportunidades, resume historiales y extrae datos de documentos</p></div>' +
+          '<div class="spacer"></div><div class="page-actions">' +
+          (ready ? App.badge('Proveedor IA listo', 'success', 'auto_awesome') : App.badge('Sin proveedor IA (modo determinista)', 'warn', 'science')) +
+          '</div></div>' +
+        '<div class="grid grid-4" style="margin-bottom:16px">' +
+          '<div class="card kpi"><div class="kicker">Oportunidades</div><div class="kpi-value">' + (panel.total || 0) + '</div></div>' +
+          '<div class="card kpi"><div class="kicker">Score promedio</div><div class="kpi-value">' + (panel.promedio || 0) + '</div></div>' +
+          '<div class="card kpi"><div class="kicker">Alta prioridad</div><div class="kpi-value">' + (panel.altaPrioridad || 0) + '</div></div>' +
+          '<div class="card kpi"><div class="kicker">Tokens del mes</div><div class="kpi-value">' + (usage.tokens || 0) + '</div>' +
+            '<div class="kpi-foot"><span>' + (usage.limite ? 'límite ' + usage.limite : 'sin límite') + '</span></div></div>' +
+        '</div>' +
+
+        '<div class="card" style="margin-bottom:16px"><div class="card-title" style="margin-bottom:10px">' + App.icon('leaderboard') + ' Oportunidades priorizadas</div>' +
+          '<div class="table-wrap"><table class="data"><thead><tr><th>Cuenta</th><th>Etapa</th><th class="right">Valor</th><th class="right">Prob.</th><th>Score</th><th>Próxima acción</th></tr></thead><tbody>' +
+          (rows || '<tr><td colspan="6" class="xs muted">Sin oportunidades</td></tr>') + '</tbody></table></div>' +
+        '</div>' +
+
+        '<div class="grid grid-2" style="gap:14px">' +
+          '<div class="card"><div class="card-title" style="margin-bottom:10px">' + App.icon('tune') + ' Pesos del scoring</div>' +
+            '<form id="ai-weights" class="flex" style="gap:8px;flex-wrap:wrap" onsubmit="return false">' +
+              lgField('Etapa', '<input type="number" step="0.05" min="0" name="etapa" value="' + (w.etapa || 0) + '" style="width:80px">') +
+              lgField('Valor', '<input type="number" step="0.05" min="0" name="valor" value="' + (w.valor || 0) + '" style="width:80px">') +
+              lgField('Probabilidad', '<input type="number" step="0.05" min="0" name="probabilidad" value="' + (w.probabilidad || 0) + '" style="width:80px">') +
+              lgField('Urgencia', '<input type="number" step="0.05" min="0" name="urgencia" value="' + (w.urgencia || 0) + '" style="width:80px">') +
+              (App.can('edit') ? '<div style="align-self:end"><button class="btn btn-primary btn-sm" data-act="ai-save-weights">Guardar</button></div>' : '') +
+            '</form></div>' +
+          '<div class="card"><div class="card-title" style="margin-bottom:10px">' + App.icon('speed') + ' Límite de uso</div>' +
+            '<form class="flex" style="gap:8px;flex-wrap:wrap" onsubmit="return false">' +
+              lgField('Tokens por mes (0 = sin límite)', '<input type="number" id="ai-limit" min="0" value="' + (usage.limite || 0) + '" style="width:150px">') +
+              (App.can('edit') ? '<div style="align-self:end"><button class="btn btn-ghost btn-sm" data-act="ai-save-limit">Guardar límite</button></div>' : '') +
+            '</form>' +
+            '<div class="xs muted" style="margin-top:8px">Sin proveedor de IA, los resúmenes y la extracción usan reglas deterministas.</div></div>' +
+        '</div>' +
+
+        '<div class="grid grid-2" style="gap:14px;margin-top:14px">' +
+          '<div class="card"><div class="card-title" style="margin-bottom:10px">' + App.icon('today') + ' Resumen diario</div>' +
+            '<button class="btn btn-ghost btn-sm" data-act="ai-brief">Generar resumen</button>' +
+            '<pre id="ai-brief-out" class="xs" style="white-space:pre-wrap;margin:10px 0 0;color:var(--on-variant)">—</pre></div>' +
+          '<div class="card"><div class="card-title" style="margin-bottom:10px">' + App.icon('person_search') + ' Resumen de cliente</div>' +
+            '<div class="flex" style="gap:8px;flex-wrap:wrap">' +
+              '<select id="ai-summary-account" style="flex:1;min-width:150px">' + (accOpts || '<option value="">Sin cuentas</option>') + '</select>' +
+              '<button class="btn btn-ghost btn-sm" data-act="ai-summary">Generar</button></div>' +
+            '<pre id="ai-summary-out" class="xs" style="white-space:pre-wrap;margin:10px 0 0;color:var(--on-variant)">—</pre></div>' +
+        '</div>' +
+
+        '<div class="card" style="margin-top:14px"><div class="card-title" style="margin-bottom:10px">' + App.icon('document_scanner') + ' Extracción de documentos</div>' +
+          '<div class="flex" style="gap:8px;flex-wrap:wrap">' +
+            '<input id="ai-attach-id" placeholder="ID del adjunto (ATT-…)" style="flex:1;min-width:180px">' +
+            '<button class="btn btn-ghost btn-sm" data-act="ai-extract">Extraer datos</button></div>' +
+          '<pre id="ai-extract-out" class="xs" style="white-space:pre-wrap;margin:10px 0 0;color:var(--on-variant)">—</pre></div>';
+    });
+  };
+
+  App.on('ai-save-weights', function (el) {
+    var form = document.getElementById('ai-weights');
+    el.disabled = true;
+    return App.api('aiSaveScoring', App.formValues(form)).then(function () {
+      App.toast('Pesos actualizados', 'ok'); App.render();
+    }).catch(function (err) { el.disabled = false; App.toast(err.message, 'err'); });
+  });
+  App.on('ai-save-limit', function (el) {
+    var input = document.getElementById('ai-limit');
+    el.disabled = true;
+    return App.api('aiSaveLimit', { limite: Number(input && input.value) || 0 }).then(function () {
+      App.toast('Límite guardado', 'ok'); App.render();
+    }).catch(function (err) { el.disabled = false; App.toast(err.message, 'err'); });
+  });
+  App.on('ai-brief', function (el) {
+    el.disabled = true;
+    return App.api('aiDailyBrief', {}).then(function (r) {
+      var out = document.getElementById('ai-brief-out');
+      if (out) out.textContent = (r.generadoConIA ? '' : '(determinista) ') + r.resumen;
+      el.disabled = false;
+    }).catch(function (err) { el.disabled = false; App.toast(err.message, 'err'); });
+  });
+  App.on('ai-summary', function (el) {
+    var sel = document.getElementById('ai-summary-account');
+    if (!sel || !sel.value) { App.toast('Selecciona una cuenta', 'warn'); return; }
+    el.disabled = true;
+    return App.api('aiClientSummary', { accountId: sel.value }).then(function (r) {
+      var out = document.getElementById('ai-summary-out');
+      if (out) out.textContent = (r.generadoConIA ? '' : '(determinista) ') + r.resumen;
+      el.disabled = false;
+    }).catch(function (err) { el.disabled = false; App.toast(err.message, 'err'); });
+  });
+  App.on('ai-extract', function (el) {
+    var input = document.getElementById('ai-attach-id');
+    if (!input || !input.value.trim()) { App.toast('Escribe el ID del adjunto', 'warn'); return; }
+    el.disabled = true;
+    return App.api('aiExtractDocument', { attachmentId: input.value.trim() }).then(function (r) {
+      var out = document.getElementById('ai-extract-out');
+      if (out) out.textContent = JSON.stringify(r.datos, null, 2);
+      el.disabled = false;
+    }).catch(function (err) { el.disabled = false; App.toast(err.message, 'err'); });
+  });
+
   Views.integrations = function () {
     return Promise.all([
       App.api('integrationsData'),
-      App.api('webhookInfo').catch(function () { return null; })
+      App.api('webhookInfo').catch(function () { return null; }),
+      App.api('uspsConfigData').catch(function () { return null; }),
+      App.api('emailTemplatesData').catch(function () { return null; }),
+      App.api('metaData').catch(function () { return null; }),
+      App.api('assignableUsers').catch(function () { return []; })
     ]).then(function (results) {
       var data = results[0];
       var hook = results[1];
+      var uspsData = results[2] || {};
+      var uspsCfg = uspsData.config || {};
+      var uspsDash = uspsData.dashboard || { counts: {} };
+      var tplData = results[3] || {};
+      lgTemplatesState = tplData.templates || [];
+      var metaInfo = results[4] || {};
+      var leadData = metaInfo.leads || {};
+      var leadCfg = leadData.config || {};
+      var leadRep = leadData.report || { byCampaign: [], byForm: [] };
+      var waTemplates = metaInfo.templates || [];
+      lgWaTemplates = waTemplates;
+      var assignees = results[5] || [];
       var hookUrl = location.origin + '/api/webhooks/meta';
       var cards = data.integrations.map(function (i) {
         var ok = i.salud.indexOf('OK') !== -1;
@@ -15877,17 +16674,154 @@ var qrcode = function() {
         '</div>'
       ) : '';
 
+      var uspsCard =
+        '<div class="card" style="margin-bottom:16px">' +
+          '<div class="card-head" style="margin-bottom:10px">' +
+            '<div class="flex" style="gap:10px">' +
+              '<span class="avatar">' + App.icon('local_shipping') + '</span>' +
+              '<div><div class="small strong">USPS · tracking (Fase 2)</div>' +
+                '<div class="xs muted">Credenciales de la cuenta de desarrollador USPS (las suministra el cliente)</div></div>' +
+            '</div>' +
+            (uspsCfg.ready ? App.badge('Listo', 'success', 'check_circle')
+              : uspsCfg.mode === 'real' ? App.badge('Falta credencial', 'warn', 'key')
+              : App.badge('Simulación', 'warn', 'science')) +
+          '</div>' +
+          '<div class="flex wrap" style="gap:6px;margin-bottom:12px">' +
+            App.badge('Entorno ' + (uspsCfg.env || 'test'), 'neutral', 'public') +
+            App.badge((uspsDash.counts && uspsDash.counts.entregados || 0) + ' entregados', 'neutral', 'done_all') +
+            App.badge((uspsDash.counts && uspsDash.counts.conNovedad || 0) + ' con novedad', 'warn', 'report') +
+            App.badge((uspsDash.counts && uspsDash.counts.enTransito || 0) + ' en curso', 'secondary', 'local_shipping') +
+          '</div>' +
+          (App.can('edit')
+            ? '<form id="usps-form" class="flex" style="gap:10px;flex-wrap:wrap" onsubmit="return false">' +
+                lgField('Entorno', '<select name="env"><option value="test"' + (uspsCfg.env === 'test' ? ' selected' : '') + '>Pruebas</option>' +
+                  '<option value="production"' + (uspsCfg.env === 'production' ? ' selected' : '') + '>Producción</option></select>') +
+                lgField('Modo', '<select name="mode"><option value="simulado"' + (uspsCfg.mode !== 'real' ? ' selected' : '') + '>Simulado</option>' +
+                  '<option value="real"' + (uspsCfg.mode === 'real' ? ' selected' : '') + '>Real</option></select>') +
+                lgField('Client ID', '<input name="clientId" value="' + App.esc(uspsCfg.clientId || '') + '">') +
+                lgField('Client Secret', '<input name="clientSecret" type="password" placeholder="' + (uspsCfg.clientSecretSet ? '•••• guardado' : 'sin definir') + '">') +
+                lgField('API key (alternativa)', '<input name="apiKey" type="password" placeholder="' + (uspsCfg.apiKeySet ? '•••• guardado' : 'opcional') + '">') +
+                lgField('Frecuencia (min)', '<input type="number" name="intervalMin" min="5" value="' + (uspsCfg.intervalMin || 30) + '" style="width:110px">') +
+                lgField('Monitor', '<select name="enabled"><option value="false"' + (!uspsCfg.enabled ? ' selected' : '') + '>Apagado</option>' +
+                  '<option value="true"' + (uspsCfg.enabled ? ' selected' : '') + '>Encendido</option></select>') +
+                '<div style="align-self:end"><button class="btn btn-primary btn-sm" data-act="usps-save">Guardar USPS</button></div>' +
+              '</form>'
+            : '<div class="xs muted">Sin permiso para editar credenciales.</div>') +
+          '<div class="flex" style="gap:8px;justify-content:flex-end;margin-top:12px">' +
+            '<button class="btn btn-ghost btn-sm" data-act="usps-monitor">' + App.icon('sync') + 'Actualizar tracking ahora</button>' +
+          '</div>' +
+          (uspsCfg.mode === 'real' && !uspsCfg.configured
+            ? '<div class="xs" style="margin-top:8px;color:var(--primary)">Pendiente del cliente: crear la cuenta de desarrollador en USPS y entregar client_id / client_secret. Mientras tanto el flujo funciona en modo simulado.</div>'
+            : '') +
+        '</div>';
+
+      var tplCard =
+        '<div class="card" style="margin-bottom:16px">' +
+          '<div class="card-head" style="margin-bottom:10px">' +
+            '<div class="flex" style="gap:10px">' +
+              '<span class="avatar">' + App.icon('mail') + '</span>' +
+              '<div><div class="small strong">Plantillas de correo transaccional</div>' +
+                '<div class="xs muted">Bilingües (ES/EN) · disparadas por evento sin duplicados</div></div>' +
+            '</div>' +
+            (tplData.ready ? App.badge('SMTP listo', 'success', 'mark_email_read') : App.badge('SMTP sin configurar', 'warn', 'mail')) +
+          '</div>' +
+          '<div class="list">' + (lgTemplatesState.length ? lgTemplatesState.map(function (t) {
+            return '<div class="list-row"><span class="grow"><span class="small strong" style="display:block">' + App.esc(t.nombre) + '</span>' +
+              '<span class="xs muted">' + App.esc(t.key) + (t.activo ? '' : ' · inactiva') + '</span></span>' +
+              (App.can('edit') ? '<button class="btn btn-ghost btn-sm" data-act="tpl-edit" data-key="' + App.esc(t.key) + '">' + App.icon('edit') + 'Editar</button>' : '') +
+              '</div>';
+          }).join('') : '<div class="xs muted">Sin plantillas</div>') + '</div>' +
+        '</div>';
+
+      var ownerOptions = '<option value="">Automático</option>' + (assignees || []).map(function (u) {
+        return '<option value="' + App.esc(u.id) + '"' + (leadCfg.ownerId === u.id ? ' selected' : '') + '>' + App.esc(u.nombre) + '</option>';
+      }).join('');
+      var repList = function (list) {
+        if (!list || !list.length) return '<div class="xs muted">Sin datos</div>';
+        return list.map(function (x) {
+          return '<div class="list-row"><span class="grow small">' + App.esc(x.nombre) + '</span><span class="mono xs">' + x.total + '</span></div>';
+        }).join('');
+      };
+      var leadRows = (leadData.leads || []).slice(0, 12).map(function (l) {
+        return '<tr><td class="small">' + App.esc(l.nombre || '—') + '<div class="xs muted">' + App.esc(l.email || '') + '</div></td>' +
+          '<td class="xs">' + App.esc(l.campaign || '—') + '</td>' +
+          '<td class="xs">' + App.esc(l.owner || '—') + '</td>' +
+          '<td class="xs">' + App.badge(l.dealId ? 'En pipeline' : 'Sin oportunidad', l.dealId ? 'success' : 'warn') + '</td>' +
+          '<td class="right">' + (l.dealId && l.estado !== 'cliente'
+            ? '<button class="btn btn-ghost btn-sm" data-act="meta-lead-convert" data-id="' + App.esc(l.id) + '">Convertir</button>'
+            : '<span class="xs muted">' + App.esc(l.estado) + '</span>') + '</td></tr>';
+      }).join('');
+      var metaLeadCard =
+        '<div class="card" style="margin-bottom:16px">' +
+          '<div class="card-head" style="margin-bottom:10px">' +
+            '<div class="flex" style="gap:10px">' +
+              '<span class="avatar">' + App.icon('person_add') + '</span>' +
+              '<div><div class="small strong">Meta Lead Ads (Fase 3)</div>' +
+                '<div class="xs muted">Leads de Facebook/Instagram a pipeline con deduplicación y asignación</div></div>' +
+            '</div>' +
+            App.badge((leadData.total || 0) + ' leads', 'neutral', 'groups') +
+          '</div>' +
+          (App.can('edit')
+            ? '<form id="meta-form" class="flex" style="gap:10px;flex-wrap:wrap;margin-bottom:12px" onsubmit="return false">' +
+                lgField('Responsable', '<select name="ownerId">' + ownerOptions + '</select>') +
+                lgField('Asignación', '<select name="ownerMode"><option value="fixed"' + (leadCfg.ownerMode !== 'round' ? ' selected' : '') + '>Fija</option><option value="round"' + (leadCfg.ownerMode === 'round' ? ' selected' : '') + '>Rotativa</option></select>') +
+                lgField('Crear oportunidad', '<select name="autoDeal"><option value="true"' + (leadCfg.autoDeal !== false ? ' selected' : '') + '>Sí</option><option value="false"' + (leadCfg.autoDeal === false ? ' selected' : '') + '>No</option></select>') +
+                '<div style="align-self:end"><button class="btn btn-primary btn-sm" data-act="meta-save">Guardar</button></div>' +
+              '</form>'
+            : '') +
+          '<div class="grid grid-2" style="gap:12px;margin-bottom:12px">' +
+            '<div><div class="xs muted" style="margin-bottom:6px">Por campaña</div>' + repList(leadRep.byCampaign) + '</div>' +
+            '<div><div class="xs muted" style="margin-bottom:6px">Por formulario</div>' + repList(leadRep.byForm) + '</div>' +
+          '</div>' +
+          '<div class="table-wrap"><table class="data"><thead><tr><th>Lead</th><th>Campaña</th><th>Responsable</th><th>Estado</th><th></th></tr></thead><tbody>' +
+          (leadRows || '<tr><td colspan="5" class="xs muted">Aún no hay leads. Meta enviará los nuevos al webhook.</td></tr>') + '</tbody></table></div>' +
+        '</div>';
+
+      var waRows = (waTemplates || []).map(function (t) {
+        return '<div class="list-row"><span class="grow"><span class="small strong" style="display:block">' + App.esc(t.nombre) + '</span>' +
+          '<span class="xs muted">' + App.esc(t.key) + ' · ' + App.esc(t.idioma) + ' · ' + App.esc(t.estado) + '</span></span>' +
+          (App.can('edit') ? '<button class="btn btn-ghost btn-sm" data-act="wa-tpl-edit" data-key="' + App.esc(t.key) + '">' + App.icon('edit') + 'Editar</button>' +
+            '<button class="btn btn-ghost btn-sm" data-act="wa-tpl-send" data-key="' + App.esc(t.key) + '">' + App.icon('send') + 'Probar</button>' : '') +
+          '</div>';
+      }).join('');
+      var waCard =
+        '<div class="card" style="margin-bottom:16px">' +
+          '<div class="card-head" style="margin-bottom:10px">' +
+            '<div class="flex" style="gap:10px">' +
+              '<span class="avatar">' + App.icon('chat') + '</span>' +
+              '<div><div class="small strong">WhatsApp Business · plantillas (Fase 3)</div>' +
+                '<div class="xs muted">Envío idempotente con reintentos; requiere plantillas aprobadas por Meta</div></div>' +
+            '</div>' +
+            (metaInfo.waReady ? App.badge('Cloud API lista', 'success', 'check_circle') : App.badge('Sin credenciales', 'warn', 'key')) +
+          '</div>' +
+          '<div class="list">' + (waRows || '<div class="xs muted">Sin plantillas</div>') + '</div>' +
+          (leadCfg && metaInfo.outbox && metaInfo.outbox.length
+            ? '<div class="xs muted" style="margin-top:8px">Últimos envíos: ' + metaInfo.outbox.slice(0, 5).map(function (o) {
+                return App.esc(o.plantilla) + ' → ' + App.esc(o.estado);
+              }).join(' · ') + '</div>'
+            : '') +
+        '</div>';
+
       return '' +
         '<div class="page-head">' +
           '<div><h2>Centro de integraciones</h2>' +
             '<p>Meta Business Platform · USPS · Gmail · Sheets</p></div>' +
           '<div class="spacer"></div>' +
           '<div class="page-actions">' +
+            (lgIsAdmin() ? '<button class="btn btn-ghost" data-act="open-roadmap">' + App.icon('map') + 'Roadmap del CRM</button>' : '') +
             '<button class="btn btn-ghost" data-act="go-settings">' + App.icon('key') + 'Credenciales</button>' +
             '<button class="btn btn-primary" data-act="test-webhooks">' + App.icon('sync') + 'Probar webhooks</button>' +
           '</div>' +
         '</div>' +
         '<div class="grid grid-3" style="margin-bottom:16px">' + cards + '</div>' +
+
+        uspsCard +
+
+        tplCard +
+
+        metaLeadCard +
+
+        waCard +
 
         hookCard +
 
@@ -15947,6 +16881,28 @@ var qrcode = function() {
   });
 
   App.on('go-settings', function () { App.go('settings'); });
+
+  /* Roadmap de ejecución y cobro dentro del CRM (solo administrador y super usuario). */
+  App.on('open-roadmap', function () {
+    if (!lgIsAdmin()) { App.toast('Solo el administrador puede ver el roadmap', 'err'); return; }
+    App.modal({
+      title: 'Roadmap del CRM',
+      size: 'roadmap',
+      body: '',
+      onMount: function (root) {
+        var body = root.querySelector('.modal-body');
+        if (!body) return;
+        var frame = document.createElement('iframe');
+        frame.src = '/api/roadmap';
+        frame.title = 'Roadmap de ejecución y cobro del CRM';
+        frame.style.cssText = 'width:100%;height:100%;border:0;display:block;background:#0e1116';
+        frame.addEventListener('load', function () {
+          try { frame.contentWindow.scrollTo(0, 0); } catch (e) { /* mismo origen: no debería fallar */ }
+        });
+        body.appendChild(frame);
+      }
+    });
+  });
 })();
 </script>
 

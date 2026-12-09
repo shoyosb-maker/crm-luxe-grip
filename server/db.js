@@ -260,6 +260,293 @@ ensureColumn('custom_orders', 'is_demo', 'is_demo INTEGER NOT NULL DEFAULT 0');
 ensureColumn('shipments', 'is_demo', 'is_demo INTEGER NOT NULL DEFAULT 0');
 ensureColumn('quotes', 'is_demo', 'is_demo INTEGER NOT NULL DEFAULT 0');
 
+/* ------------------------------------------------------------------ */
+/* Fase 1: datos fiscales, direcciones, bodega, guías y auditoría      */
+/* Todo es aditivo: ninguna columna ni tabla existente se renombra.    */
+/* ------------------------------------------------------------------ */
+
+ensureColumn('users', 'email', "email TEXT NOT NULL DEFAULT ''");
+ensureColumn('accounts', 'tax_id', "tax_id TEXT NOT NULL DEFAULT ''");
+ensureColumn('accounts', 'email', "email TEXT NOT NULL DEFAULT ''");
+ensureColumn('accounts', 'tipo', "tipo TEXT NOT NULL DEFAULT 'empresa'");
+ensureColumn('accounts', 'tags', "tags TEXT NOT NULL DEFAULT ''");
+ensureColumn('accounts', 'notas', "notas TEXT NOT NULL DEFAULT ''");
+
+ensureColumn('shipments', 'serie', "serie TEXT NOT NULL DEFAULT ''");
+ensureColumn('shipments', 'bodega_id', "bodega_id TEXT NOT NULL DEFAULT ''");
+ensureColumn('shipments', 'bultos', 'bultos INTEGER NOT NULL DEFAULT 1');
+ensureColumn('shipments', 'valor_declarado', 'valor_declarado REAL NOT NULL DEFAULT 0');
+ensureColumn('shipments', 'costo', 'costo REAL NOT NULL DEFAULT 0');
+ensureColumn('shipments', 'notas', "notas TEXT NOT NULL DEFAULT ''");
+ensureColumn('shipments', 'anulada', 'anulada INTEGER NOT NULL DEFAULT 0');
+ensureColumn('shipments', 'reimpresiones', 'reimpresiones INTEGER NOT NULL DEFAULT 0');
+ensureColumn('shipments', 'tracking_estado', "tracking_estado TEXT NOT NULL DEFAULT ''");
+ensureColumn('shipments', 'tracking_actualizado', "tracking_actualizado TEXT NOT NULL DEFAULT ''");
+ensureColumn('shipments', 'tracking_error', "tracking_error TEXT NOT NULL DEFAULT ''");
+
+db.exec(`
+-- Sede(s) de bodega. La operación de Luxe Grip usa una sola sede.
+CREATE TABLE IF NOT EXISTS warehouses (
+  id          TEXT PRIMARY KEY,
+  nombre      TEXT NOT NULL,
+  prefijo     TEXT NOT NULL DEFAULT 'LG',
+  direccion   TEXT NOT NULL DEFAULT '',
+  ciudad      TEXT NOT NULL DEFAULT '',
+  estado      TEXT NOT NULL DEFAULT '',
+  zip         TEXT NOT NULL DEFAULT '',
+  telefono    TEXT NOT NULL DEFAULT '',
+  email       TEXT NOT NULL DEFAULT '',
+  contacto    TEXT NOT NULL DEFAULT '',
+  horario     TEXT NOT NULL DEFAULT '',
+  capacidad   INTEGER NOT NULL DEFAULT 0,
+  activa      INTEGER NOT NULL DEFAULT 1,
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+
+-- Ubicaciones internas (zona / rack / nivel) para custodia.
+CREATE TABLE IF NOT EXISTS warehouse_locations (
+  id           TEXT PRIMARY KEY,
+  warehouse_id TEXT NOT NULL REFERENCES warehouses(id) ON DELETE CASCADE,
+  zona         TEXT NOT NULL DEFAULT '',
+  rack         TEXT NOT NULL DEFAULT '',
+  nivel        TEXT NOT NULL DEFAULT '',
+  etiqueta     TEXT NOT NULL DEFAULT '',
+  capacidad    INTEGER NOT NULL DEFAULT 0,
+  created_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_loc_warehouse ON warehouse_locations(warehouse_id);
+
+-- Consecutivo de guías por prefijo de bodega.
+CREATE TABLE IF NOT EXISTS shipment_counters (
+  prefijo TEXT PRIMARY KEY,
+  ultimo  INTEGER NOT NULL DEFAULT 0
+);
+
+-- Historial de custodia y de estados de cada envío.
+CREATE TABLE IF NOT EXISTS shipment_history (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  shipment_id TEXT NOT NULL REFERENCES shipments(id) ON DELETE CASCADE,
+  estado      TEXT NOT NULL DEFAULT '',
+  anterior    TEXT NOT NULL DEFAULT '',
+  nota        TEXT NOT NULL DEFAULT '',
+  actor       TEXT NOT NULL DEFAULT '',
+  ts          TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_history_shipment ON shipment_history(shipment_id);
+
+-- Eventos de tracking normalizados (se deduplican por hash).
+CREATE TABLE IF NOT EXISTS tracking_events (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  shipment_id TEXT NOT NULL REFERENCES shipments(id) ON DELETE CASCADE,
+  hash        TEXT NOT NULL,
+  estado      TEXT NOT NULL DEFAULT '',
+  descripcion TEXT NOT NULL DEFAULT '',
+  ubicacion   TEXT NOT NULL DEFAULT '',
+  ocurrido    TEXT NOT NULL DEFAULT '',
+  fuente      TEXT NOT NULL DEFAULT 'usps',
+  created_at  TEXT NOT NULL,
+  UNIQUE(shipment_id, hash)
+);
+CREATE INDEX IF NOT EXISTS idx_tracking_shipment ON tracking_events(shipment_id);
+
+-- Bitácora de consultas de tracking, incluidos los errores.
+CREATE TABLE IF NOT EXISTS tracking_queries (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  shipment_id TEXT NOT NULL DEFAULT '',
+  guia        TEXT NOT NULL DEFAULT '',
+  ok          INTEGER NOT NULL DEFAULT 0,
+  modo        TEXT NOT NULL DEFAULT '',
+  mensaje     TEXT NOT NULL DEFAULT '',
+  ts          TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_tracking_queries_ts ON tracking_queries(ts);
+
+-- Bitácora de auditoría de cambios relevantes.
+CREATE TABLE IF NOT EXISTS audit_log (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  actor_id   TEXT NOT NULL DEFAULT '',
+  actor      TEXT NOT NULL DEFAULT '',
+  accion     TEXT NOT NULL,
+  entidad    TEXT NOT NULL,
+  entidad_id TEXT NOT NULL DEFAULT '',
+  detalle    TEXT NOT NULL DEFAULT '',
+  ts         TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_log(ts);
+CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_log(entidad);
+
+-- Plantillas bilingües de correo transaccional.
+CREATE TABLE IF NOT EXISTS email_templates (
+  key        TEXT PRIMARY KEY,
+  nombre     TEXT NOT NULL,
+  asunto_es  TEXT NOT NULL DEFAULT '',
+  asunto_en  TEXT NOT NULL DEFAULT '',
+  cuerpo_es  TEXT NOT NULL DEFAULT '',
+  cuerpo_en  TEXT NOT NULL DEFAULT '',
+  activo     INTEGER NOT NULL DEFAULT 1,
+  updated_at TEXT NOT NULL
+);
+
+-- Correos transaccionales disparados (ref_key evita duplicados).
+CREATE TABLE IF NOT EXISTS email_events (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  plantilla  TEXT NOT NULL,
+  ref_id     TEXT NOT NULL DEFAULT '',
+  ref_key    TEXT NOT NULL,
+  para       TEXT NOT NULL DEFAULT '',
+  estado     TEXT NOT NULL DEFAULT '',
+  mensaje    TEXT NOT NULL DEFAULT '',
+  ts         TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_email_event_key ON email_events(ref_key);
+CREATE INDEX IF NOT EXISTS idx_email_event_ts ON email_events(ts);
+
+-- Cargas CSV ejecutadas.
+CREATE TABLE IF NOT EXISTS import_jobs (
+  id         TEXT PRIMARY KEY,
+  tipo       TEXT NOT NULL,
+  total      INTEGER NOT NULL DEFAULT 0,
+  creados    INTEGER NOT NULL DEFAULT 0,
+  rechazados INTEGER NOT NULL DEFAULT 0,
+  detalle    TEXT NOT NULL DEFAULT '',
+  actor      TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
+-- Direcciones múltiples por cliente (envío, facturación, bodega).
+CREATE TABLE IF NOT EXISTS account_addresses (
+  id            TEXT PRIMARY KEY,
+  account_id    TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  tipo          TEXT NOT NULL DEFAULT 'envio',
+  etiqueta      TEXT NOT NULL DEFAULT '',
+  linea1        TEXT NOT NULL DEFAULT '',
+  linea2        TEXT NOT NULL DEFAULT '',
+  ciudad        TEXT NOT NULL DEFAULT '',
+  estado        TEXT NOT NULL DEFAULT '',
+  zip           TEXT NOT NULL DEFAULT '',
+  pais          TEXT NOT NULL DEFAULT 'Estados Unidos',
+  predeterminada INTEGER NOT NULL DEFAULT 0,
+  created_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_addr_account ON account_addresses(account_id);
+
+-- Tokens de recuperación de contraseña (autoservicio).
+CREATE TABLE IF NOT EXISTS password_resets (
+  token_hash TEXT PRIMARY KEY,
+  user_id    TEXT NOT NULL,
+  expira     TEXT NOT NULL,
+  usado      INTEGER NOT NULL DEFAULT 0,
+  creado     TEXT NOT NULL
+);
+-- Fase 3: leads de Meta Lead Ads (deduplicados por leadgen_id).
+CREATE TABLE IF NOT EXISTS meta_leads (
+  id            TEXT PRIMARY KEY,
+  leadgen_id    TEXT NOT NULL,
+  form_id       TEXT NOT NULL DEFAULT '',
+  form_name     TEXT NOT NULL DEFAULT '',
+  campaign_id   TEXT NOT NULL DEFAULT '',
+  campaign_name TEXT NOT NULL DEFAULT '',
+  ad_id         TEXT NOT NULL DEFAULT '',
+  ad_name       TEXT NOT NULL DEFAULT '',
+  nombre        TEXT NOT NULL DEFAULT '',
+  email         TEXT NOT NULL DEFAULT '',
+  telefono      TEXT NOT NULL DEFAULT '',
+  ciudad        TEXT NOT NULL DEFAULT '',
+  estado_geo    TEXT NOT NULL DEFAULT '',
+  zip           TEXT NOT NULL DEFAULT '',
+  owner         TEXT NOT NULL DEFAULT '',
+  deal_id       TEXT NOT NULL DEFAULT '',
+  estado        TEXT NOT NULL DEFAULT 'nuevo',
+  raw           TEXT NOT NULL DEFAULT '',
+  origen        TEXT NOT NULL DEFAULT 'lead_ads',
+  is_demo       INTEGER NOT NULL DEFAULT 0,
+  created_at    TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_meta_lead ON meta_leads(leadgen_id);
+CREATE INDEX IF NOT EXISTS idx_meta_lead_campaign ON meta_leads(campaign_name);
+
+-- Fase 3: plantillas de WhatsApp y cola idempotente con reintentos.
+CREATE TABLE IF NOT EXISTS wa_templates (
+  key        TEXT PRIMARY KEY,
+  nombre     TEXT NOT NULL,
+  idioma     TEXT NOT NULL DEFAULT 'es',
+  categoria  TEXT NOT NULL DEFAULT 'UTILITY',
+  cuerpo     TEXT NOT NULL DEFAULT '',
+  estado     TEXT NOT NULL DEFAULT 'borrador',
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS wa_outbox (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  idem_key  TEXT NOT NULL,
+  telefono  TEXT NOT NULL DEFAULT '',
+  plantilla TEXT NOT NULL DEFAULT '',
+  vars      TEXT NOT NULL DEFAULT '',
+  estado    TEXT NOT NULL DEFAULT '',
+  intentos  INTEGER NOT NULL DEFAULT 0,
+  mensaje   TEXT NOT NULL DEFAULT '',
+  ts        TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_wa_outbox_key ON wa_outbox(idem_key);
+
+-- Fase 4: trazabilidad y límites de uso de la IA.
+CREATE TABLE IF NOT EXISTS ai_audit (
+  id       INTEGER PRIMARY KEY AUTOINCREMENT,
+  proposito TEXT NOT NULL,
+  proveedor TEXT NOT NULL DEFAULT '',
+  modelo    TEXT NOT NULL DEFAULT '',
+  ok        INTEGER NOT NULL DEFAULT 0,
+  tokens    INTEGER NOT NULL DEFAULT 0,
+  ms        INTEGER NOT NULL DEFAULT 0,
+  actor     TEXT NOT NULL DEFAULT '',
+  detalle   TEXT NOT NULL DEFAULT '',
+  ts        TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ai_audit_ts ON ai_audit(ts);
+`);
+
+/** Sede única por defecto (la operación actual solo tiene Hub Central). */
+function seedWarehouse() {
+  const total = Number(db.prepare('SELECT COUNT(*) AS n FROM warehouses').get().n);
+  if (total > 0) return;
+  const now = new Date().toISOString();
+  db.prepare(`INSERT INTO warehouses (id, nombre, prefijo, direccion, ciudad, estado, zip,
+              telefono, email, contacto, horario, capacidad, activa, created_at, updated_at)
+              VALUES ('WH-CENTRAL', 'Hub Central', 'LG', '', '', '', '', '', '', '', '', 0, 1, ?, ?)`)
+    .run(now, now);
+}
+
+seedWarehouse();
+
+/** Normaliza estados heredados de envíos a la escala de 9 estados. */
+function migrateShipmentStates() {
+  const cambios = [
+    ['Retraso 24h', 'Con novedad'],
+    ['En tránsito ', 'En tránsito'],
+    ['Entregado ', 'Entregado']
+  ];
+  for (const [viejo, nuevo] of cambios) {
+    if (viejo === nuevo) continue;
+    db.prepare('UPDATE shipments SET estado = ? WHERE estado = ?').run(nuevo, viejo);
+  }
+  db.prepare(`UPDATE shipments SET bodega_id = 'WH-CENTRAL' WHERE bodega_id = ''`).run();
+}
+
+migrateShipmentStates();
+
+/** Alinea el consecutivo de cada prefijo con la serie más alta ya emitida. */
+function syncCounters() {
+  const rows = db.prepare("SELECT serie FROM shipments WHERE serie <> ''").all();
+  const upsert = db.prepare(`INSERT INTO shipment_counters (prefijo, ultimo) VALUES (?, ?)
+    ON CONFLICT(prefijo) DO UPDATE SET ultimo = MAX(ultimo, excluded.ultimo)`);
+  for (const row of rows) {
+    const m = String(row.serie || '').match(/^([A-Za-z0-9]+)-(\d+)$/);
+    if (m) upsert.run(m[1], parseInt(m[2], 10));
+  }
+}
+
+syncCounters();
+
 /** Carga inicial: cuentas y ajustes solo si las tablas están vacías. */
 function seedIfEmpty() {
   const accounts = db.prepare('SELECT COUNT(*) AS n FROM accounts').get().n;
