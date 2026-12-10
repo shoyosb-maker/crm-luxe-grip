@@ -3748,7 +3748,9 @@ function webhookInfo() {
       signatureOk: Boolean(r.signature_ok),
       simulado: Boolean(r.simulado),
       at: r.received_at,
-      ip: r.remote_ip
+      ip: r.remote_ip,
+      // Cuerpo recibido (recortado): sirve para diagnosticar por qué un evento no produjo conversación.
+      payload: String(r.payload || '').slice(0, 1500)
     }))
   };
 }
