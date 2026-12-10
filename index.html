@@ -2259,6 +2259,33 @@ input[type=range] { width: 100%; accent-color: var(--primary); }
 .ai-hero.no3d .ai-hero-stage,
 .ai-hero.no3d .ai-hero-tip { display: none; }
 .ai-hero.no3d .ai-hero-alt { display: grid; position: absolute; inset: 0; }
+/* Ocultar el muñeco: deja libre la pantalla y queda una pestaña para volver a mostrarlo. */
+.ai-hero-hide {
+  position: absolute; top: 0; left: 0; z-index: 3;
+  width: 26px; height: 26px; padding: 0; display: grid; place-items: center;
+  border-radius: 50%; border: 1px solid rgba(255, 255, 255, .16); cursor: pointer;
+  background: rgba(10, 13, 19, .7); color: #E9EEF6;
+  opacity: 0; transform: scale(.85);
+  transition: opacity .18s ease, transform .18s ease, background .18s ease, border-color .18s ease;
+}
+.ai-hero-hide .ms { font-size: 15px; }
+.ai-hero:hover .ai-hero-hide, .ai-hero:focus-within .ai-hero-hide, .ai-hero-hide:focus-visible { opacity: 1; transform: none; }
+.ai-hero-hide:hover { background: rgba(10, 13, 19, .95); border-color: rgba(var(--primary-rgb), .65); }
+.ai-hero.no3d .ai-hero-hide { display: none; }
+.ai-hero-restore {
+  position: fixed; right: 10px; bottom: 10px; z-index: 60;
+  display: none; align-items: center; gap: 5px; padding: 6px 11px 6px 9px;
+  border-radius: 999px; border: 1px solid rgba(255, 255, 255, .14); cursor: pointer;
+  background: rgba(10, 13, 19, .82); color: #E9EEF6;
+  font-family: var(--font-body); font-size: 11px; font-weight: 600;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .45);
+  opacity: .58; transition: opacity .2s ease, transform .2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.ai-hero-restore .ms { font-size: 15px; color: var(--primary); }
+.ai-hero-restore:hover, .ai-hero-restore:focus-visible { opacity: 1; transform: translateY(-1px); outline: none; }
+body.ai-hero-hidden .ai-hero-restore { display: inline-flex; }
+body.visor-active .ai-hero-restore { display: none; }
 
 .ai-chat {
   position: fixed; right: 232px; bottom: 16px; z-index: 61;
@@ -2365,6 +2392,12 @@ input[type=range] { width: 100%; accent-color: var(--primary); }
   .ai-hero.no3d {
     width: 54px; height: 54px; right: 12px;
     bottom: calc(94px + env(safe-area-inset-bottom, 0px) + var(--browser-bottom-inset, 0px));
+  }
+  /* En táctil no hay hover: el botón de ocultar queda siempre visible. */
+  .ai-hero-hide { opacity: 1; transform: none; width: 24px; height: 24px; }
+  .ai-hero-restore {
+    right: 8px; padding: 7px 12px 7px 10px; opacity: .9;
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px) + var(--browser-bottom-inset, 0px));
   }
   body.nav-open .ai-hero { opacity: 0; pointer-events: none; transform: translateY(10px); }
   .ai-hero.scrolled-away { opacity: 0; pointer-events: none; transform: translateY(14px); }
@@ -6267,7 +6300,10 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
         { type: 'note', text: 'Sin proveedor de IA conectado, los resúmenes y la extracción usan reglas deterministas: ' +
           'siguen funcionando, pero son más simples. Conecta una clave en Ajustes → Inteligencia artificial.' },
         { type: 'tip', text: 'El <b>límite de tokens</b> es tu freno de gasto. Si llega al tope, las funciones de IA se ' +
-          'detienen y avisan: el resto del CRM sigue funcionando normal.' }
+          'detienen y avisan: el resto del CRM sigue funcionando normal.' },
+        { type: 'tip', text: 'El muñeco 3D de abajo a la derecha estorba para leer una tabla: al pasar el cursor aparece una <b>×</b> ' +
+          'que lo oculta. Queda la pestaña <b>Muñeco IA</b> para traerlo de vuelta y el chat se abre igual desde ' +
+          '<b>Ajustes → Inteligencia artificial → Abrir chat</b>.' }
       ],
       quick: [{ route: 'settings', label: 'Conectar la IA' }, { route: 'pipeline', label: 'Ir a Pipeline' }]
     }
@@ -19301,6 +19337,31 @@ var qrcode = function() {
   var busy = false;
   var mounted = false;
 
+  /* El muñeco 3D se puede ocultar; la preferencia se recuerda en este navegador. */
+  var HERO_STORE = 'lgcrm.aihero.hidden';
+  var heroHidden = false;
+  try { heroHidden = localStorage.getItem(HERO_STORE) === '1'; } catch (e) { heroHidden = false; }
+
+  function heroAllowed() {
+    return !!document.querySelector('.app-shell') && (!App.state.boot || App.can('ai'));
+  }
+
+  function applyHero() {
+    var fab = document.getElementById('ai-fab');
+    if (!fab) return;
+    var permitido = heroAllowed();
+    var oculto = heroHidden && permitido;
+    fab.classList.toggle('show', permitido && !oculto);
+    document.body.classList.toggle('ai-hero-hidden', oculto);
+  }
+
+  function setHeroHidden(value) {
+    heroHidden = !!value;
+    try { localStorage.setItem(HERO_STORE, heroHidden ? '1' : '0'); } catch (e) {}
+    applyHero();
+    App.toast(heroHidden ? 'Muñeco oculto · vuelve con la pestaña "Muñeco IA"' : 'Muñeco de la IA visible otra vez', 'ok');
+  }
+
   var ENV_LABEL = { preguntar: 'Datos: preguntar', real: 'Datos: reales', simulacion: 'Datos: simulación' };
 
   function envLabelText() { return ENV_LABEL[envChoice] || ENV_LABEL.preguntar; }
@@ -19326,11 +19387,15 @@ var qrcode = function() {
     var tmp = document.createElement('div');
     tmp.innerHTML =
       '<div class="ai-hero" id="ai-fab" data-act="ai-chat-toggle" role="button" tabindex="0" aria-label="Abrir el asistente de IA" title="Hablar con el asistente IA">' +
+        '<button type="button" class="ai-hero-hide" data-act="ai-hero-hide" title="Ocultar el muñeco para ver la pantalla" aria-label="Ocultar el muñeco">' + icon('close') + '</button>' +
         '<span class="ai-hero-stage"><canvas id="ai-hero-canvas"></canvas></span>' +
         '<span class="ai-hero-alt">' + icon('auto_awesome') + '</span>' +
         '<span class="ai-hero-badge">' + icon('auto_awesome') + 'IA</span>' +
         '<span class="ai-hero-tip">Pregúntale a la IA</span>' +
       '</div>' +
+      '<button type="button" class="ai-hero-restore" id="ai-hero-restore" data-act="ai-hero-show" title="Volver a mostrar el muñeco de la IA">' +
+        icon('expand_less') + '<span>Muñeco IA</span>' +
+      '</button>' +
       '<section class="ai-chat" id="ai-chat" aria-label="Asistente IA">' +
         '<header class="ai-head">' +
           '<span class="ai-dot"></span>' +
@@ -19552,6 +19617,8 @@ var qrcode = function() {
     if (panel.classList.contains('open')) close(); else open();
   });
   App.on('ai-chat-close', close);
+  App.on('ai-hero-hide', function () { setHeroHidden(true); });
+  App.on('ai-hero-show', function () { setHeroHidden(false); });
   App.on('ai-chat-open', open);
   App.on('ai-chat-clear', function () {
     history = [];
@@ -19787,13 +19854,10 @@ var qrcode = function() {
 
   // El botón solo aparece con la sesión iniciada (cuando existe el armazón).
   mount();
+  applyHero();
   setInterval(function () {
-    var fab = document.getElementById('ai-fab');
-    if (!fab) return;
-    var logged = !!document.querySelector('.app-shell');
-    var allowed = !App.state.boot || App.can('ai');
-    fab.classList.toggle('show', logged && allowed);
-    if (!logged || !allowed) close();
+    applyHero();
+    if (!heroAllowed()) close();
   }, 1200);
   render();
 })();
