@@ -5216,9 +5216,35 @@ async function metaTestConnection(payload) {
       checks.push(metaCheck('Credenciales', false,
         !igId ? 'Falta el Instagram Business Account ID.' : 'Falta el Instagram Access Token.'));
     } else {
-      const yo = await graphGet('/me', token, { fields: 'id,name' });
-      checks.push(metaCheck('Token', yo.ok,
-        yo.ok ? 'Válido: ' + (yo.data.name || yo.data.id || 'ok') : yo.error));
+      // El token de Instagram es el de la página vinculada: se valida con debug_token
+      // porque /me?fields=name exige pages_read_engagement, que no hace falta para mensajería.
+      if (appId && appSecret) {
+        const dbg = await graphGet('/debug_token', appId + '|' + appSecret, { input_token: token });
+        const info = (dbg.ok && dbg.data && dbg.data.data) || null;
+        if (info) {
+          const scopes = Array.isArray(info.scopes) ? info.scopes : [];
+          const deLaApp = !info.app_id || String(info.app_id) === String(appId);
+          const vigente = info.is_valid !== false;
+          const puedeMensajeria = !scopes.length || scopes.indexOf('instagram_manage_messages') !== -1;
+          checks.push(metaCheck('Token', vigente && deLaApp && puedeMensajeria,
+            !vigente
+              ? 'Meta dice que el token no es válido: genera uno nuevo.'
+              : !deLaApp
+                ? 'El token pertenece a otra app (App ID ' + info.app_id + ').'
+                : !puedeMensajeria
+                  ? 'Al token le falta el permiso instagram_manage_messages.'
+                  : 'Válido para la página ' + (info.profile_id || '—') +
+                    (scopes.length ? ' · permisos: ' + scopes.join(', ') : '') +
+                    (info.expires_at ? '' : ' · no expira')));
+        } else {
+          checks.push(metaCheck('Token', false, dbg.ok ? 'Meta no devolvió datos del token.' : dbg.error));
+        }
+      } else {
+        const yo = await graphGet('/me', token, { fields: 'id,name' });
+        checks.push(metaCheck('Token', yo.ok,
+          yo.ok ? 'Válido: ' + (yo.data.name || yo.data.id || 'ok') : yo.error,
+          metaSinPermisoLectura(yo)));
+      }
       const cuenta = await graphGet('/' + encodeURIComponent(igId), token, {
         fields: 'id,username,followers_count,media_count'
       });
@@ -5227,7 +5253,11 @@ async function metaTestConnection(payload) {
           '@' + (cuenta.data.username || igId) +
           (cuenta.data.followers_count !== undefined ? ' · ' + cuenta.data.followers_count + ' seguidores' : '')));
       } else {
-        checks.push(metaCheck('Cuenta', false, cuenta.error));
+        checks.push(metaCheck('Cuenta', false,
+          metaSinPermisoLectura(cuenta)
+            ? 'La cuenta no se puede leer con este token (falta pages_read_engagement). Los mensajes igual funcionan.'
+            : cuenta.error,
+          metaSinPermisoLectura(cuenta)));
       }
       const subs = await graphGet('/' + encodeURIComponent(igId) + '/subscribed_apps', token);
       if (subs.ok) {
