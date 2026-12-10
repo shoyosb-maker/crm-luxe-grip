@@ -205,6 +205,7 @@
     <a href="#despues">7 · Después de aprobar</a>
     <a href="#tecnico">8 · Verificación técnica</a>
     <a href="#whatsapp">9 · WhatsApp Business</a>
+    <a href="#instagram">10 · Instagram</a>
   </div>
 </nav>
 
@@ -694,6 +695,90 @@ staff.</code></pre>
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFC174" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
     <div><b>Sin coexistencia no hay atajo:</b> agregar el número a la API sin Tech Provider obliga a
     borrar la cuenta de WhatsApp Business del teléfono, y Meta rechaza el número si sigue activo en la app.</div>
+  </div>
+</section>
+
+<!-- ============ 10 ============ -->
+<section id="instagram">
+  <h2><span class="num">10</span> Instagram: mensajes directos al CRM</h2>
+  <p class="lead">Para recibir y responder los DM de Instagram el CRM necesita tres cosas: una cuenta
+  <b>profesional</b> de Instagram, esa cuenta <b>vinculada a una página de Facebook</b> y la cuenta
+  <b>suscrita al webhook</b> de la app. Sin la vinculación a la página, Meta no entrega los mensajes.</p>
+
+  <div class="grid g2">
+    <div class="card ok">
+      <h4>✅ Cuenta profesional (Empresa o Creador)</h4>
+      <p>Es la única que puede conectarse a una página y usar la API de mensajería. La conversión es
+      gratuita: Instagram → <i>Configuración</i> → <i>Tipo de cuenta y herramientas</i> →
+      <b>Cambiar a cuenta profesional</b>.</p>
+    </div>
+    <div class="card mal">
+      <h4>🚫 Cuenta personal</h4>
+      <p>Meta rechaza la vinculación. El botón “Continuar” del asistente no avanza y no aparece ningún
+      error claro, así que se pierde tiempo buscando el problema en otro lado.</p>
+    </div>
+  </div>
+
+  <div class="aviso" style="margin-top:16px">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFC174" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+    <div><b>Una sola cuenta por página.</b> Cada página de Facebook admite <b>una</b> cuenta profesional
+    de Instagram. Si la página ya tiene una, hay que desconectarla antes de poner otra.</div>
+  </div>
+
+  <h3>Los pasos, en orden</h3>
+  <div class="pasos">
+    <div class="paso"><span class="num">1</span><div class="cuerpo"><strong>Convertir la cuenta a profesional</strong>
+      <p>Desde la app de Instagram, en <i>Tipo de cuenta y herramientas</i>. Elige <b>Empresa</b>: la
+      versión de Creador tiene la bandeja de mensajes más limitada.</p></div></div>
+    <div class="paso"><span class="num">2</span><div class="cuerpo"><strong>Vincularla a la página</strong>
+      <p>En Meta Business Suite, con la página seleccionada, clic en <b>Conectar Instagram</b> (aparece
+      junto al nombre de la página). Inicia sesión con la cuenta de Instagram y acepta los permisos
+      de <i>mensajes</i>. Cuando termina, ese enlace pasa a decir <b>Editar perfil de Instagram</b>.</p></div></div>
+    <div class="paso"><span class="num">3</span><div class="cuerpo"><strong>Obtener el ID de la cuenta</strong>
+      <p>El <i>Instagram Business Account ID</i> es un número largo. La forma más segura de verlo es
+      abrir Business Suite → <i>Herramienta de marketing de creadores</i> y leer el parámetro
+      <code>selected_business_ig_user_id</code> de la dirección.</p></div></div>
+    <div class="paso"><span class="num">4</span><div class="cuerpo"><strong>Cargarlo en el CRM</strong>
+      <p>Ajustes → Mensajería Meta → <b>Instagram</b>: pega el <i>Instagram Business Account ID</i> y, como
+      <i>Access Token</i>, el <b>token de la página</b> vinculada (no el de usuario). Debe tener los
+      permisos <code>instagram_basic</code> e <code>instagram_manage_messages</code>.</p></div></div>
+    <div class="paso"><span class="num">5</span><div class="cuerpo"><strong>Suscribir la cuenta al webhook</strong>
+      <p>Se hace una sola vez, contra la API:
+      <code>POST /{ig-id}/subscribed_apps?subscribed_fields=messages</code> con el token de la página.
+      Debe responder <code>{"success":true}</code>. Sin esto los DM no llegan al CRM.</p></div></div>
+    <div class="paso"><span class="num">6</span><div class="cuerpo"><strong>Probar el circuito completo</strong>
+      <p>Desde otra cuenta, envía un DM a la cuenta de la marca. Debe aparecer en <b>Conversaciones</b>
+      con la etiqueta <i>Instagram</i>; responde desde el CRM y confirma que llega al teléfono.</p></div></div>
+  </div>
+
+  <h3>Antes de conectar</h3>
+  <div class="grid">
+    <label class="check"><input type="checkbox" data-req="i1"><span>La cuenta de Instagram es profesional (Empresa o Creador).</span></label>
+    <label class="check"><input type="checkbox" data-req="i2"><span>Está vinculada a la página y la página no tiene otra cuenta conectada.</span></label>
+    <label class="check"><input type="checkbox" data-req="i3"><span>Tengo el Instagram Business Account ID.</span></label>
+    <label class="check"><input type="checkbox" data-req="i4"><span>El token de la página incluye <code>instagram_manage_messages</code>.</span></label>
+    <label class="check"><input type="checkbox" data-req="i5"><span>La cuenta está suscrita a la app (<code>subscribed_apps</code> responde <code>success</code>).</span></label>
+    <label class="check"><input type="checkbox" data-req="i6"><span>El webhook de la app está suscrito al objeto <code>instagram</code> con el campo <code>messages</code>.</span></label>
+  </div>
+
+  <h3>Errores frecuentes</h3>
+  <div class="tabla-envoltura">
+    <table>
+      <thead><tr><th style="width:38%">Síntoma</th><th>Causa y solución</th></tr></thead>
+      <tbody>
+        <tr><td>El asistente de vinculación no avanza al pulsar <b>Continuar</b></td><td>La cuenta de Instagram es personal, o el navegador está bloqueando la ventana emergente del flujo.</td></tr>
+        <tr><td>La página no aparece al listar las páginas de la app</td><td>Falta el permiso <code>pages_read_engagement</code> o el token se generó antes de vincular el Instagram. Genera un token nuevo después de vincular.</td></tr>
+        <tr><td>Error <code>(#100)</code> al leer <code>instagram_business_account</code></td><td>Meta exige <code>pages_read_engagement</code> para leer ese campo desde el nodo de la página. No hace falta para enviar ni recibir mensajes.</td></tr>
+        <tr><td>Los DM no llegan a Conversaciones</td><td>Falta suscribir la cuenta al webhook, o la app está en modo Desarrollo y el remitente no tiene rol en la app.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="aviso" style="margin-top:16px">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFC174" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+    <div><b>Mientras la app esté en modo Desarrollo</b>, Meta solo entrega los mensajes de las personas
+    que tienen un rol en la app (administrador, desarrollador o probador). Los clientes reales empiezan a
+    llegar cuando la app se publica y pasa la revisión.</div>
   </div>
 </section>
 
