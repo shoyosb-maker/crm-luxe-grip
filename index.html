@@ -19091,6 +19091,9 @@ var qrcode = function() {
                   App.icon('verified') + 'Probar conexión real</button>' +
                 '<button type="button" class="btn btn-ghost btn-sm" data-act="open-guide-topic" data-topic="conexionMeta">' +
                   App.icon('menu_book') + 'Guía de conexión paso a paso</button>' +
+                '<a class="btn btn-ghost btn-sm" href="/api/guia-publicacion" target="_blank" rel="noopener" ' +
+                  'style="text-decoration:none" title="Requisitos, guion del video de revisión y textos para publicar la app en Meta">' +
+                  App.icon('public') + 'Guía de publicación de la app</a>' +
               '</div>' +
               '<div class="flex-col" style="gap:12px">' +
                 field('Meta App Secret (firma del webhook)', 'meta_app_secret', s.meta_app_secret, 'text', '',
