@@ -5910,6 +5910,11 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
       intro: 'Esta guía deja las tres redes enviando mensajes a <b>Conversaciones</b> y permitiendo responder ' +
         'desde el CRM. Son cuatro partes: llenar los campos, guardar, conectar el webhook en Meta y probar.',
       blocks: [
+        { type: 'tip',
+          text: '<b>Guía completa en una página:</b> abre <a href="/api/guia-publicacion" target="_blank" rel="noopener"><b>Publicar la app en Meta</b></a>. ' +
+            'requisitos en orden, qué es exactamente “la app”, el <b>guion del video de revisión</b> paso a paso y los ' +
+            'textos listos para copiar en el formulario de Meta. Es genérica: se puede personalizar con los datos de ' +
+            'otra cuenta y otra app, y usarla en cada implementación.' },
         { type: 'note', text: 'Lo que necesitas antes de empezar: una <b>app en Meta for Developers</b> (tipo Business), ' +
           'una <b>página de Facebook</b>, una <b>cuenta de Instagram profesional</b> vinculada a esa página y un ' +
           '<b>número de WhatsApp Cloud API</b>. Todo sale de la misma app.' },

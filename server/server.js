@@ -240,6 +240,20 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, api.health());
     }
 
+    // Guía genérica de publicación de la app en Meta (documento reutilizable).
+    if (pathname === '/api/guia-publicacion' && req.method === 'GET') {
+      const guiaFile = path.join(__dirname, 'guia-publicacion.html');
+      if (!fs.existsSync(guiaFile)) return json(res, 404, { error: 'Guía no encontrada' });
+      const statGuia = fs.statSync(guiaFile);
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Content-Length': statGuia.size,
+        'Cache-Control': 'no-cache',
+        'X-Content-Type-Options': 'nosniff'
+      });
+      return fs.createReadStream(guiaFile).pipe(res);
+    }
+
     // Páginas legales públicas: Meta las exige para publicar la app.
     if ((pathname === '/api/privacidad' || pathname === '/api/eliminacion-de-datos') && req.method === 'GET') {
       const cuerpo = pathname === '/api/privacidad' ? legal.privacidad() : legal.eliminacion();
