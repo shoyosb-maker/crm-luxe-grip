@@ -6690,7 +6690,7 @@ function chatArchive(payload) {
   const a = payload || {};
   const chats = chatsState();
   const thread = conversationRow(chats.threads, a.id);
-  if (!thread) throw new Error('No encontré esa conversación.');
+  if (!thread) throw new Error('Conversación no encontrada.');
   const archivada = a.archivada === undefined
     ? normKey(thread.estado) !== 'archivado'
     : Boolean(a.archivada);
@@ -6706,7 +6706,7 @@ function chatDelete(payload) {
   const a = payload || {};
   const chats = chatsState();
   const thread = conversationRow(chats.threads, a.id);
-  if (!thread) throw new Error('No encontré esa conversación.');
+  if (!thread) throw new Error('Conversación no encontrada.');
   const threads = chats.threads.filter((t) => t !== thread);
   delete chats.chatThreads[thread.id];
   chatsWrite(threads, chats.chatThreads);
@@ -6723,11 +6723,11 @@ function chatDeleteMessage(payload) {
   const thread = conversationRow(chats.threads, a.id);
   const key = thread ? thread.id : String(a.id || '');
   const slot = chats.chatThreads[key];
-  if (!slot) throw new Error('No encontré esa conversación.');
+  if (!slot) throw new Error('Conversación no encontrada.');
   const messages = Array.isArray(slot.messages) ? slot.messages : [];
   const buscado = String(a.mensajeId || a.messageId || '');
   const idx = messages.findIndex((m) => String(m.id) === buscado);
-  if (idx === -1) throw new Error('No encontré ese mensaje.');
+  if (idx === -1) throw new Error('Mensaje no encontrado en el historial.');
   messages.splice(idx, 1);
   slot.messages = messages;
   const ultimo = messages[messages.length - 1];
