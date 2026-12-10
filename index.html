@@ -1462,14 +1462,14 @@ input[type=range] { width: 100%; accent-color: var(--primary); }
 /* Menú desplegable: mismo lenguaje visual que las tarjetas de marca    */
 /* ------------------------------------------------------------------ */
 .sidebar.open {
-  border-right: 1px solid rgba(var(--primary-rgb), .22);
+  border-right: 1px solid rgba(var(--primary-rgb), .2);
   border-radius: 0 var(--radius-xl) var(--radius-xl) 0;
   background:
-    radial-gradient(120% 62% at 0% 0%, rgba(var(--primary-rgb), .11), transparent 64%),
-    radial-gradient(95% 55% at 0% 100%, rgba(var(--primary-rgb), .07), transparent 72%),
-    linear-gradient(180deg, #1B1813 0%, #0E0D0A 56%, #070706 100%);
+    radial-gradient(120% 62% at 0% 0%, rgba(var(--primary-rgb), .1), transparent 62%),
+    radial-gradient(95% 55% at 0% 100%, rgba(var(--primary-rgb), .05), transparent 70%),
+    linear-gradient(180deg, var(--rail-top, #0C0E11), var(--rail-mid, #181B20) 56%, var(--rail-bottom, #0E1013));
   -webkit-backdrop-filter: none; backdrop-filter: none;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .025), 28px 0 72px rgba(0, 0, 0, .66);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .03), 28px 0 72px rgba(0, 0, 0, .66);
 }
 .sidebar.open .brand {
   padding: 2px 2px 14px; margin-bottom: 14px;
@@ -1490,16 +1490,16 @@ input[type=range] { width: 100%; accent-color: var(--primary); }
 .sidebar.open .nav { gap: 3px; }
 .sidebar.open .nav-item {
   position: relative;
-  color: #B7B1A6;
+  color: var(--on-variant);
   border: 1px solid transparent;
   border-radius: 10px;
   transition: background .16s ease, color .16s ease, border-color .16s ease;
 }
-.sidebar.open .nav-item .ms { color: rgba(var(--primary-rgb), .7); transition: color .16s ease; }
+.sidebar.open .nav-item .ms { color: rgba(var(--primary-rgb), .62); transition: color .16s ease; }
 .sidebar.open .nav-item:hover {
   background: rgba(var(--primary-rgb), .08);
   border-color: rgba(var(--primary-rgb), .16);
-  color: #F3EBDE;
+  color: var(--on-surface);
 }
 .sidebar.open .nav-item:hover .ms { color: var(--primary); }
 .sidebar.open .nav-item.active {
@@ -1520,8 +1520,8 @@ input[type=range] { width: 100%; accent-color: var(--primary); }
 .sidebar.open .user-row { border-radius: 10px; transition: background .16s ease; }
 .sidebar.open .user-row:hover { background: rgba(var(--primary-rgb), .08); }
 .nav-scrim.show {
-  background: rgba(5, 4, 3, .62);
-  -webkit-backdrop-filter: blur(4px) saturate(120%); backdrop-filter: blur(4px) saturate(120%);
+  background: rgba(6, 7, 9, .66);
+  -webkit-backdrop-filter: blur(4px) saturate(115%); backdrop-filter: blur(4px) saturate(115%);
 }
 
 /* Barra inferior de accesos rápidos (solo móvil) */
@@ -1627,7 +1627,7 @@ input[type=range] { width: 100%; accent-color: var(--primary); }
     width: 56px; height: 56px; padding: 0; border-radius: 50%;
     align-items: center; justify-content: center; cursor: pointer;
     color: var(--on-primary-container);
-    background: linear-gradient(145deg, var(--primary-container), #C27400);
+    background: linear-gradient(145deg, var(--primary), var(--primary-container));
     border: 1px solid rgba(var(--primary-rgb), .45);
     box-shadow: 0 10px 26px rgba(0, 0, 0, .45), 0 0 0 4px rgba(var(--primary-rgb), .08);
     transition: transform .2s ease, box-shadow .2s ease, opacity .18s ease;
