@@ -11,6 +11,7 @@ const path = require('node:path');
 const api = require('./api');
 const auth = require('./auth');
 const users = require('./users');
+const legal = require('./legal');
 
 const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -237,6 +238,18 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/health' && req.method === 'GET') {
       return json(res, 200, api.health());
+    }
+
+    // Páginas legales públicas: Meta las exige para publicar la app.
+    if ((pathname === '/api/privacidad' || pathname === '/api/eliminacion-de-datos') && req.method === 'GET') {
+      const cuerpo = pathname === '/api/privacidad' ? legal.privacidad() : legal.eliminacion();
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Content-Length': Buffer.byteLength(cuerpo),
+        'Cache-Control': 'public, max-age=3600',
+        'X-Content-Type-Options': 'nosniff'
+      });
+      return res.end(cuerpo);
     }
 
     if (pathname === '/api/session' && req.method === 'GET') {

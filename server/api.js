@@ -8019,8 +8019,16 @@ function aiSaveLimit(payload, session) {
   return { ok: true, usage: insights.usage() };
 }
 
+/** Correo de contacto público para las páginas legales (privacidad y borrado). */
+function correoContactoPublico() {
+  const s = rawSettings();
+  const correo = String(s.email_from || s.owner_email || '').trim();
+  return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(correo) ? correo : 'shoyosb@gmail.com';
+}
+
 module.exports = {
   health,
+  correoContactoPublico,
   bootstrap,
   accountsList,
   inventoryData,
