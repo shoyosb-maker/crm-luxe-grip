@@ -5739,14 +5739,16 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
           'Revisa la cuenta vinculada y el responsable; si no tiene, asígnalo abajo del nombre.',
           'Escribe la respuesta y pulsa <b>Enviar</b> (Enter también envía; Shift + Enter hace salto de línea).',
           'Usa <b>Pendiente</b> si hay que esperar algo del cliente y <b>Cerrado</b> cuando termine.',
-          'Con <b>Oportunidad</b> se crea un negocio en el Pipeline con el nombre de esa persona.'
+          'Con <b>Oportunidad</b> se crea un negocio en el Pipeline con el nombre de esa persona.',
+          'Cuando ya no la necesites a la vista, usa <b>Archivar</b>: sale de la bandeja y queda en la pestaña <b>Archivados</b> sin perder nada.'
         ] },
         { type: 'terms', title: 'Qué significa cada parte', items: [
           ['Canal', 'Messenger, Instagram o WhatsApp. El color de la etiqueta lo identifica.'],
           ['Ventana de 24 h', 'Meta solo deja responder libremente durante 24 h desde el último mensaje del cliente. Pasado ese plazo se usan plantillas aprobadas.'],
           ['Webhook', 'La dirección que Meta llama cada vez que llega un mensaje. Se copia desde el botón Webhook.'],
           ['Token', 'La clave de cada canal. Sin token los mensajes quedan en modo simulación.'],
-          ['Estado', 'Abierto (en curso), Pendiente (esperando) o Cerrado (atendido).']
+          ['Estado', 'Abierto (en curso), Pendiente (esperando), Cerrado (atendido) o Archivado (fuera de la bandeja).'],
+          ['Archivar o eliminar', 'Archivar guarda la conversación en la pestaña Archivados y puedes devolverla cuando quieras. Eliminar borra el hilo y sus mensajes del CRM; el cliente no pierde nada en su teléfono y, si vuelve a escribir, se crea un hilo nuevo.']
         ] },
         { type: 'note', text: 'Los mensajes entrantes se guardan solos; la lista se actualiza cada 20 segundos y con el botón <b>Actualizar</b>.' },
         { type: 'note', text: 'Mientras la app de Meta esté <b>sin publicar</b> (modo desarrollo), Meta solo entrega los mensajes de las personas que tienen un rol en la app (administrador, desarrollador o tester). Los mensajes de clientes reales empiezan a llegar cuando la app se publica y el permiso <code>pages_messaging</code> queda en acceso avanzado.' },
