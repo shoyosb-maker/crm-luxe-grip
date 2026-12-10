@@ -95,7 +95,8 @@ Todas las llamadas son `POST /api/rpc/<método>` con JSON en el cuerpo y respond
 | `emailSend`, `emailDraft` | Envía un correo (con guía PDF adjunta opcional) o lo guarda como borrador. |
 | `emailData` | Configuración, historial de correos y estadísticas del día. |
 | `inboxData`, `saveDraft`, `sendDraft`, `discardDraft`, `approveAllDrafts`, `processEmailQueue` | Bandeja IA sobre la tabla `emails`: editar, enviar de verdad, descartar y procesar el lote aprobado. |
-| `webhookInfo`, `webhookSelfTest`, `clearWebhookEvents` | Estado del webhook de Meta, prueba de token y firma, y limpieza del historial. |
+| `webhookInfo`, `webhookSelfTest`, `clearWebhookEvents` | Estado del webhook de Meta, prueba local de token y firma HMAC, y limpieza del historial. |
+| `metaTestConnection` | Prueba **real**: consulta `graph.facebook.com` con los tokens guardados y devuelve por canal si el token vale, si el número/página/cuenta responde y si el webhook está suscrito con el campo `messages`. No cambia nada. |
 | `usersData` | Lista de usuarios, roles, catálogo de permisos y usuario actual. Solo super usuario. |
 | `createUser`, `updateUser`, `deleteUser`, `resetUserPassword` | Alta, edición, baja y contraseña temporal de colaboradores. Solo super usuario. |
 | `changePassword` | Cualquier usuario cambia su propia contraseña (pide la actual). |

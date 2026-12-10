@@ -3755,7 +3755,7 @@ var SERVER_METHODS = {
   aiExtractDocument: 1, aiUsageData: 1, aiSaveLimit: 1,
   statesData: 1, saveState: 1, uploadOrderFile: 1, deleteOrderFile: 1,
   createAttachment: 1, deleteAttachment: 1, attachmentsFor: 1,
-  webhookInfo: 1, webhookSelfTest: 1, clearWebhookEvents: 1,
+  webhookInfo: 1, webhookSelfTest: 1, clearWebhookEvents: 1, metaTestConnection: 1,
   setOperationMode: 1, createAccount: 1, accountDetail: 1,
   aiConfig: 1, aiAgent: 1, aiTest: 1, aiSaveConfig: 1,
   emailData: 1, emailConfig: 1, emailSaveConfig: 1, emailTest: 1, emailSend: 1, emailDraft: 1,
@@ -5955,9 +5955,11 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
         ] },
 
         { type: 'steps', title: 'Paso 4 · Probar', items: [
+          '<b>Prueba automática (la más importante):</b> Ajustes → Mensajería Meta → <b>Probar conexión real</b>. ' +
+            'El CRM le pregunta a Meta con tus tokens y te devuelve, canal por canal, si el token es válido, si el número/' +
+            'página/cuenta responde y si el webhook está suscrito con el campo <b>messages</b>. Si algo está mal, el detalle dice qué corregir.',
           '<b>Prueba sin salir del CRM:</b> Conversaciones → botón <b>Webhook</b> → <b>Simular mensaje</b>. Debe aparecer una conversación nueva con el canal que elegiste.',
-          '<b>Prueba de estado:</b> en Conversaciones, el panel del hilo muestra si el canal tiene credenciales. Si dice “Sin credenciales de …”, falta un token de ese canal.',
-          '<b>Prueba real:</b> pon el CRM en <b>modo real</b> (Ajustes → Modo de operación) y escribe desde tu celular o desde otra cuenta. En segundos el hilo debe salir en Conversaciones con el contador de no leídos.',
+          '<b>Prueba real:</b> con la prueba automática en verde, escribe desde tu celular o desde otra cuenta. En segundos el hilo debe salir en Conversaciones con el contador de no leídos.',
           '<b>Prueba de respuesta:</b> contesta desde el CRM y confirma que llega al teléfono o a la bandeja de la red. Si falla, el aviso rojo dice exactamente qué rechazó Meta.',
           '<b>Bitácora:</b> Integraciones → tarjeta de eventos muestra cada entrega, si la firma era válida y si iba marcada como simulada.'
         ] },
@@ -13652,6 +13654,7 @@ var qrcode = function() {
             App.badge(st.meta_app_secret ? 'Activa' : 'Sin app secret', st.meta_app_secret ? 'success' : 'warn') + '</div>' +
           '<div>' + canales + '</div>',
         footer: '<button class="btn btn-ghost" data-act="close-modal">Cerrar</button>' +
+          '<button class="btn btn-ghost" data-act="meta-test">' + App.icon('verified') + 'Probar conexión real</button>' +
           '<button class="btn btn-primary" data-act="chat-webhook-test">' + App.icon('bolt') + 'Simular mensaje</button>'
       });
     });
@@ -19071,8 +19074,12 @@ var qrcode = function() {
                 '<p class="card-sub">Tokens para leer y responder Messenger, Instagram y WhatsApp</p></div>' +
                 '<div class="flex" style="gap:6px;flex-wrap:wrap">' +
                   metaCanales + '</div></div>' +
-              '<button type="button" class="btn btn-ghost btn-sm" data-act="open-guide-topic" data-topic="conexionMeta" style="margin-bottom:12px">' +
-                App.icon('menu_book') + 'Guía de conexión paso a paso</button>' +
+              '<div class="flex" style="gap:8px;flex-wrap:wrap;margin-bottom:12px">' +
+                '<button type="button" class="btn btn-primary btn-sm" data-act="meta-test">' +
+                  App.icon('verified') + 'Probar conexión real</button>' +
+                '<button type="button" class="btn btn-ghost btn-sm" data-act="open-guide-topic" data-topic="conexionMeta">' +
+                  App.icon('menu_book') + 'Guía de conexión paso a paso</button>' +
+              '</div>' +
               '<div class="flex-col" style="gap:12px">' +
                 field('Meta App Secret (firma del webhook)', 'meta_app_secret', s.meta_app_secret, 'text', '',
                   'Configuración → Básica → Clave secreta de la app. Valida la firma de cada evento.') +
@@ -19345,6 +19352,85 @@ var qrcode = function() {
     }).catch(function (err) {
       el.disabled = false;
       App.toast(err.message || 'No se pudo probar el webhook', 'err');
+    });
+  });
+
+  /* Prueba real contra Meta: consulta la Graph API con los tokens guardados. */
+  function metaCheckRow(chk) {
+    var tono = chk.ok ? 'var(--tertiary)' : chk.aviso ? 'var(--primary)' : 'var(--error)';
+    var icono = chk.ok ? 'check_circle' : chk.aviso ? 'info' : 'cancel';
+    return '<div class="list-row" style="align-items:flex-start;gap:8px">' +
+        '<span class="ms" style="font-size:18px;color:' + tono + '">' + icono + '</span>' +
+        '<span class="grow" style="min-width:0"><span class="small strong" style="display:block">' + App.esc(chk.nombre) + '</span>' +
+          '<span class="xs muted" style="display:block;line-height:1.45">' + App.esc(chk.detalle) + '</span></span>' +
+      '</div>';
+  }
+
+  function openMetaTest(res) {
+    var canales = (res.canales || []).map(function (c) {
+      var estado = !c.configurado
+        ? App.badge('Sin credenciales', 'neutral', 'key_off')
+        : c.ok ? App.badge('Conectado', 'success', 'check_circle') : App.badge('Revisar', 'danger', 'error');
+      return '<div class="card flat" style="padding:12px;margin-top:10px">' +
+          '<div class="flex between" style="gap:8px;align-items:center;margin-bottom:6px">' +
+            '<span class="small strong">' + App.esc(c.label) + '</span>' + estado + '</div>' +
+          (c.checks || []).map(metaCheckRow).join('') +
+        '</div>';
+    }).join('');
+
+    var subs = (res.webhook && res.webhook.suscripciones) || [];
+    var subsHtml = subs.length
+      ? '<div class="xs muted" style="margin:10px 0 4px">Suscripciones que reporta Meta</div>' +
+        subs.map(function (s) {
+          return '<div class="list-row" style="align-items:flex-start">' +
+            '<span class="grow" style="min-width:0"><span class="small strong" style="display:block">' + App.esc(s.objeto) + '</span>' +
+            '<span class="xs muted mono" style="display:block;word-break:break-all">' + App.esc(s.callback || 'sin callback') + '</span>' +
+            '<span class="xs muted" style="display:block">Campos: ' + App.esc((s.campos || []).join(', ') || 'ninguno') + '</span></span>' +
+            App.badge(s.activo ? 'Activa' : 'Inactiva', s.activo ? 'success' : 'warn') + '</div>';
+        }).join('')
+      : '';
+
+    App.modal({
+      title: 'Conexión con Meta · prueba real',
+      size: 'lg',
+      body:
+        '<div class="banner ' + (res.ok ? 'good' : 'warn') + '" style="align-items:flex-start">' +
+          App.icon(res.ok ? 'verified' : 'warning') +
+          '<div><b>' + (res.ok ? 'Conexión validada contra Meta' : 'Hay puntos por corregir') + '</b>' +
+            '<div class="xs" style="margin-top:2px;line-height:1.45">Esta prueba consultó graph.facebook.com en vivo el ' +
+            App.dateLong(res.cuando) + ' ' + App.timeShort(res.cuando) + ' (no cambia nada: solo lee).</div></div></div>' +
+        canales +
+        '<div class="card flat" style="padding:12px;margin-top:12px">' +
+          '<div class="flex between" style="gap:8px;align-items:center;margin-bottom:6px">' +
+            '<span class="small strong">Webhook (lo que decide si Meta nos llama)</span>' +
+            (res.webhook && res.webhook.ok ? App.badge('Correcto', 'success', 'check_circle') : App.badge('Revisar', 'danger', 'error')) +
+          '</div>' +
+          ((res.webhook && res.webhook.checks) || []).map(metaCheckRow).join('') +
+          subsHtml +
+        '</div>' +
+        (res.modo === 'simulacion'
+          ? '<div class="banner info" style="align-items:flex-start;margin-top:12px">' + App.icon('science') +
+            '<div>Estás en <b>modo simulación</b>: los mensajes entrantes sí se guardan en Conversaciones, pero las respuestas automáticas no salen a Meta. Pasa a modo real en Ajustes → Datos cuando la prueba esté en verde.</div></div>'
+          : '') +
+        '<div class="xs muted" style="margin-top:12px">Si un canal sale en rojo, el detalle dice qué corregir (token vencido, ID equivocado, webhook sin suscribir…). Con la prueba en verde, envía un mensaje real desde tu teléfono y confírmalo en Conversaciones.</div>',
+      footer: '<button class="btn btn-ghost" data-act="close-modal">Cerrar</button>' +
+        '<button class="btn btn-primary" data-act="meta-test">' + App.icon('refresh') + 'Probar otra vez</button>'
+    });
+  }
+
+  App.on('meta-test', function (el) {
+    var original = el.innerHTML;
+    el.disabled = true;
+    el.innerHTML = App.icon('progress_activity') + 'Probando…';
+    return App.api('metaTestConnection', { origen: location.origin }).then(function (res) {
+      el.disabled = false;
+      el.innerHTML = original;
+      openMetaTest(res);
+      return res;
+    }).catch(function (err) {
+      el.disabled = false;
+      el.innerHTML = original;
+      App.toast(err.message || 'No se pudo probar la conexión con Meta', 'err', 9000);
     });
   });
 

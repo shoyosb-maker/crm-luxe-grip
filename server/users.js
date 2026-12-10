@@ -631,6 +631,7 @@ const METHOD_RULES = {
   clearWebhookEvents: { any: ['integrations', 'settings'] },
 
   chatsWebhookInfo: ['chats'],
+  metaTestConnection: { any: ['integrations', 'settings'] },
   deliverChatMessage: ['chats', 'edit']
 };
 

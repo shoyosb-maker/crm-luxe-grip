@@ -4958,6 +4958,274 @@ function chatsWebhookInfo() {
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* Prueba REAL de la conexión con Meta (Graph API)                     */
+/* Consulta a Meta con las credenciales guardadas: no simula nada.     */
+/* ------------------------------------------------------------------ */
+
+const META_GRAPH = 'https://graph.facebook.com/v21.0';
+
+/** Traduce los códigos de error de Meta a algo que se pueda corregir. */
+function metaErrorText(e, status) {
+  const code = Number(e && e.code) || 0;
+  const sub = Number(e && e.error_subcode) || 0;
+  const base = (e && e.message) || ('HTTP ' + status);
+  if (code === 190) {
+    if (sub === 463) return 'El token expiró. Genera uno nuevo y guárdalo aquí.';
+    if (sub === 460) return 'El token fue invalidado (cambio de contraseña o sesión). Genera uno nuevo.';
+    if (sub === 467) return 'El token no es válido para esta cuenta: revisa que corresponda a la página/cuenta configurada.';
+    return 'Token inválido o expirado. ' + base;
+  }
+  if (code === 100) return 'Meta rechazó el identificador configurado. ' + base;
+  if (code === 10 || code === 200) return 'Al token le faltan permisos para esta consulta. ' + base;
+  if (code === 803) return 'Ese objeto no existe en Meta: el ID no corresponde a la cuenta. ' + base;
+  if (status === 401 || status === 403) return 'Sin autorización. ' + base;
+  return base;
+}
+
+async function graphGet(path, token, params) {
+  const url = new URL(META_GRAPH + path);
+  Object.keys(params || {}).forEach((k) => {
+    if (params[k]) url.searchParams.set(k, String(params[k]));
+  });
+  if (token) url.searchParams.set('access_token', token);
+  let res;
+  try {
+    res = await fetch(url, { signal: AbortSignal.timeout(12000) });
+  } catch (err) {
+    return { ok: false, error: 'No se pudo llegar a graph.facebook.com: ' + String((err && err.message) || err) };
+  }
+  const raw = await res.text();
+  let data = null;
+  try { data = raw ? JSON.parse(raw) : null; } catch (e) { data = null; }
+  if (!res.ok) {
+    const e = (data && data.error) || {};
+    return {
+      ok: false,
+      status: res.status,
+      code: Number(e.code) || 0,
+      subcode: Number(e.error_subcode) || 0,
+      error: metaErrorText(e, res.status)
+    };
+  }
+  return { ok: true, data: data || {} };
+}
+
+function metaCheck(nombre, ok, detalle, aviso) {
+  return { nombre, ok: Boolean(ok), detalle: detalle || '', aviso: Boolean(aviso) };
+}
+
+function checksOk(checks) {
+  const reales = (checks || []).filter((c) => !c.aviso);
+  return reales.length > 0 && reales.every((c) => c.ok);
+}
+
+/** ¿La app está suscrita a este objeto? Miro el app_id y los campos suscritos. */
+function suscripcionDe(data, appId) {
+  const lista = (data && Array.isArray(data.data)) ? data.data : [];
+  if (!lista.length) return { ok: false, detalle: 'La app no aparece suscrita a esta cuenta.' };
+  const propia = appId
+    ? lista.find((x) => String(x.app_id || x.id || '') === String(appId))
+    : lista.find((x) => (x.subscribed_fields || []).indexOf('messages') !== -1) || lista[0];
+  if (!propia) {
+    return {
+      ok: false,
+      detalle: 'Hay ' + lista.length + ' app(s) suscritas pero ninguna es la del CRM (App ID ' + appId + ').'
+    };
+  }
+  const campos = propia.subscribed_fields || [];
+  const mensajes = campos.length ? campos.indexOf('messages') !== -1 : true;
+  return {
+    ok: mensajes,
+    detalle: mensajes
+      ? 'Suscrita' + (campos.length ? ': ' + campos.join(', ') : '.')
+      : 'Suscrita pero sin el campo “messages”: actívalo en Meta.'
+  };
+}
+
+/**
+ * Prueba real de la conexión: pide a Meta los datos de cada cuenta con las
+ * credenciales guardadas y revisa la suscripción del webhook.
+ */
+async function metaTestConnection(payload) {
+  const p = payload || {};
+  const s = rawSettings();
+  const appId = String(s.meta_app_id || '').trim();
+  const appSecret = String(s.meta_app_secret || '').trim();
+  const verificador = String(p.origen || '').replace(/\/+$/, '');
+  const esperado = /^https?:\/\/[^/]+/i.test(verificador) ? verificador + WEBHOOK_PATH : '';
+  const canales = [];
+
+  /* --- WhatsApp Cloud API --- */
+  {
+    const phoneId = String(s.wa_phone_id || '').trim();
+    const token = String(s.wa_token || '').trim();
+    const checks = [];
+    if (!phoneId || !token) {
+      checks.push(metaCheck('Credenciales', false,
+        !phoneId ? 'Falta el Phone Number ID en Ajustes → Mensajería Meta.' : 'Falta el WhatsApp Access Token.'));
+    } else {
+      const yo = await graphGet('/me', token, { fields: 'id,name' });
+      checks.push(metaCheck('Token', yo.ok,
+        yo.ok ? 'Válido: ' + (yo.data.name || yo.data.id || 'ok') : yo.error));
+      const num = await graphGet('/' + encodeURIComponent(phoneId), token, {
+        fields: 'display_phone_number,verified_name,quality_rating,platform_type,code_verification_status'
+      });
+      if (num.ok) {
+        checks.push(metaCheck('Número', true,
+          (num.data.display_phone_number || phoneId) +
+          ' · ' + (num.data.verified_name || 'sin nombre') +
+          (num.data.quality_rating ? ' · calidad ' + num.data.quality_rating : '') +
+          (num.data.platform_type ? ' · ' + num.data.platform_type : '')));
+      } else {
+        checks.push(metaCheck('Número', false, num.error));
+      }
+    }
+    canales.push({
+      key: 'whatsapp', label: 'WhatsApp', cuenta: phoneId,
+      configurado: Boolean(phoneId && token),
+      checks,
+      ok: checksOk(checks)
+    });
+  }
+
+  /* --- Messenger (página de Facebook) --- */
+  {
+    const pageId = String(s.meta_page_id || '').trim();
+    const token = String(s.meta_page_token || '').trim();
+    const checks = [];
+    if (!pageId || !token) {
+      checks.push(metaCheck('Credenciales', false,
+        !pageId ? 'Falta el Facebook Page ID en Ajustes → Mensajería Meta.' : 'Falta el Page Access Token (Messenger).'));
+    } else {
+      const yo = await graphGet('/me', token, { fields: 'id,name' });
+      checks.push(metaCheck('Token', yo.ok,
+        yo.ok ? 'Válido: ' + (yo.data.name || yo.data.id || 'ok') : yo.error));
+      const pagina = await graphGet('/' + encodeURIComponent(pageId), token, { fields: 'id,name,link' });
+      if (pagina.ok) {
+        checks.push(metaCheck('Página', true, pagina.data.name || pageId));
+      } else {
+        checks.push(metaCheck('Página', false, pagina.error));
+      }
+      const subs = await graphGet('/' + encodeURIComponent(pageId) + '/subscribed_apps', token);
+      if (subs.ok) {
+        const r = suscripcionDe(subs.data, appId);
+        checks.push(metaCheck('Webhook de la página', r.ok, r.detalle));
+      } else {
+        checks.push(metaCheck('Webhook de la página', false, subs.error));
+      }
+    }
+    canales.push({
+      key: 'messenger', label: 'Messenger', cuenta: pageId,
+      configurado: Boolean(pageId && token),
+      checks,
+      ok: checksOk(checks)
+    });
+  }
+
+  /* --- Instagram profesional --- */
+  {
+    const igId = String(s.ig_account_id || '').trim();
+    const token = String(s.ig_token || '').trim();
+    const checks = [];
+    if (!igId || !token) {
+      checks.push(metaCheck('Credenciales', false,
+        !igId ? 'Falta el Instagram Business Account ID.' : 'Falta el Instagram Access Token.'));
+    } else {
+      const yo = await graphGet('/me', token, { fields: 'id,name' });
+      checks.push(metaCheck('Token', yo.ok,
+        yo.ok ? 'Válido: ' + (yo.data.name || yo.data.id || 'ok') : yo.error));
+      const cuenta = await graphGet('/' + encodeURIComponent(igId), token, {
+        fields: 'id,username,followers_count,media_count'
+      });
+      if (cuenta.ok) {
+        checks.push(metaCheck('Cuenta', true,
+          '@' + (cuenta.data.username || igId) +
+          (cuenta.data.followers_count !== undefined ? ' · ' + cuenta.data.followers_count + ' seguidores' : '')));
+      } else {
+        checks.push(metaCheck('Cuenta', false, cuenta.error));
+      }
+      const subs = await graphGet('/' + encodeURIComponent(igId) + '/subscribed_apps', token);
+      if (subs.ok) {
+        const r = suscripcionDe(subs.data, appId);
+        checks.push(metaCheck('Webhook de Instagram', r.ok, r.detalle));
+      } else if (subs.code === 100 || subs.code === 803) {
+        // Meta no expone esta consulta para todos los tipos de cuenta: se avisa, no se falla.
+        checks.push(metaCheck('Webhook de Instagram', false,
+          'No se pudo comprobar desde aquí; confirma en Meta que la cuenta esté suscrita a la app.', true));
+      } else {
+        checks.push(metaCheck('Webhook de Instagram', false, subs.error));
+      }
+    }
+    canales.push({
+      key: 'instagram', label: 'Instagram', cuenta: igId,
+      configurado: Boolean(igId && token),
+      checks,
+      ok: checksOk(checks)
+    });
+  }
+
+  /* --- Webhook a nivel de app: es lo que decide si Meta nos llama --- */
+  const webhookChecks = [];
+  const verifyToken = String(s.meta_verify_token || '').trim();
+  webhookChecks.push(metaCheck('Verify Token', Boolean(verifyToken),
+    verifyToken ? 'Configurado' : 'Sin Verify Token Meta no acepta el webhook.'));
+  webhookChecks.push(metaCheck('Firma HMAC (App Secret)', Boolean(appSecret),
+    appSecret ? 'Configurada: los eventos se validan.' : 'Sin App Secret los eventos no se pueden validar; los mensajes entran igual.',
+    !appSecret));
+
+  let suscripciones = null;
+  if (appId && appSecret) {
+    const r = await graphGet('/' + encodeURIComponent(appId) + '/subscriptions', appId + '|' + appSecret);
+    if (!r.ok) {
+      webhookChecks.push(metaCheck('Suscripciones de la app', false,
+        (r.code === 190 ? 'El App ID o el App Secret no son válidos para Meta. ' : '') + r.error));
+    } else {
+      const objetos = (r.data && Array.isArray(r.data.data)) ? r.data.data : [];
+      suscripciones = objetos.map((o) => ({
+        objeto: o.object,
+        callback: o.callback_url || '',
+        campos: o.fields || [],
+        activo: o.active !== false
+      }));
+      const conCallback = objetos.filter((o) => o.callback_url);
+      if (!conCallback.length) {
+        webhookChecks.push(metaCheck('Callback URL', false,
+          'La app no tiene webhook suscrito: pégalo en Meta for Developers → Webhooks.'));
+      } else {
+        const distinta = esperado
+          ? conCallback.find((o) => String(o.callback_url).replace(/\/+$/, '') !== esperado)
+          : null;
+        webhookChecks.push(metaCheck('Callback URL', esperado ? !distinta : true,
+          esperado
+            ? (distinta
+                ? 'Meta está llamando a ' + distinta.callback_url + ' y debería llamar a ' + esperado
+                : 'Apunta a ' + esperado)
+            : 'Suscrita a ' + conCallback[0].callback_url));
+        const mensajes = conCallback.filter((o) => (o.fields || []).indexOf('messages') !== -1);
+        webhookChecks.push(metaCheck('Campo “messages”', mensajes.length > 0,
+          mensajes.length
+            ? 'Suscrito en ' + mensajes.map((o) => o.object).join(', ')
+            : 'Ningún objeto tiene suscrito el campo “messages”.'));
+      }
+    }
+  } else {
+    webhookChecks.push(metaCheck('Suscripciones de la app', false,
+      'No verificable: faltan el App ID y el App Secret (Meta for Developers → Configuración → Básica).', true));
+  }
+
+  const webhookOk = checksOk(webhookChecks);
+  const algunCanal = canales.some((c) => c.configurado);
+  return {
+    ok: algunCanal && canales.every((c) => !c.configurado || c.ok) && webhookOk,
+    cuando: nowIso(),
+    modo: s.dry_run === 'false' ? 'real' : 'simulacion',
+    esperado,
+    webhook: { ok: webhookOk, checks: webhookChecks, suscripciones },
+    canales
+  };
+}
+
 async function enviarWhatsApp(args) {
   const s = publicSettings();
   const phoneId = String(s.wa_phone_id || '');
@@ -7807,6 +8075,7 @@ module.exports = {
   webhookSelfTest,
   clearWebhookEvents,
   chatsWebhookInfo,
+  metaTestConnection,
   deliverChatMessage,
   usersData,
   createUser,

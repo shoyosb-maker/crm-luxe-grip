@@ -938,11 +938,13 @@
         <li>En <b>Ajustes → Mensajería Meta</b> captura el <b>Meta App Secret</b>, el <b>Page ID</b> y su <b>token</b>, el <b>Instagram Business Account ID</b> con su token y el <b>Phone Number ID</b> de WhatsApp con su token. Guarda.</li>
         <li>En <b>Conversaciones → Webhook</b> copia la <b>Callback URL</b> y el <b>Verify token</b>.</li>
         <li>En Meta for Developers → tu app → <b>Webhooks</b>, pega la URL, el verify token, y suscribe el campo <b>messages</b> en Messenger, Instagram y WhatsApp.</li>
-        <li>Vuelve al CRM: las conversaciones nuevas aparecen en la lista al pulsar <b>Actualizar</b> (también se refresca cada 20 segundos).</li>
+        <li>Vuelve al CRM y pulsa <b>Probar conexión real</b> en Ajustes → Mensajería Meta: el CRM consulta a Meta con tus tokens y responde canal por canal (token válido, número/página/cuenta, webhook suscrito con el campo <b>messages</b> y la Callback URL que Meta tiene registrada).</li>
+        <li>Con la prueba en verde, escribe desde tu celular o desde otra cuenta: la conversación debe aparecer en la lista al pulsar <b>Actualizar</b> (también se refresca cada 20 segundos).</li>
       </ol>
 
       <div class="note"><b>Sin tokens</b> el módulo funciona en modo simulación: las conversaciones se ven y las respuestas se registran, pero no salen de Meta. Es la forma segura de probarlo antes de conectar la página.</div>
       <div class="tip"><b>Probar sin esperar</b> El botón <b>Simular mensaje</b> de la ventana de Webhook crea un mensaje entrante de prueba por el mismo camino que usa Meta. Sirve para verificar que todo quede guardado.</div>
+      <div class="note"><b>Prueba real vs. simulación</b> <b>Probar conexión real</b> sí habla con graph.facebook.com: si un token está vencido o el webhook no está suscrito, lo dice con el código de Meta. <b>Simular mensaje</b> no sale del CRM: solo comprueba que el mensaje se guarda bien.</div>
 
       <h2 class="sec" id="automatizaciones"><span class="n">15.</span> Automatizaciones</h2>
       <p class="lead">Reglas que trabajan solas: cuando pasa algo, el CRM decide y actúa.</p>
@@ -1297,6 +1299,7 @@
           <tr><td>WhatsApp Access Token</td><td>Permite responder por WhatsApp.</td></tr>
         </tbody>
       </table>
+      <div class="tip"><b>Probar conexión real</b> El botón encima de estos campos consulta <b>graph.facebook.com</b> con los tokens guardados y muestra, canal por canal, si el token es válido, si el número/página/cuenta responde y si el webhook está suscrito con el campo <b>messages</b>. No cambia nada: solo lee. Es la forma de saber que la conexión quedó bien antes de esperar mensajes reales.</div>
 
       <h3>Remitente de las guías</h3>
       <p>Estos datos se imprimen en el bloque “Origen” de la etiqueta 4×6: <b>Nombre o razón social</b>, <b>Dirección (calle y número)</b>, <b>Ciudad, estado y ZIP</b>, <b>Teléfono</b> y <b>Correo de envíos</b>. Si están vacíos, la etiqueta sale incompleta.</p>
