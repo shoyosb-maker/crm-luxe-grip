@@ -13328,10 +13328,12 @@ var qrcode = function() {
       return picks.then(function (thread) {
         view.thread = thread;
         var counts = data.counts || {};
+        var enBandeja = data.threads.filter(function (t) { return String(t.estado || '') !== 'archivado'; });
+        var sinLeer = enBandeja.reduce(function (n, t) { return n + (Number(t.no_leidos) || 0); }, 0);
         return '' +
           '<div class="page-head">' +
             '<div><h2>Conversaciones</h2>' +
-              '<p>' + (counts.todos || 0) + ' conversaciones · ' + (counts.noLeidos || 0) + ' mensajes sin leer · ' +
+              '<p>' + enBandeja.length + ' conversaciones · ' + sinLeer + ' mensajes sin leer · ' +
                 'Messenger, Instagram y WhatsApp en un solo lugar</p></div>' +
             '<div class="spacer"></div>' +
             '<div class="page-actions">' +

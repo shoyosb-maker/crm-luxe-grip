@@ -3286,6 +3286,7 @@ function waRecomputeCounts(threads) {
     abiertos: threads.filter((t) => t.estado === 'abierto').length,
     pendientes: threads.filter((t) => t.estado === 'pendiente').length,
     cerrados: threads.filter((t) => t.estado === 'cerrado').length,
+    archivados: threads.filter((t) => t.estado === 'archivado').length,
     total: threads.length,
     sin_leer: noLeidos
   };
