@@ -129,8 +129,10 @@
   .toma .ver b{color:var(--ok); font-weight:600}
 
   /* ---------- bloques de texto copiables ---------- */
-  .copiable{position:relative}
-  .copiable .accion{position:absolute; top:10px; right:10px}
+  .copiable{border:1px solid var(--borde); border-radius:12px; overflow:hidden; background:#120C0E}
+  .copiable .accion{position:static; display:flex; justify-content:flex-end; align-items:center;
+    padding:8px 10px; background:#1B1417; border-bottom:1px solid var(--borde)}
+  .copiable pre{border:0; border-radius:0; background:transparent; max-height:420px}
   .copiar{padding:6px 12px; font-size:12.5px; border-radius:9px}
   .copiar.hecho{background:rgba(110,231,168,.16); border-color:rgba(110,231,168,.5); color:var(--ok)}
   .aviso{display:flex; gap:12px; padding:14px 16px; border-radius:14px; font-size:14.5px;
