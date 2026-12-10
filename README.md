@@ -75,6 +75,7 @@ Todas las llamadas son `POST /api/rpc/<método>` con JSON en el cuerpo y respond
 | `accountsList` | Cuentas disponibles para pedidos y envíos. |
 | `inventoryData` | Pedidos, resumen, materiales y torre de envíos. |
 | `createCustomOrder`, `updateCustomOrder`, `deleteCustomOrder` | Alta, edición y borrado de pedidos. |
+| `updateOrdersState` | Cambia el estado de varios pedidos a la vez (valida estado e ids antes de escribir, en una sola transacción). |
 | `customOrderDetail`, `customOrderOptions` | Ficha del pedido y buscador para cotizar. |
 | `quotesData`, `quoteDetail`, `createQuote` | Cotizaciones. |
 | `addQuoteItem`, `saveQuote`, `sendQuote` | Partidas, descuento, envío y firma. |

@@ -515,6 +515,7 @@ const METHOD_RULES = {
   customOrderOptions: ['inventory'],
   createCustomOrder: ['inventory', 'edit'],
   updateCustomOrder: ['inventory', 'edit'],
+  updateOrdersState: ['inventory', 'edit'],
   deleteCustomOrder: ['inventory', 'delete'],
   uploadOrderFile: ['inventory', 'edit'],
   deleteOrderFile: ['inventory', 'delete'],

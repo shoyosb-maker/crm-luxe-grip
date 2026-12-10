@@ -1887,6 +1887,49 @@ input[type=range] { width: 100%; accent-color: var(--primary); }
 }
 .card.order-card { transition: border-color .2s; }
 .card.order-card:hover { border-color: rgba(var(--secondary-rgb), .35); }
+.card.order-card.picked, .card.order-mini.picked, .order-row-item.picked, tr.picked { border-color: rgba(var(--primary-rgb), .5); box-shadow: inset 0 0 0 1px rgba(var(--primary-rgb), .3); }
+tr.picked { background: rgba(var(--primary-rgb), .07); }
+/* Estado del pedido como menú desplegable, con los colores del semáforo. */
+.order-state-wrap { position: relative; display: inline-flex; align-items: center; flex: 0 0 auto; color: var(--on-variant); }
+.order-state-wrap.primary { color: var(--primary); }
+.order-state-wrap.secondary { color: var(--secondary); }
+.order-state-wrap.success { color: var(--tertiary); }
+.order-state-wrap.warn { color: var(--primary); }
+.order-state-wrap select {
+  -webkit-appearance: none; appearance: none; color: inherit;
+  font-family: var(--font-body); font-size: 10.5px; font-weight: 600; letter-spacing: .02em;
+  padding: 3px 18px 3px 8px; border-radius: 999px; cursor: pointer; max-width: 152px;
+  background: var(--high); border: 1px solid transparent; text-overflow: ellipsis;
+  transition: border-color .18s ease, filter .18s ease;
+}
+.order-state-wrap select:hover, .order-state-wrap select:focus-visible { border-color: rgba(255, 255, 255, .3); outline: none; }
+.order-state-wrap select option { background: #14181F; color: #F2F5FA; }
+.order-state-wrap::after {
+  content: ''; position: absolute; right: 7px; top: 50%; margin-top: -1px; pointer-events: none;
+  border-left: 3.5px solid transparent; border-right: 3.5px solid transparent; border-top: 4px solid currentColor;
+  opacity: .7;
+}
+.order-state-wrap.primary select { background: rgba(var(--primary-rgb), .16); }
+.order-state-wrap.secondary select { background: rgba(var(--secondary-rgb), .14); }
+.order-state-wrap.success select { background: rgba(var(--tertiary-rgb), .14); }
+.order-state-wrap.warn select { background: rgba(var(--primary-rgb), .14); }
+.order-check { width: 16px; height: 16px; flex: 0 0 auto; cursor: pointer; accent-color: var(--primary); margin: 0; }
+/* Barra de selección múltiple sobre la lista de pedidos. */
+.order-bulk {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 8px 13px; margin-bottom: 12px; border-radius: 999px;
+  background: var(--container); border: 1px solid var(--outline-variant);
+}
+.order-bulk.on { border-color: rgba(var(--primary-rgb), .4); background: rgba(var(--primary-rgb), .08); }
+.order-bulk-all { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--on-variant); cursor: pointer; flex: 0 0 auto; }
+.order-bulk.on .order-bulk-all { color: var(--on-surface); }
+.order-bulk-all input { width: 16px; height: 16px; accent-color: var(--primary); cursor: pointer; margin: 0; }
+.order-bulk-actions { display: contents; }
+.order-bulk-actions select {
+  width: 190px; flex: 0 0 auto;
+  padding: 5px 9px; border-radius: 999px; font-size: 11.5px; cursor: pointer;
+  background: var(--high); color: var(--on-surface); border: 1px solid var(--outline-variant);
+}
 .view-switch { display: inline-flex; align-items: center; gap: 2px; background: var(--container); border: 1px solid var(--outline-variant); border-radius: 999px; padding: 3px; }
 .view-switch button {
   display: inline-flex; align-items: center; gap: 4px;
@@ -1930,6 +1973,9 @@ input[type=range] { width: 100%; accent-color: var(--primary); }
 @media (max-width: 720px) {
   .order-grid { grid-template-columns: 1fr; }
   .order-mini-grid { grid-template-columns: 1fr; }
+  .order-bulk { border-radius: 16px; padding: 9px 12px; }
+  .order-bulk-actions { display: contents; }
+  .order-bulk-actions select { width: 100%; flex: 1 1 100%; }
   .view-switch button .label { display: none; }
   .view-switch button { padding: 6px 9px; }
   /* En el teléfono la lista deja solo las columnas que se pueden leer */
@@ -3688,7 +3734,7 @@ Object.assign(ROUTES, {
 var SERVER_METHODS = {
   bootstrap: 1, settingsData: 1, saveSettings: 1, accountsList: 1,
   inventoryData: 1, customOrderDetail: 1, customOrderOptions: 1,
-  createCustomOrder: 1, updateCustomOrder: 1, deleteCustomOrder: 1,
+  createCustomOrder: 1, updateCustomOrder: 1, updateOrdersState: 1, deleteCustomOrder: 1,
   realDashboardData: 1, realTeamData: 1, realMemberProfile: 1, realAudienceData: 1, realGlobalSearch: 1,
   assignableUsers: 1, updateAccountOwner: 1, demoData: 1, setAccountsDemo: 1,
   quotesData: 1, quoteDetail: 1, createQuote: 1, addQuoteItem: 1, saveQuote: 1, sendQuote: 1, deleteQuote: 1,
@@ -5608,7 +5654,9 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
         { type: 'steps', title: 'Mover el pedido en producción', items: [
           'Haz clic en la tarjeta para abrir la <b>ficha del pedido</b>.',
           'Revisa el material, el avance, el dinero (total, anticipo y saldo), el boceto y las notas internas.',
+          'Desde la propia tarjeta, en la lista, cambia el <b>desplegable del estado</b> (Recibido → Diseño → Aprobado → En producción → Listo → Enviado) sin abrir la ficha.',
           'Pulsa <b>Avanzar</b> o cambia el <b>Estado</b> en “Actualizar producción”: Recibido → Diseño → Aprobado → En producción → Listo → Enviado.',
+          'Para mover <b>varios a la vez</b>: marca las casillas de las tarjetas (o la casilla de arriba, que marca todos los visibles), elige el estado en la barra azul y pulsa <b>Aplicar</b>.',
           'Si el cliente cambia el diseño, usa <b>Reemplazar boceto</b> o <b>Quitar</b>; si cambia el material, corrígelo en “Actualizar producción”.',
           'Los pedidos se ordenan por fecha de entrega; los atrasados se marcan en rojo.',
           'Al llegar a <b>Listo</b> y si el pedido está ligado a una cuenta, usa <b>Despachar</b> para abrir la orden de envío con ese pedido ya agregado; al crear la guía el pedido pasa solo a Enviado.'
@@ -14940,7 +14988,13 @@ var qrcode = function() {
         activos: 0, enProduccion: 0, listos: 0, entregas7: 0, atrasados: 0, valor: 0, total: 0,
         conBoceto: 0, materiales: 0
       };
-      orderState = { q: '', estado: 'activos', view: loadViewMode() };
+      // Al volver a Pedidos se conservan el filtro y la búsqueda: mover varios
+      // pedidos seguidos no debería devolver la lista al principio.
+      orderState = {
+        q: orderState && orderState.q ? orderState.q : '',
+        estado: orderState && orderState.estado ? orderState.estado : 'activos',
+        view: loadViewMode()
+      };
       orderCache.orders = d.customOrders || [];
       orderCache.states = d.customStates || DEFAULT_ORDER_STATES;
       orderCache.priorities = d.customPriorities || ['Normal', 'Alta', 'Urgente'];
@@ -15012,7 +15066,7 @@ var qrcode = function() {
           '<div class="flex between wrap" style="gap:10px;margin-bottom:12px">' +
             '<div class="chip-toggle" id="order-filters" style="flex-wrap:wrap;max-width:100%">' + orderChips + '</div>' +
             '<div class="flex" style="gap:8px;flex-wrap:wrap;align-items:center">' +
-              '<input type="text" id="order-search" placeholder="Buscar pedido, cliente, producto o material…" style="min-width:220px;max-width:320px">' +
+              '<input type="text" id="order-search" value="' + App.esc(orderState.q) + '" placeholder="Buscar pedido, cliente, producto o material…" style="min-width:220px;max-width:320px">' +
               viewSwitchHtml('orders') +
               App.badge(custom.activos + ' activos', 'secondary', 'pending_actions') +
               App.badge(custom.conBoceto + ' con boceto', 'neutral', 'photo_library') +
@@ -15141,6 +15195,58 @@ var qrcode = function() {
     return 'neutral';
   }
 
+  /* Selección múltiple: ids marcados para cambiarles el estado de una vez. */
+  var orderPicked = {};
+
+  function canPick() { return !App.state.boot || App.can('edit'); }
+
+  function pickedIds() {
+    return Object.keys(orderPicked).filter(function (id) { return orderPicked[id]; });
+  }
+
+  function pickBox(o) {
+    if (!canPick()) return '';
+    return '<input type="checkbox" class="order-check" data-act="order-pick" data-id="' + App.esc(o.id) + '"' +
+      (orderPicked[o.id] ? ' checked' : '') + ' title="Seleccionar el pedido" aria-label="Seleccionar el pedido ' +
+      App.esc(o.numero) + '">';
+  }
+
+  function stateSelectHtml(o) {
+    if (!canPick()) return App.badge(o.estado, orderStateVariant(o.estado));
+    var opts = orderCache.states.map(function (st) {
+      return '<option value="' + App.esc(st) + '"' + (st === o.estado ? ' selected' : '') + '>' + App.esc(st) + '</option>';
+    }).join('');
+    return '<span class="order-state-wrap ' + orderStateVariant(o.estado) + '">' +
+      '<select data-act="order-state" data-id="' + App.esc(o.id) + '" title="Cambiar el estado del pedido" ' +
+        'aria-label="Estado del pedido ' + App.esc(o.numero) + '">' + opts + '</select></span>';
+  }
+
+  function bulkBarHtml(list) {
+    if (!canPick()) return '';
+    var ids = pickedIds();
+    var n = ids.length;
+    var todos = !!list.length && list.every(function (o) { return orderPicked[o.id]; });
+    var estados = orderCache.states.map(function (st) {
+      return '<option value="' + App.esc(st) + '">' + App.esc(st) + '</option>';
+    }).join('');
+    return '<div class="order-bulk' + (n ? ' on' : '') + '">' +
+        '<label class="order-bulk-all" title="Marcar todos los pedidos que se ven con el filtro actual">' +
+          '<input type="checkbox" data-act="order-pick-visible"' + (todos ? ' checked' : '') + '>' +
+          '<span>' + (n ? '<b>' + n + '</b> ' + (n === 1 ? 'seleccionado' : 'seleccionados') : 'Seleccionar varios') + '</span>' +
+        '</label>' +
+        (n
+          ? '<div class="order-bulk-actions">' +
+              '<select id="order-bulk-state" aria-label="Nuevo estado para los seleccionados">' +
+                '<option value="">Cambiar estado a…</option>' + estados + '</select>' +
+              '<button type="button" class="btn btn-primary btn-sm" data-act="order-bulk-apply">' +
+                App.icon('bolt') + 'Aplicar</button>' +
+              '<button type="button" class="btn btn-ghost btn-sm" data-act="order-bulk-clear">' +
+                App.icon('close') + 'Quitar</button>' +
+            '</div>'
+          : '<span class="xs muted">Marca las casillas para mover varios pedidos al mismo tiempo.</span>') +
+      '</div>';
+  }
+
   function orderCard(o) {
     var prioridadVariant = o.prioridad === 'Urgente' ? 'danger' : o.prioridad === 'Alta' ? 'warn' : 'neutral';
     var cerrado = o.estado === 'Enviado' || o.estado === 'Cancelado';
@@ -15154,12 +15260,13 @@ var qrcode = function() {
       ? '<img class="order-thumb" src="' + App.esc(o.imagen) + '" alt="Boceto de ' + App.esc(o.producto) + '" loading="lazy">'
       : '<div class="order-thumb no-img">' + App.icon('draw') + '</div>';
     var next = nextOrderState(o.estado);
-    return '<div class="card order-card" data-act="custom-order-open" data-id="' + App.esc(o.id) + '" title="Abrir ficha del pedido">' +
+    return '<div class="card order-card' + (orderPicked[o.id] ? ' picked' : '') + '" data-act="custom-order-open" data-id="' + App.esc(o.id) + '" title="Abrir ficha del pedido">' +
         '<div class="order-card-top">' + thumb +
           '<div class="grow" style="min-width:0">' +
             '<div class="flex between" style="gap:8px;margin-bottom:3px">' +
-              '<span class="mono xs muted">' + App.esc(o.numero) + '</span>' +
-              App.badge(o.estado, orderStateVariant(o.estado)) +
+              '<span class="flex" style="gap:6px;align-items:center;min-width:0">' + pickBox(o) +
+                '<span class="mono xs muted">' + App.esc(o.numero) + '</span></span>' +
+              stateSelectHtml(o) +
             '</div>' +
             '<div class="small strong truncate">' + App.esc(o.producto) + '</div>' +
             '<div class="xs muted truncate">' + App.esc(o.cuenta || 'Cliente sin cuenta') +
@@ -15195,10 +15302,11 @@ var qrcode = function() {
     var entrega = o.atrasado
       ? App.badge('Atrasado', 'danger', 'warning')
       : (o.fecha_compromiso ? '<span class="xs muted flex" style="gap:3px">' + App.icon('event') + App.dateShort(o.fecha_compromiso) + '</span>' : '');
-    return '<div class="card order-mini" data-act="custom-order-open" data-id="' + App.esc(o.id) + '" title="Abrir ficha del pedido">' +
+    return '<div class="card order-mini' + (orderPicked[o.id] ? ' picked' : '') + '" data-act="custom-order-open" data-id="' + App.esc(o.id) + '" title="Abrir ficha del pedido">' +
         '<div class="order-mini-head">' +
-          '<span class="mono xs muted">' + App.esc(o.numero) + '</span>' +
-          App.badge(o.estado, orderStateVariant(o.estado)) +
+          '<span class="flex" style="gap:6px;align-items:center;min-width:0">' + pickBox(o) +
+            '<span class="mono xs muted">' + App.esc(o.numero) + '</span></span>' +
+          stateSelectHtml(o) +
         '</div>' +
         '<div class="small strong truncate">' + App.esc(o.producto) + '</div>' +
         '<div class="xs muted truncate">' + App.esc(o.cuenta || 'Cliente sin cuenta') + '</div>' +
@@ -15214,8 +15322,9 @@ var qrcode = function() {
 
   function orderListHtml(list) {
     var rows = list.map(function (o) {
-      return '<tr data-act="custom-order-open" data-id="' + App.esc(o.id) + '" title="Abrir ficha del pedido">' +
-        '<td class="mono xs">' + App.esc(o.numero) + '</td>' +
+      return '<tr class="' + (orderPicked[o.id] ? 'picked' : '') + '" data-act="custom-order-open" data-id="' + App.esc(o.id) + '" title="Abrir ficha del pedido">' +
+        '<td class="mono xs"><span class="flex" style="gap:6px;align-items:center">' + pickBox(o) +
+          App.esc(o.numero) + '</span></td>' +
         '<td class="col-prod"><div class="small strong truncate">' + App.esc(o.producto) + '</div>' +
           (o.detalle ? '<div class="xs muted truncate">' + App.esc(o.detalle) + '</div>' : '') + '</td>' +
         '<td class="col-cli"><div class="small truncate">' + App.esc(o.cuenta || '—') + '</div>' +
@@ -15223,7 +15332,7 @@ var qrcode = function() {
         '<td class="xs">' + App.esc(o.material || '—') + '</td>' +
         '<td class="mono right">' + o.cantidad + '</td>' +
         '<td class="mono right">' + App.money(o.total) + '</td>' +
-        '<td>' + App.badge(o.estado, orderStateVariant(o.estado)) + '</td>' +
+        '<td>' + stateSelectHtml(o) + '</td>' +
         '<td class="xs nowrap">' + (o.fecha_compromiso ? App.dateShort(o.fecha_compromiso) : '—') +
           (o.atrasado ? ' ' + App.badge('Atrasado', 'danger') : '') + '</td>' +
         '<td class="xs">' + App.esc(o.prioridad || '') + '</td>' +
@@ -15307,11 +15416,12 @@ var qrcode = function() {
 
   function orderRowsHtml(list) {
     return '<div class="order-rows">' + list.map(function (o) {
-      return '<div class="order-row-item" data-act="custom-order-open" data-id="' + App.esc(o.id) + '" title="Abrir ficha del pedido">' +
+      return '<div class="order-row-item' + (orderPicked[o.id] ? ' picked' : '') + '" data-act="custom-order-open" data-id="' + App.esc(o.id) + '" title="Abrir ficha del pedido">' +
           '<div class="order-row-main">' +
             '<div class="flex between" style="gap:8px;margin-bottom:2px">' +
-              '<span class="mono xs muted">' + App.esc(o.numero) + '</span>' +
-              App.badge(o.estado, orderStateVariant(o.estado)) +
+              '<span class="flex" style="gap:6px;align-items:center;min-width:0">' + pickBox(o) +
+                '<span class="mono xs muted">' + App.esc(o.numero) + '</span></span>' +
+              stateSelectHtml(o) +
             '</div>' +
             '<div class="small strong truncate">' + App.esc(o.producto) + '</div>' +
             '<div class="xs muted truncate">' + App.esc(o.cuenta || 'Cliente sin cuenta') +
@@ -15371,10 +15481,11 @@ var qrcode = function() {
       }
       return '<div class="empty">' + App.icon('search_off') + 'Sin pedidos con ese filtro</div>';
     }
-    if (orderState.view === 'cards') return '<div class="order-grid">' + list.map(orderCard).join('') + '</div>';
-    if (orderState.view === 'mini') return '<div class="order-mini-grid">' + list.map(orderMiniCard).join('') + '</div>';
-    if (orderState.view === 'list') return isNarrow() ? orderRowsHtml(list) : orderListHtml(list);
-    return '<div class="order-full">' + list.map(orderCard).join('') + '</div>';
+    var barra = bulkBarHtml(list);
+    if (orderState.view === 'cards') return barra + '<div class="order-grid">' + list.map(orderCard).join('') + '</div>';
+    if (orderState.view === 'mini') return barra + '<div class="order-mini-grid">' + list.map(orderMiniCard).join('') + '</div>';
+    if (orderState.view === 'list') return barra + (isNarrow() ? orderRowsHtml(list) : orderListHtml(list));
+    return barra + '<div class="order-full">' + list.map(orderCard).join('') + '</div>';
   }
 
   function renderOrders() {
@@ -15651,6 +15762,64 @@ var qrcode = function() {
       var modalOpen = !!document.getElementById('modal-root').innerHTML;
       App.render();
       if (modalOpen) openCustomOrder(id);
+    }).catch(function (err) {
+      el.disabled = false;
+      App.toast(err.message, 'err');
+    });
+  });
+
+  /* Estado elegido en el desplegable de una tarjeta. */
+  App.on('order-state', function (el) {
+    var id = el.getAttribute('data-id');
+    var estado = el.value;
+    if (!id || !estado) return;
+    var antes = (orderCache.orders.filter(function (o) { return o.id === id; })[0] || {}).estado;
+    if (antes === estado) return;
+    el.disabled = true;
+    return App.api('updateCustomOrder', { id: id, estado: estado }).then(function (res) {
+      App.toast('Pedido ' + res.order.numero + ' → ' + estado, 'ok');
+      App.render();
+    }).catch(function (err) {
+      el.disabled = false;
+      if (antes) el.value = antes;
+      App.toast(err.message, 'err');
+    });
+  });
+
+  App.on('order-pick', function (el) {
+    var id = el.getAttribute('data-id');
+    if (!id) return;
+    if (el.checked) orderPicked[id] = true; else delete orderPicked[id];
+    renderOrders();
+  });
+
+  App.on('order-pick-visible', function (el) {
+    var visibles = filterOrders();
+    if (el.checked) visibles.forEach(function (o) { orderPicked[o.id] = true; });
+    else orderPicked = {};
+    renderOrders();
+  });
+
+  App.on('order-bulk-clear', function () {
+    orderPicked = {};
+    renderOrders();
+  });
+
+  App.on('order-bulk-apply', function (el) {
+    var select = document.getElementById('order-bulk-state');
+    var estado = select ? select.value : '';
+    var ids = pickedIds();
+    if (!ids.length) { App.toast('Marca al menos un pedido', 'warn'); return; }
+    if (!estado) {
+      App.toast('Elige el estado al que quieres mover los pedidos', 'warn');
+      if (select) select.focus();
+      return;
+    }
+    el.disabled = true;
+    return App.api('updateOrdersState', { ids: ids, estado: estado }).then(function (res) {
+      orderPicked = {};
+      App.toast(res.updated + (res.updated === 1 ? ' pedido movido a ' : ' pedidos movidos a ') + estado, 'ok');
+      App.render();
     }).catch(function (err) {
       el.disabled = false;
       App.toast(err.message, 'err');

@@ -1333,6 +1333,27 @@ function updateCustomOrder(payload) {
   return { ok: true, order: orderView(findOrder(p.id)), warning: '' };
 }
 
+/* Varios pedidos al mismo estado: se valida todo antes de escribir nada. */
+function updateOrdersState(payload) {
+  const p = payload || {};
+  const estado = String(p.estado || '');
+  if (!CUSTOM_ORDER_STATES.includes(estado)) throw new Error('Estado de pedido no válido');
+  const ids = (Array.isArray(p.ids) ? p.ids : []).map((id) => String(id || '')).filter(Boolean);
+  if (!ids.length) throw new Error('Selecciona al menos un pedido');
+  ids.forEach((id) => envRow('custom_orders', id, 'Pedido'));
+  const ts = nowIso();
+  const run = db.prepare('UPDATE custom_orders SET estado = ?, updated_at = ? WHERE id = ?');
+  db.exec('BEGIN');
+  try {
+    ids.forEach((id) => run.run(estado, ts, id));
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+  return { ok: true, estado, updated: ids.length, ids };
+}
+
 function deleteCustomOrder(payload) {
   const id = String((payload && payload.id) || '');
   const row = envRow('custom_orders', id, 'Pedido');
@@ -7527,6 +7548,7 @@ module.exports = {
   customOrderOptions,
   createCustomOrder,
   updateCustomOrder,
+  updateOrdersState,
   deleteCustomOrder,
   quotesData,
   quoteDetail,
