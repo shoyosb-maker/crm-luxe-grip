@@ -3755,7 +3755,7 @@ var SERVER_METHODS = {
   aiExtractDocument: 1, aiUsageData: 1, aiSaveLimit: 1,
   statesData: 1, saveState: 1, uploadOrderFile: 1, deleteOrderFile: 1,
   createAttachment: 1, deleteAttachment: 1, attachmentsFor: 1,
-  webhookInfo: 1, webhookSelfTest: 1, clearWebhookEvents: 1, metaTestConnection: 1,
+  webhookInfo: 1, webhookSelfTest: 1, clearWebhookEvents: 1, metaTestConnection: 1, waEmbeddedSignup: 1,
   setOperationMode: 1, createAccount: 1, accountDetail: 1,
   aiConfig: 1, aiAgent: 1, aiTest: 1, aiSaveConfig: 1,
   emailData: 1, emailConfig: 1, emailSaveConfig: 1, emailTest: 1, emailSend: 1, emailDraft: 1,
@@ -18898,6 +18898,26 @@ var qrcode = function() {
         return App.badge(c[0] + (c[1] ? ' ✓' : ' · sin token'), c[1] ? 'success' : 'neutral', c[2]);
       }).join('');
 
+      /* Estado del canal de coexistencia de WhatsApp (Embedded Signup). */
+      var coexConectado = Boolean(s.wa_coex_status);
+      var coexBadge = App.badge(coexConectado ? 'Coexistencia conectada' : 'WhatsApp sin conectar',
+        coexConectado ? 'success' : 'neutral', 'forum');
+      var coexEstado = '';
+      if (coexConectado) {
+        var stCoex = {};
+        try { stCoex = JSON.parse(s.wa_coex_status || '{}'); } catch (errCoex) { stCoex = {}; }
+        var bloqueosCoex = Array.isArray(stCoex.bloqueos) ? stCoex.bloqueos : [];
+        coexEstado = '<b>Cuenta ' + App.esc(s.wa_waba_id) + '</b>' +
+          (stCoex.nombre ? ' · ' + App.esc(stCoex.nombre) : '') +
+          (stCoex.telefono ? ' · número ' + App.esc(stCoex.telefono) : '') +
+          (stCoex.suscrita ? ' · suscrita a la app' : ' · sin suscribir') +
+          (bloqueosCoex.length
+            ? '<br><b>Meta la marca con bloqueos:</b> ' + bloqueosCoex.map(function (b) {
+                return App.esc(String(b.codigo || '')) + ' ' + App.esc(String(b.detalle || ''));
+              }).join(' | ')
+            : '');
+      }
+
       /* Botón que abre una guía de conexión (no cuelga de una ruta). */
       function guideBtn(topic, label) {
         return '<button type="button" class="btn btn-ghost btn-sm" data-act="open-guide-topic" data-topic="' + topic + '" style="margin-bottom:12px">' +
@@ -19117,6 +19137,28 @@ var qrcode = function() {
                 '<div>Los mensajes entrantes llegan solos por el webhook. La URL para pegarla en Meta está en Conversaciones → Webhook.</div></div>' +
               '<div class="banner info" style="margin-top:8px">' + App.icon('auto_awesome') +
                 '<div>Solo los números de esa lista pueden darle órdenes al agente por WhatsApp. Cualquier otro número entra como conversación normal y no toca el CRM.</div></div>' +
+            '</div>' +
+
+            '<div class="card">' +
+              '<div class="card-head" style="margin-bottom:12px"><div><h3 class="card-title">Conectar WhatsApp Business (coexistencia)</h3>' +
+                '<p class="card-sub">Tu WhatsApp Business actual y la API al mismo tiempo, sin borrar el historial</p></div>' +
+                '<div class="flex" style="gap:6px;flex-wrap:wrap">' + coexBadge + '</div></div>' +
+              (coexEstado
+                ? '<div class="banner good" style="margin-bottom:12px">' + App.icon('check_circle') + '<div>' + coexEstado + '</div></div>'
+                : '<div class="banner warn" style="margin-bottom:12px">' + App.icon('info') +
+                  '<div>Este botón se activa cuando la app es <b>Tech Provider</b> en Meta (exige verificación de negocio y App Review de ' +
+                  '<code>whatsapp_business_messaging</code> y <code>whatsapp_business_management</code>). Mientras tanto, los campos de arriba siguen funcionando igual.</div></div>') +
+              '<div class="flex-col" style="gap:12px">' +
+                field('WhatsApp Business Account ID (WABA)', 'wa_waba_id', s.wa_waba_id, 'text', 'placeholder="Ej. 1154391600909550"',
+                  'Se ve en Meta → WhatsApp → Configuración de la API. Con este ID, "Probar conexión real" también revisa la salud de la cuenta y sus bloqueos.') +
+                field('Configuration ID de Facebook Login for Business', 'wa_es_config_id', s.wa_es_config_id, 'text', 'placeholder="Ej. 1234567890123456"',
+                  'Meta → Inicio de sesión con Facebook para empresas → Configuraciones. Debe incluir el producto WhatsApp con la opción de app de WhatsApp Business.') +
+              '</div>' +
+              '<div class="flex" style="gap:8px;flex-wrap:wrap;margin-top:12px">' +
+                '<button type="button" class="btn btn-primary btn-sm" data-act="wa-coex-connect">' +
+                  App.icon('link') + 'Conectar WhatsApp Business</button>' +
+              '</div>' +
+              '<div id="wa-coex-out" class="xs muted" style="margin-top:10px"></div>' +
             '</div>' +
 
             '<div class="card">' +
@@ -19515,6 +19557,120 @@ var qrcode = function() {
 
   App.on('meta-conexion-guia', function () {
     if (typeof App.openGuideTopic === 'function') App.openGuideTopic('conexionMeta');
+  });
+
+  /* ---------- Coexistencia de WhatsApp (Embedded Signup v4) ---------- */
+  var waEsDatos = { waba_id: '', phone_number_id: '', event: '' };
+
+  function cargarSdkFacebook(appId) {
+    return new Promise(function (resolve, reject) {
+      if (window.FB && window.FB.login) return resolve(window.FB);
+      window.fbAsyncInit = function () {
+        window.FB.init({ appId: appId, autoLogAppEvents: true, xfbml: false, version: 'v21.0' });
+        resolve(window.FB);
+      };
+      if (document.getElementById('facebook-jssdk')) return;
+      var js = document.createElement('script');
+      js.id = 'facebook-jssdk';
+      js.src = 'https://connect.facebook.net/es_ES/sdk.js';
+      js.async = true;
+      js.defer = true;
+      js.onerror = function () {
+        reject(new Error('No se pudo cargar el SDK de Facebook. Revisa la conexión o desactiva bloqueadores de scripts.'));
+      };
+      document.body.appendChild(js);
+    });
+  }
+
+  window.addEventListener('message', function (ev) {
+    if (!ev || !ev.data || typeof ev.data !== 'string') return;
+    var payload;
+    try { payload = JSON.parse(ev.data); } catch (e) { return; }
+    if (payload.type !== 'WA_EMBEDDED_SIGNUP') return;
+    var d = payload.data || {};
+    if (d.waba_id) waEsDatos.waba_id = String(d.waba_id);
+    if (d.phone_number_id) waEsDatos.phone_number_id = String(d.phone_number_id);
+    if (d.event) waEsDatos.event = String(d.event);
+    if (d.event === 'ERROR') {
+      App.toast('Meta reportó un error en el flujo: ' + (d.error_message || 'sin detalle'), 'err', 9000);
+    }
+  });
+
+  App.on('wa-coex-connect', function (el) {
+    var entrada = document.querySelector('[name="wa_es_config_id"]');
+    var cfg = entrada ? String(entrada.value || '').trim() : '';
+    if (!cfg) {
+      App.toast('Falta el Configuration ID de Facebook Login for Business (Meta → Inicio de sesión con Facebook para empresas → Configuraciones).', 'warn', 10000);
+      return;
+    }
+    var ajustes = (App.state.boot && App.state.boot.settings) || {};
+    var appId = String(ajustes.meta_app_id || '').trim();
+    if (!appId) {
+      App.toast('Falta el App ID en Ajustes → Mensajería Meta.', 'err', 9000);
+      return;
+    }
+
+    var original = el.innerHTML;
+    el.disabled = true;
+    el.innerHTML = App.icon('progress_activity') + 'Abriendo Meta…';
+    waEsDatos = { waba_id: '', phone_number_id: '', event: '' };
+
+    cargarSdkFacebook(appId).then(function (FB) {
+      return new Promise(function (resolve, reject) {
+        FB.login(function (respuesta) {
+          if (!respuesta || !respuesta.authResponse || !respuesta.authResponse.code) {
+            reject(new Error('No se completó la autorización en Meta.'));
+            return;
+          }
+          resolve(respuesta.authResponse.code);
+        }, {
+          config_id: cfg,
+          response_type: 'code',
+          override_default_response_type: true,
+          extras: {
+            feature: 'whatsapp_embedded_signup',
+            version: 'v4',
+            sessionInfoVersion: '3',
+            setup: {}
+          }
+        });
+      });
+    }).then(function (code) {
+      el.innerHTML = App.icon('progress_activity') + 'Guardando…';
+      return App.api('waEmbeddedSignup', {
+        code: code,
+        config_id: cfg,
+        waba_id: waEsDatos.waba_id,
+        phone_number_id: waEsDatos.phone_number_id
+      });
+    }).then(function (res) {
+      el.disabled = false;
+      el.innerHTML = original;
+      var lineas = [
+        'Cuenta: ' + (res.waba || '—') + (res.cuenta && res.cuenta.name ? ' · ' + res.cuenta.name : ''),
+        'Número: ' + (res.telefono ? (res.telefono.display_phone_number || '') + ' (' + res.telefono.id + ')' : 'ninguno disponible'),
+        'Suscripción a la app: ' + (res.suscrita ? 'OK' : 'falló' + (res.suscripcionError ? ' · ' + res.suscripcionError : ''))
+      ];
+      if (res.bloqueos && res.bloqueos.length) {
+        lineas.push('Bloqueos de Meta: ' + res.bloqueos.map(function (b) {
+          return b.codigo + ' · ' + b.detalle;
+        }).join(' | '));
+      }
+      var salida = document.getElementById('wa-coex-out');
+      if (salida) {
+        salida.innerHTML = lineas.map(function (l) { return '<div>' + App.esc(l) + '</div>'; }).join('');
+      }
+      App.toast(res.ok ? 'WhatsApp Business conectado' : 'La conexión quedó incompleta: revisa el detalle',
+        res.ok ? 'ok' : 'warn', 9000);
+      return App.api('bootstrap').then(function (boot) {
+        App.state.boot = boot;
+        App.render();
+      });
+    }).catch(function (err) {
+      el.disabled = false;
+      el.innerHTML = original;
+      App.toast(err.message || 'No se pudo conectar WhatsApp Business', 'err', 9000);
+    });
   });
 
   /* Una sola acción para todas las guías de conexión (Ajustes). */

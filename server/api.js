@@ -623,6 +623,9 @@ function publicSettings() {
     ig_token: s.ig_token || '',
     wa_phone_id: waPhoneId(s),
     wa_token: s.wa_token || '',
+    wa_waba_id: s.wa_waba_id || '',
+    wa_es_config_id: s.wa_es_config_id || '',
+    wa_coex_status: s.wa_coex_status || '',
     wa_command_phones: s.wa_command_phones || '',
     email_from: s.email_from || '',
     email_from_name: s.email_from_name || s.sender_name || '',
@@ -3003,6 +3006,7 @@ const SETTING_KEYS = new Set([
   'daily_cap', 'batch_size', 'inbox_label', 'sender_name', 'meta_q4', 'default_zip', 'usps_api_key',
   'meta_app_id', 'meta_verify_token', 'meta_app_secret', 'meta_page_id', 'meta_page_token',
   'ig_account_id', 'ig_token', 'wa_phone_id', 'wa_token', 'wa_command_phones',
+  'wa_waba_id', 'wa_es_config_id', 'wa_coex_status',
   'email_from', 'email_from_name', 'email_user', 'email_host', 'email_port', 'email_reply_to',
   'ship_from_name', 'ship_from_line1', 'ship_from_city', 'ship_from_phone', 'ship_from_email',
   'ai_provider', 'ai_api_key', 'ai_key_deepseek', 'ai_key_openai', 'ai_key_anthropic', 'ai_key_kimi', 'ai_key_qwen',
@@ -5105,6 +5109,29 @@ async function metaTestConnection(payload) {
       } else {
         checks.push(metaCheck('Número', false, num.error));
       }
+      // Salud de la cuenta (WABA): es lo que dice si Meta deja enviar o no.
+      const wabaId = String(s.wa_waba_id || '').trim();
+      if (wabaId) {
+        const waba = await graphGet('/' + encodeURIComponent(wabaId), token, {
+          fields: 'id,name,account_review_status,messaging_limit_tier,health_status'
+        });
+        if (waba.ok) {
+          const salud = waba.data.health_status || {};
+          const entidades = Array.isArray(salud.entities) ? salud.entities : [];
+          const bloqueadas = entidades.filter((e) => e.can_send_message && e.can_send_message !== 'AVAILABLE');
+          const errores = bloqueadas.flatMap((e) => (e.errors || []).map((x) =>
+            (e.entity_type || '') + ' · ' + (x.error_description || x.error_code)));
+          checks.push(metaCheck('Cuenta de WhatsApp', bloqueadas.length === 0,
+            bloqueadas.length
+              ? 'Meta marca bloqueos: ' + errores.slice(0, 3).join(' | ')
+              : 'Sin bloqueos' +
+                (waba.data.messaging_limit_tier ? ' · límite ' + waba.data.messaging_limit_tier : '') +
+                (waba.data.account_review_status ? ' · revisión ' + waba.data.account_review_status : ''),
+            false));
+        } else {
+          checks.push(metaCheck('Cuenta de WhatsApp', false, waba.error, true));
+        }
+      }
     }
     canales.push({
       key: 'whatsapp', label: 'WhatsApp', cuenta: phoneId,
@@ -5278,6 +5305,150 @@ async function metaTestConnection(payload) {
     esperado,
     webhook: { ok: webhookOk, checks: webhookChecks, suscripciones },
     canales
+  };
+}
+
+/** POST a Graph con cuerpo JSON (el CRM solo necesitaba GET hasta ahora). */
+async function graphPost(path, token, body) {
+  const url = new URL(META_GRAPH + path);
+  if (token) url.searchParams.set('access_token', token);
+  let res;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body || {}),
+      signal: AbortSignal.timeout(15000)
+    });
+  } catch (err) {
+    return { ok: false, error: 'No se pudo llegar a graph.facebook.com: ' + String((err && err.message) || err) };
+  }
+  const raw = await res.text();
+  let data = null;
+  try { data = raw ? JSON.parse(raw) : null; } catch (e) { data = null; }
+  if (!res.ok) {
+    const e = (data && data.error) || {};
+    return { ok: false, status: res.status, code: Number(e.code) || 0, subcode: Number(e.error_subcode) || 0, error: metaErrorText(e, res.status) };
+  }
+  return { ok: true, data: data || {} };
+}
+
+/**
+ * Conexión de WhatsApp Business con coexistencia (Embedded Signup v4).
+ * El navegador hace el flujo y devuelve un `code`; aquí se canjea por token,
+ * se suscribe la cuenta a la app y se guardan los identificadores.
+ */
+async function waEmbeddedSignup(payload, session) {
+  const p = payload || {};
+  const s = rawSettings();
+  const appId = String(s.meta_app_id || '').trim();
+  const appSecret = String(s.meta_app_secret || '').trim();
+  const code = String(p.code || '').trim();
+
+  if (!appId || !appSecret) {
+    return {
+      ok: false,
+      error: 'Falta el App ID y el App Secret en Ajustes: el canje del código lo hace el servidor con esas credenciales.'
+    };
+  }
+  if (!code) {
+    return { ok: false, error: 'Meta no devolvió el código de autorización. Vuelve a abrir el flujo de conexión.' };
+  }
+
+  const canje = await graphGet('/oauth/access_token', '', {
+    client_id: appId,
+    client_secret: appSecret,
+    code
+  });
+  if (!canje.ok || !canje.data.access_token) {
+    return { ok: false, error: 'No se pudo canjear el código: ' + (canje.error || 'Meta no devolvió token.') };
+  }
+  let token = String(canje.data.access_token);
+  let expira = Number(canje.data.expires_in) || 0;
+
+  // Si Meta permite extenderlo, se guarda el de mayor duración.
+  const largo = await graphGet('/oauth/access_token', '', {
+    grant_type: 'fb_exchange_token',
+    client_id: appId,
+    client_secret: appSecret,
+    fb_exchange_token: token
+  });
+  if (largo.ok && largo.data.access_token) {
+    token = String(largo.data.access_token);
+    expira = Number(largo.data.expires_in) || expira;
+  }
+
+  // Cuenta de WhatsApp: la que devolvió el flujo o la primera que vea el token.
+  let wabaId = String(p.waba_id || '').trim();
+  if (!wabaId) {
+    const lista = await graphGet('/me/assigned_whatsapp_business_accounts', token, { fields: 'id,name' });
+    const primera = (lista.ok && Array.isArray(lista.data.data) && lista.data.data[0]) || null;
+    if (primera) wabaId = String(primera.id || '');
+  }
+  if (!wabaId) {
+    return {
+      ok: false,
+      error: 'Se autorizó la app pero no se pudo identificar la cuenta de WhatsApp. Revisa en Meta → WhatsApp que la cuenta exista y esté compartida con la app.'
+    };
+  }
+
+  const cuenta = await graphGet('/' + encodeURIComponent(wabaId), token, {
+    fields: 'id,name,account_review_status,messaging_limit_tier,health_status'
+  });
+  const numeros = await graphGet('/' + encodeURIComponent(wabaId) + '/phone_numbers', token, {
+    fields: 'id,display_phone_number,verified_name,quality_rating,status,name_status'
+  });
+  const listaNumeros = (numeros.ok && Array.isArray(numeros.data.data)) ? numeros.data.data : [];
+  const pedido = String(p.phone_number_id || '').trim();
+  const elegido = listaNumeros.find((n) => String(n.id) === pedido) || listaNumeros[0] || null;
+
+  const suscripcion = await graphPost('/' + encodeURIComponent(wabaId) + '/subscribed_apps', token, {});
+  const salud = (cuenta.ok && cuenta.data.health_status) || null;
+  const bloqueos = salud && Array.isArray(salud.entities)
+    ? salud.entities
+      .filter((e) => e.can_send_message && e.can_send_message !== 'AVAILABLE')
+      .flatMap((e) => (e.errors || []).map((x) => ({
+        entidad: e.entity_type,
+        codigo: x.error_code,
+        detalle: x.error_description,
+        solucion: x.possible_solution || ''
+      })))
+    : [];
+
+  const estado = {
+    cuando: nowIso(),
+    waba: wabaId,
+    nombre: cuenta.ok ? (cuenta.data.name || '') : '',
+    numeros: listaNumeros.length,
+    telefono: elegido ? (elegido.display_phone_number || '') : '',
+    suscrita: suscripcion.ok,
+    expira,
+    salud: salud ? String(salud.can_send_message || '') : '',
+    bloqueos
+  };
+
+  saveSettings({
+    wa_waba_id: wabaId,
+    wa_token: token,
+    wa_phone_id: elegido ? String(elegido.id) : String(s.wa_phone_id || ''),
+    wa_coex_status: JSON.stringify(estado)
+  });
+  ops.logAudit(session && session.user, 'conectar', 'whatsapp_coex', '', wabaId);
+
+  return {
+    ok: Boolean(elegido) && suscripcion.ok,
+    waba: wabaId,
+    cuenta: cuenta.ok ? cuenta.data : null,
+    numeros: listaNumeros,
+    telefono: elegido,
+    suscrita: suscripcion.ok,
+    suscripcionError: suscripcion.ok ? '' : suscripcion.error,
+    expira,
+    salud,
+    bloqueos,
+    nota: bloqueos.length
+      ? 'La cuenta quedó conectada, pero Meta la marca con bloqueos para conversaciones iniciadas por el negocio.'
+      : ''
   };
 }
 
@@ -8139,6 +8310,7 @@ module.exports = {
   clearWebhookEvents,
   chatsWebhookInfo,
   metaTestConnection,
+  waEmbeddedSignup,
   deliverChatMessage,
   usersData,
   createUser,

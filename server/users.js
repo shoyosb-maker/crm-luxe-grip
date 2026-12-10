@@ -632,6 +632,7 @@ const METHOD_RULES = {
 
   chatsWebhookInfo: ['chats'],
   metaTestConnection: { any: ['integrations', 'settings'] },
+  waEmbeddedSignup: { any: ['integrations', 'settings'] },
   deliverChatMessage: ['chats', 'edit']
 };
 
