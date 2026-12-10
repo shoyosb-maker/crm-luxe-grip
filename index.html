@@ -5742,6 +5742,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
           ['Estado', 'Abierto (en curso), Pendiente (esperando) o Cerrado (atendido).']
         ] },
         { type: 'note', text: 'Los mensajes entrantes se guardan solos; la lista se actualiza cada 20 segundos y con el botón <b>Actualizar</b>.' },
+        { type: 'note', text: 'Mientras la app de Meta esté <b>sin publicar</b> (modo desarrollo), Meta solo entrega los mensajes de las personas que tienen un rol en la app (administrador, desarrollador o tester). Los mensajes de clientes reales empiezan a llegar cuando la app se publica y el permiso <code>pages_messaging</code> queda en acceso avanzado.' },
         { type: 'tip', text: 'Si un hilo no reconoce al cliente, usa el selector <b>Cuenta</b> para vincularlo: desde ahí ya aparece en su Cuenta 360°.' }
       ],
       quick: [{ route: 'settings', label: 'Cargar tokens' }, { route: 'pipeline', label: 'Ir a Pipeline' }]
@@ -5967,6 +5968,12 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
         { type: 'warn', text: '<b>Modo simulación vs. modo real.</b> En simulación los eventos se guardan como prueba y ' +
           '<b>no sale ningún mensaje</b> a Meta. Para hablar con clientes de verdad hay que pasar a modo real en ' +
           'Ajustes → Modo de operación.' },
+
+        { type: 'warn', text: '<b>App sin publicar = solo tu equipo.</b> Mientras la app de Meta esté en modo desarrollo, ' +
+          'Meta solo entrega los mensajes de quien tenga un rol en la app (administrador, desarrollador o tester): tus ' +
+          'propias cuentas sí funcionan y los clientes no. Para recibir de cualquier persona hay que publicar la app y ' +
+          'pedir el acceso avanzado del permiso <code>pages_messaging</code> (Revisión de la app). Es un trámite de Meta, ' +
+          'no del CRM.' },
 
         { type: 'terms', title: 'Errores típicos y qué significan', items: [
           ['Código 190 · Invalid OAuth access token', 'El token está mal copiado, es de otra app o caducó. Genera uno nuevo y guárdalo.'],
