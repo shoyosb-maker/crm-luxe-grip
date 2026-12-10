@@ -204,6 +204,7 @@
     <a href="#reglas">6 · Reglas de uso</a>
     <a href="#despues">7 · Después de aprobar</a>
     <a href="#tecnico">8 · Verificación técnica</a>
+    <a href="#whatsapp">9 · WhatsApp Business</a>
   </div>
 </nav>
 
@@ -608,10 +609,97 @@ staff.</code></pre>
   </div>
 </section>
 
+<!-- ============ 9 ============ -->
+<section id="whatsapp">
+  <h2><span class="num">9</span> WhatsApp Business con coexistencia</h2>
+  <p class="lead">La coexistencia permite que el <b>mismo número</b> siga funcionando en la app de
+  WhatsApp Business <b>y</b> conectado a la Cloud API al mismo tiempo, con el historial sincronizado.
+  Es la única ruta que <b>no borra</b> los chats del teléfono.</p>
+
+  <div class="grid g2">
+    <div class="card ok">
+      <h4>✅ Con coexistencia</h4>
+      <p>El equipo responde desde el teléfono como siempre y, al mismo tiempo, el CRM recibe y responde.
+      Los mensajes enviados desde la app aparecen en el CRM como <code>smb_message_echoes</code>.</p>
+    </div>
+    <div class="card mal">
+      <h4>🚫 Sin coexistencia (migración)</h4>
+      <p>Hay que <b>eliminar la cuenta de WhatsApp Business del teléfono</b>. El historial no se importa a
+      la API y el número deja de funcionar en la app: solo se atiende desde el CRM.</p>
+    </div>
+  </div>
+
+  <h3>Requisitos (los pone Meta, no el CRM)</h3>
+  <div class="tabla-envoltura">
+    <table>
+      <thead><tr><th style="width:34%">Requisito</th><th>Detalle</th></tr></thead>
+      <tbody>
+        <tr><td><b>Business verificado</b></td><td>La verificación de negocio debe estar aprobada <b>antes</b> de pedir Tech Provider.</td></tr>
+        <tr><td><b>Ser Tech Provider o Solution Partner</b></td><td>Sin esto, Meta no habilita la coexistencia. Se pide en el panel: WhatsApp → <i>Convertirse en proveedor de tecnología</i>.</td></tr>
+        <tr><td><b>App Review de Tech Provider</b></td><td>Acceso avanzado de <code>whatsapp_business_messaging</code> y <code>whatsapp_business_management</code>. Pide 2 videos: enviar un mensaje y crear una plantilla (sirve grabar la consola del API Setup y WhatsApp Manager).</td></tr>
+        <tr><td><b>App de WhatsApp Business 2.24.17+</b></td><td>Instalada y activa en el número que se va a conectar.</td></tr>
+        <tr><td><b>Webhook operativo</b></td><td>El callback debe aceptar y procesar eventos. El CRM ya lo hace.</td></tr>
+        <tr><td><b>Configuration ID</b></td><td>Se crea en Meta → <i>Inicio de sesión con Facebook para empresas</i> → Configuraciones, con el producto WhatsApp.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Los pasos, en orden</h3>
+  <div class="pasos">
+    <div class="paso"><span class="num">1</span><div class="cuerpo"><strong>Completar el perfil y verificar el negocio</strong>
+      <p>Nombre legal, país y sitio web; después la verificación con documentos. Sin esto no arranca nada.</p></div></div>
+    <div class="paso"><span class="num">2</span><div class="cuerpo"><strong>Pedir Tech Provider</strong>
+      <p>En el panel de la app: WhatsApp → <i>Conviértete en proveedor de tecnología</i> → verificación → <b>App Review</b> con los dos videos.</p></div></div>
+    <div class="paso"><span class="num">3</span><div class="cuerpo"><strong>Crear el Configuration ID</strong>
+      <p>Facebook Login for Business, con el producto de WhatsApp y la opción de <b>app de WhatsApp Business</b>. Se copia en el CRM.</p></div></div>
+    <div class="paso"><span class="num">4</span><div class="cuerpo"><strong>Conectar desde el CRM</strong>
+      <p>Ajustes → Mensajería Meta → tarjeta <b>Conectar WhatsApp Business (coexistencia)</b>. Meta muestra un código en la app del teléfono: se pega en el flujo y se confirma.</p></div></div>
+    <div class="paso"><span class="num">5</span><div class="cuerpo"><strong>Verificar la salud</strong>
+      <p>La prueba de conexión revisa <code>health_status</code>: si Meta marca bloqueos, el detalle dice cuál es y cómo resolverlo.</p></div></div>
+  </div>
+
+  <h3>Antes de conectar</h3>
+  <div class="grid">
+    <label class="check"><input type="checkbox" data-req="w1"><span>El perfil del negocio tiene nombre legal, país y sitio web.</span></label>
+    <label class="check"><input type="checkbox" data-req="w2"><span>La verificación de negocio está aprobada.</span></label>
+    <label class="check"><input type="checkbox" data-req="w3"><span>La app es Tech Provider con los dos permisos en acceso avanzado.</span></label>
+    <label class="check"><input type="checkbox" data-req="w4"><span>Tengo el Configuration ID de Facebook Login for Business.</span></label>
+    <label class="check"><input type="checkbox" data-req="w5"><span>Hay un método de pago válido (solo hace falta para plantillas).</span></label>
+    <label class="check"><input type="checkbox" data-req="w6"><span>La app de WhatsApp Business del número está en 2.24.17 o superior.</span></label>
+  </div>
+
+  <h3>Cambios en la app del teléfono</h3>
+  <p class="lead">Según Meta, después de la coexistencia la app sigue funcionando y además gana
+  <i>editar y revocar mensajes</i>. Hay dos límites que conviene saber:</p>
+  <ul>
+    <li>El número mantiene una capacidad fija de <b>20 mensajes por segundo</b>.</li>
+    <li>Los mensajes enviados desde la app del teléfono <b>no consumen</b> la ventana de 24 h ni se cobran;
+        los enviados por la API sí entran en las reglas y tarifas de la Cloud API.</li>
+  </ul>
+
+  <h3>Costos</h3>
+  <div class="tabla-envoltura">
+    <table>
+      <thead><tr><th>Concepto</th><th>Costo</th></tr></thead>
+      <tbody>
+        <tr><td>Registro como Tech Provider y App Review</td><td><b>$0</b></td></tr>
+        <tr><td>Responder dentro de las 24 h (mensaje <i>service</i>)</td><td>Nivel gratuito mensual · normalmente $0</td></tr>
+        <tr><td>Iniciar conversación con plantilla (marketing/utilidad/autenticación)</td><td>Se cobra <b>por mensaje entregado</b>, según el país del destinatario</td></tr>
+        <tr><td>Mensajes enviados desde la app del teléfono</td><td>$0</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="aviso" style="margin-top:16px">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFC174" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+    <div><b>Sin coexistencia no hay atajo:</b> agregar el número a la API sin Tech Provider obliga a
+    borrar la cuenta de WhatsApp Business del teléfono, y Meta rechaza el número si sigue activo en la app.</div>
+  </div>
+</section>
+
 </main>
 
-<footer>
-  Guía genérica de implementación · <span id="anio"></span> · Se puede reutilizar con cualquier app de Meta y cualquier CRM.
+<footer>  Guía genérica de implementación · <span id="anio"></span> · Se puede reutilizar con cualquier app de Meta y cualquier CRM.
   <div class="no-print" style="margin-top:10px">
     <button class="btn btn-fantasma" id="btnReset">Borrar mis datos y el progreso</button>
   </div>
