@@ -621,7 +621,7 @@ function publicSettings() {
     meta_page_token: s.meta_page_token || '',
     ig_account_id: s.ig_account_id || '',
     ig_token: s.ig_token || '',
-    wa_phone_id: s.wa_phone_id || '',
+    wa_phone_id: waPhoneId(s),
     wa_token: s.wa_token || '',
     wa_command_phones: s.wa_command_phones || '',
     email_from: s.email_from || '',
@@ -3055,6 +3055,7 @@ function saveSettings(payload) {
     }
     let stored;
     if (key === 'daily_cap' || key === 'batch_size' || key === 'meta_q4') stored = String(num(value));
+    else if (key === 'wa_phone_id') stored = String(text(value, 500)).replace(/[^0-9]/g, '');
     else stored = text(value, 500);
     upsert.run(key, stored);
     saved += 1;
@@ -4769,7 +4770,7 @@ function orderSnapshot(row) {
 /** Sube un archivo a los servidores de Meta y devuelve su media id. */
 async function subirMediaWhatsApp(buffer, nombre, mime) {
   const s = publicSettings();
-  const phoneId = String(s.wa_phone_id || '');
+  const phoneId = waPhoneId(s);
   const token = String(s.wa_token || '');
   if (!phoneId || !token) {
     return { ok: false, error: 'WhatsApp no está configurado: faltan el Phone Number ID y el Access Token.' };
@@ -4953,7 +4954,7 @@ function chatsWebhookInfo() {
     canales: [
       { key: 'messenger', label: 'Messenger', conectado: messengerOk, token: messengerOk, cuenta: s.meta_page_id || '' },
       { key: 'instagram', label: 'Instagram', conectado: instagramOk, token: instagramOk, cuenta: s.ig_account_id || '' },
-      { key: 'whatsapp', label: 'WhatsApp', conectado: whatsappOk, token: whatsappOk, cuenta: s.wa_phone_id || '' }
+      { key: 'whatsapp', label: 'WhatsApp', conectado: whatsappOk, token: whatsappOk, cuenta: waPhoneId(s) }
     ]
   };
 }
@@ -5020,6 +5021,30 @@ function checksOk(checks) {
   return reales.length > 0 && reales.every((c) => c.ok);
 }
 
+/**
+ * El Phone Number ID se pega desde Meta con caracteres invisibles (marcas
+ * direccionales) que hacen que Graph responda "object does not exist".
+ */
+function waPhoneId(settings) {
+  return String((settings && settings.wa_phone_id) || '').replace(/[^0-9]/g, '');
+}
+
+/** Meta devuelve los campos suscritos como { name, version }: me quedo con el nombre. */
+function metaFieldNames(fields) {
+  return (Array.isArray(fields) ? fields : [])
+    .map((f) => (typeof f === 'string' ? f : (f && f.name) || ''))
+    .filter(Boolean);
+}
+
+/** Errores que solo significan "este token no puede leer eso", no "está roto". */
+function metaSinPermisoLectura(r) {
+  const code = Number(r && r.code) || 0;
+  if (code === 10 || code === 200) return true;
+  if (code !== 100) return false;
+  const detalle = String((r && r.error) || '');
+  return /pages_read_engagement|pages_manage_metadata|Public Content Access|Public Metadata Access/i.test(detalle);
+}
+
 /** ¿La app está suscrita a este objeto? Miro el app_id y los campos suscritos. */
 function suscripcionDe(data, appId) {
   const lista = (data && Array.isArray(data.data)) ? data.data : [];
@@ -5058,7 +5083,7 @@ async function metaTestConnection(payload) {
 
   /* --- WhatsApp Cloud API --- */
   {
-    const phoneId = String(s.wa_phone_id || '').trim();
+    const phoneId = waPhoneId(s);
     const token = String(s.wa_token || '').trim();
     const checks = [];
     if (!phoneId || !token) {
@@ -5098,19 +5123,49 @@ async function metaTestConnection(payload) {
       checks.push(metaCheck('Credenciales', false,
         !pageId ? 'Falta el Facebook Page ID en Ajustes → Mensajería Meta.' : 'Falta el Page Access Token (Messenger).'));
     } else {
-      const yo = await graphGet('/me', token, { fields: 'id,name' });
-      checks.push(metaCheck('Token', yo.ok,
-        yo.ok ? 'Válido: ' + (yo.data.name || yo.data.id || 'ok') : yo.error));
-      const pagina = await graphGet('/' + encodeURIComponent(pageId), token, { fields: 'id,name,link' });
-      if (pagina.ok) {
-        checks.push(metaCheck('Página', true, pagina.data.name || pageId));
+      // El token de página que genera Meta para Messenger solo trae pages_messaging,
+      // así que se valida con debug_token (no necesita permisos de lectura de la página).
+      if (appId && appSecret) {
+        const dbg = await graphGet('/debug_token', appId + '|' + appSecret, { input_token: token });
+        const info = (dbg.ok && dbg.data && dbg.data.data) || null;
+        if (info) {
+          const scopes = Array.isArray(info.scopes) ? info.scopes : [];
+          const deLaApp = !info.app_id || String(info.app_id) === String(appId);
+          const deLaPagina = !info.profile_id || String(info.profile_id) === String(pageId);
+          const vigente = info.is_valid !== false;
+          checks.push(metaCheck('Token', vigente && deLaApp && deLaPagina,
+            !vigente
+              ? 'Meta dice que el token no es válido: genera uno nuevo.'
+              : !deLaApp
+                ? 'El token pertenece a otra app (App ID ' + info.app_id + ').'
+                : !deLaPagina
+                  ? 'El token es de otra página (' + info.profile_id + ') y no de ' + pageId + '.'
+                  : 'Válido para la página ' + (info.profile_id || pageId) +
+                    (scopes.length ? ' · permisos: ' + scopes.join(', ') : '') +
+                    (info.expires_at ? '' : ' · no expira')));
+        } else {
+          checks.push(metaCheck('Token', false, dbg.ok ? 'Meta no devolvió datos del token.' : dbg.error));
+        }
       } else {
-        checks.push(metaCheck('Página', false, pagina.error));
+        checks.push(metaCheck('Token', Boolean(token),
+          'Token guardado. Agrega App ID y App Secret para validarlo contra Meta.', true));
+      }
+      const yo = await graphGet('/me', token, { fields: 'id,name' });
+      if (yo.ok) {
+        checks.push(metaCheck('Página', true, yo.data.name || yo.data.id || pageId));
+      } else if (metaSinPermisoLectura(yo)) {
+        checks.push(metaCheck('Página', false,
+          'El token no puede leer los datos de la página (falta pages_read_engagement). No afecta a enviar ni recibir mensajes.', true));
+      } else {
+        checks.push(metaCheck('Página', false, yo.error));
       }
       const subs = await graphGet('/' + encodeURIComponent(pageId) + '/subscribed_apps', token);
       if (subs.ok) {
         const r = suscripcionDe(subs.data, appId);
         checks.push(metaCheck('Webhook de la página', r.ok, r.detalle));
+      } else if (metaSinPermisoLectura(subs)) {
+        checks.push(metaCheck('Webhook de la página', false,
+          'No verificable con este token (falta pages_manage_metadata). Confirma en Meta → Configuración de la API de Messenger que la página tenga campos suscritos.', true));
       } else {
         checks.push(metaCheck('Webhook de la página', false, subs.error));
       }
@@ -5185,7 +5240,7 @@ async function metaTestConnection(payload) {
       suscripciones = objetos.map((o) => ({
         objeto: o.object,
         callback: o.callback_url || '',
-        campos: o.fields || [],
+        campos: metaFieldNames(o.fields),
         activo: o.active !== false
       }));
       const conCallback = objetos.filter((o) => o.callback_url);
@@ -5202,7 +5257,7 @@ async function metaTestConnection(payload) {
                 ? 'Meta está llamando a ' + distinta.callback_url + ' y debería llamar a ' + esperado
                 : 'Apunta a ' + esperado)
             : 'Suscrita a ' + conCallback[0].callback_url));
-        const mensajes = conCallback.filter((o) => (o.fields || []).indexOf('messages') !== -1);
+        const mensajes = conCallback.filter((o) => metaFieldNames(o.fields).indexOf('messages') !== -1);
         webhookChecks.push(metaCheck('Campo “messages”', mensajes.length > 0,
           mensajes.length
             ? 'Suscrito en ' + mensajes.map((o) => o.object).join(', ')
@@ -5228,7 +5283,7 @@ async function metaTestConnection(payload) {
 
 async function enviarWhatsApp(args) {
   const s = publicSettings();
-  const phoneId = String(s.wa_phone_id || '');
+  const phoneId = waPhoneId(s);
   const token = String(s.wa_token || '');
   if (!phoneId || !token) {
     return {
