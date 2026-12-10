@@ -78,7 +78,8 @@ Todas las llamadas son `POST /api/rpc/<método>` con JSON en el cuerpo y respond
 | `updateOrdersState` | Cambia el estado de varios pedidos a la vez (valida estado e ids antes de escribir, en una sola transacción). |
 | `customOrderDetail`, `customOrderOptions` | Ficha del pedido y buscador para cotizar. |
 | `quotesData`, `quoteDetail`, `createQuote` | Cotizaciones. |
-| `addQuoteItem`, `saveQuote`, `sendQuote` | Partidas, descuento, envío y firma. |
+| `addQuoteItem`, `saveQuote`, `sendQuote` | Partidas, descuento, envío y envío de la propuesta por correo al cliente (guarda el correo, marca *enviada* y deja rastro en Auditoría). |
+| `quoteDraft` | Devuelve una cotización enviada a borrador para corregirla o reenviarla. |
 | `deleteQuote` | Borra una cotización y sus conceptos (no toca los pedidos). |
 | `createShipment`, `shipmentData` | Orden de envío con guía; el pedido pasa a Enviado. |
 | `settingsData`, `saveSettings` | Ajustes del CRM. |

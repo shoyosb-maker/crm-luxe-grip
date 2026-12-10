@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -283,7 +283,7 @@
           <tr><td>Pipeline</td><td>El tablero de oportunidades por etapa. Aquí se mueve la venta.</td></tr>
           <tr><td>Cronograma</td><td>Calendario de entregas y pedidos por fecha.</td></tr>
           <tr><td>Cuentas 360°</td><td>Todo un cliente en una pantalla: historial, contactos, oportunidades, cotizaciones.</td></tr>
-          <tr><td>Cotizaciones</td><td>Propuestas con descuento, envío, margen y firma.</td></tr>
+          <tr><td>Cotizaciones</td><td>Propuestas con descuento, envío, margen y envío por correo al cliente.</td></tr>
           <tr><td>Pedidos</td><td>Pedidos personalizados con boceto y material, galería de bocetos, materiales a preparar, órdenes de envío, guías y etiqueta PDF.</td></tr>
           <tr><td>Bandeja IA <span class="pill">6</span></td><td>Borradores de correo listos para revisar y enviar. El número son los pendientes.</td></tr>
           <tr><td>Conversaciones <span class="pill">4</span></td><td>Chats de Messenger, Instagram y WhatsApp con los mensajes sin leer en el contador.</td></tr>
@@ -523,21 +523,20 @@
       <div class="tip"><b>Antes de una llamada</b> Abre la cuenta → pestaña Contactos para ver quién decide y su postura → lee la línea de tiempo (lo último que pasó) → mira el copiloto (qué sugiere) → registra la llamada al terminar.</div>
 
       <h2 class="sec" id="cotizaciones"><span class="n">7.</span> Cotizaciones</h2>
-      <p class="lead">Propuestas armadas con los pedidos, descuento controlado, envío y firma.</p>
+      <p class="lead">Propuestas armadas con los pedidos, descuento controlado, envío y envío por correo al cliente.</p>
       <figure>
         <a href="img/quotes.png" target="_blank" rel="noopener" title="Abrir la imagen a tamaño completo"><img src="img/quotes.png" alt="Cotizaciones"></a>
-        <figcaption>Cotizaciones: resumen, margen, firma, conceptos y total neto.</figcaption>
+        <figcaption>Cotizaciones: resumen, margen, envío al cliente, conceptos y total neto.</figcaption>
       </figure>
 
       <h3>Selector y estado</h3>
-      <p>Arriba están las cotizaciones abiertas (<code>#QT-4092</code>, <code>#QT-4091</code>, <code>#QT-4090</code>) con su etiqueta de estado: <span class="pill">Borrador</span> o <span class="pill ok">Enviada a firma</span>. Debajo: cliente, tipo de contrato y firmante principal.</p>
+      <p>Arriba están las cotizaciones abiertas (<code>#QT-4092</code>, <code>#QT-4091</code>, <code>#QT-4090</code>) con su etiqueta de estado: <span class="pill">Borrador</span> o <span class="pill ok">Enviada</span>. Debajo: cliente y firmante principal.</p>
 
       <h3>Resumen de la propuesta</h3>
       <table>
         <thead><tr><th>Campo</th><th>Qué es</th></tr></thead>
         <tbody>
-          <tr><td>Valor de lista anual</td><td>Suma de los conceptos sin descuento.</td></tr>
-          <tr><td>Contrato</td><td>Duración (24 meses).</td></tr>
+          <tr><td>Valor de lista</td><td>Suma de los conceptos sin descuento.</td></tr>
           <tr><td>Descuento aplicado</td><td>Porcentaje vigente. Se cambia con los chips <b>0% · 10% · 15%</b>.</td></tr>
           <tr><td>Aviso de aprobación</td><td>“Auto-aprobado hasta 12%”. Por encima de ese tope la propuesta queda <b>requiere aprobación</b>.</td></tr>
           <tr><td>Margen bruto neto</td><td>Rentabilidad después del descuento, con barra de color. El umbral mínimo objetivo es <b>68.0%</b>: si baja, la barra se pone en rojo.</td></tr>
@@ -565,10 +564,12 @@
       <ol class="steps">
         <li>Pulsa <b>“Vista previa”</b>: se abre el documento con logo, datos del cliente y la tabla de conceptos.</li>
         <li>Pulsa <b>“Imprimir / PDF”</b> y elige la impresora o “Guardar como PDF”.</li>
-        <li>Para enviarla a firma, cierra la vista previa y pulsa <b>“Enviar a firma”</b>.</li>
+        <li>Para enviarla por correo, pulsa <b>“Enviar cotización”</b>, escribe el <b>correo del cliente</b> (si la cuenta lo tiene, se llena solo) y confirma: el CRM manda la propuesta con su detalle, el total y la validez.</li>
+        <li>Si te equivocaste de destinatario, pulsa <b>“Volver a borrador”</b> y envíala otra vez.</li>
       </ol>
+      <div class="note"><b>De dónde sale el correo</b> El envío usa la cuenta configurada en <b>Ajustes → Correo</b>. Queda registrado en la bandeja de <b>Correo</b> y en la <b>Auditoría</b>, y el correo del cliente se guarda en la cotización para el próximo envío.</div>
 
-      <div class="note"><b>Regla de descuento</b> Hasta 12% se aprueba solo. De 12% en adelante el sistema lo marca como “requiere aprobación” y el margen se revisa contra el 68% mínimo antes de firmar.</div>
+      <div class="note"><b>Regla de descuento</b> Hasta 12% se aprueba solo. De 12% en adelante el sistema lo marca como “requiere aprobación” y el margen se revisa contra el 68% mínimo antes de enviarla.</div>
 
       <h2 class="sec" id="inventario"><span class="n">8.</span> Pedidos y envíos</h2>
       <p class="lead">Cuatro pestañas: los pedidos personalizados con su boceto y su material, la galería de bocetos, los materiales a preparar y la torre de envíos con sus guías.</p>
@@ -1324,7 +1325,7 @@
         <li><b>Trabaja la cuenta.</b> Desde el cajón de la oportunidad, “Abrir cuenta 360°”. Lee la línea de tiempo, identifica al decisor en Contactos y registra la llamada con “Programar llamada”.</li>
         <li><b>Avanza la etapa</b> arrastrando la tarjeta cuando el cliente responda.</li>
         <li><b>Cotiza.</b> En Cotizaciones elige la propuesta de esa cuenta, ajusta el descuento con los chips y agrega productos con “Agregar producto”.</li>
-        <li><b>Envía.</b> “Vista previa” para revisar el documento, luego “Imprimir / PDF” para el cliente y “Enviar a firma” para la firma.</li>
+        <li><b>Envía.</b> “Vista previa” para revisar el documento, luego “Imprimir / PDF” si la quieres en papel y “Enviar cotización” con el correo del cliente para mandarla.</li>
         <li><b>Registra el pedido.</b> Pedidos → “Registrar pedido”: cliente, producto a crear, boceto o imagen, precio y fecha de entrega → “Registrar pedido”.</li>
         <li><b>Prepara el paquete.</b> Cuando el pedido esté Listo, Pedidos → “Nueva orden de envío”: cliente, dirección, peso, productos con cantidades y transportista → “Crear envío y guía”.</li>
         <li><b>Imprime la etiqueta.</b> Torre de envíos → “Ver guía y tracking” → “Emitir guía PDF” → “Descargar PDF”.</li>
@@ -1344,9 +1345,9 @@
       <ol class="steps">
         <li>Cotizaciones → elige la propuesta de la cuenta.</li>
         <li>Pulsa el chip de descuento (<b>0% / 10% / 15%</b>) y mira el <b>margen bruto neto</b>: debe quedar sobre <b>68%</b>.</li>
-        <li>Si superas el 12%, el sistema avisa “requiere aprobación”: consíguela antes de firmar.</li>
+        <li>Si superas el 12%, el sistema avisa “requiere aprobación”: consíguela antes de enviarla.</li>
         <li>Revisa el envío (Ground, Priority, Express o personalizado) y el total neto.</li>
-        <li>“Vista previa” → “Imprimir / PDF” → “Enviar a firma”.</li>
+        <li>“Vista previa” → “Imprimir / PDF” si la necesitas en papel → “Enviar cotización” con el correo del cliente.</li>
       </ol>
 
       <h3>D. Preparar materiales y despachar</h3>

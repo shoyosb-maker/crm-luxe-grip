@@ -3230,7 +3230,8 @@ const ROUTES = {
   saveAutomation: () => ({ ok: true }),
   toggleAutomation: () => ({ ok: true, activa: true }),
   saveQuote: p => PAYLOAD.quotes[p.id] || PAYLOAD.quotes[Object.keys(PAYLOAD.quotes)[0]],
-  sendQuote: () => ({ ok: true }),
+  sendQuote: p => ({ ok: true, para: p && p.email }),
+  quoteDraft: () => ({ ok: true }),
   createShipment: p => mockCreateShipment(p),
   toggleIntegration: () => ({ ok: true, activo: true }),
   runWebhookTest: () => ({ ok: true, results: [] }),
@@ -3737,7 +3738,7 @@ var SERVER_METHODS = {
   createCustomOrder: 1, updateCustomOrder: 1, updateOrdersState: 1, deleteCustomOrder: 1,
   realDashboardData: 1, realTeamData: 1, realMemberProfile: 1, realAudienceData: 1, realGlobalSearch: 1,
   assignableUsers: 1, updateAccountOwner: 1, demoData: 1, setAccountsDemo: 1,
-  quotesData: 1, quoteDetail: 1, createQuote: 1, addQuoteItem: 1, saveQuote: 1, sendQuote: 1, deleteQuote: 1,
+  quotesData: 1, quoteDetail: 1, createQuote: 1, addQuoteItem: 1, saveQuote: 1, sendQuote: 1, quoteDraft: 1, deleteQuote: 1,
   analyticsData: 1, citySales: 1, timelineData: 1, saveUserQuotas: 1,
   createShipment: 1, shipmentData: 1, clearData: 1,
   updateShipmentState: 1, annulShipment: 1, reprintShipment: 1, saveShipmentCosts: 1,
@@ -5608,7 +5609,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
     quotes: {
       title: 'Cotizaciones',
       icon: 'receipt_long',
-      intro: 'Propuestas armadas con los pedidos, descuento controlado, envío y firma electrónica.',
+      intro: 'Propuestas armadas con los pedidos, descuento controlado, envío y envío de la propuesta por correo al cliente.',
       blocks: [
         { type: 'steps', title: 'Armar y enviar una propuesta', items: [
           'Elige la cotización en los botones de arriba (#QT-…).',
@@ -5617,17 +5618,19 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
           'Agrega partidas con <b>Agregar pedido</b>: busca por número, producto, material o cliente y pulsa Agregar.',
           'Revisa el total neto (subtotal − descuento + envío).',
           'Pulsa <b>Vista previa</b> para ver el documento, luego <b>Imprimir / PDF</b>.',
-          'Cierra la vista previa y pulsa <b>Enviar a firma</b>.',
-          'Para borrarla usa <b>Eliminar</b>: se pide confirmación y también se borran sus conceptos (los pedidos no se tocan).'
+          'Cierra la vista previa y pulsa <b>Enviar cotización</b>: escribe el <b>correo del cliente</b> (si la cuenta tiene correo se llena solo) y confirma. El CRM manda la propuesta con su detalle y su total.',
+          'Si te equivocaste de destinatario, pulsa <b>Volver a borrador</b> y envíala de nuevo.'
         ] },
         { type: 'terms', title: 'Parámetros de la propuesta', items: [
           ['Descuento', 'Hasta 12% se aprueba solo. De 12% en adelante queda “requiere aprobación”.'],
           ['Margen bruto neto', 'Rentabilidad después del descuento. Bajo 68% la barra se pone en rojo.'],
           ['Envío', 'USPS Ground +$180 (3-5 días), USPS Priority +$420 (1-2 días), Express +$890 (24 h) o personalizado.'],
           ['Condición de pago', 'Fijada en Neto 30 días.'],
-          ['Firmante principal', 'La persona del cliente que firma la propuesta.']
+          ['Firmante principal', 'La persona del cliente a la que va dirigida la propuesta.'],
+          ['Correo del cliente', 'El destinatario del envío; queda guardado en la cotización para el próximo envío.']
         ] },
-        { type: 'warn', text: 'Si el descuento supera el 12% o el margen baja del 68%, consigue la aprobación antes de enviar a firma.' }
+        { type: 'note', text: 'El correo sale desde la cuenta configurada en <b>Ajustes → Correo</b> y queda registrado en <b>Correo</b> y en la <b>Auditoría</b>. Si falta esa configuración, el CRM avisa en vez de fallar en silencio.' },
+        { type: 'warn', text: 'Si el descuento supera el 12% o el margen baja del 68%, consigue la aprobación antes de enviar la cotización.' }
       ],
       quick: [{ route: 'inventory', label: 'Ir a Pedidos' }, { route: 'account', label: 'Ver la cuenta' }]
     },
@@ -12318,7 +12321,7 @@ var qrcode = function() {
 
       var quotes = data.quotes.map(function (q) {
         return '<div class="list-row"><span class="mono small">' + App.esc(q.numero) + '</span>' +
-          '<span class="grow small muted">' + App.esc(q.estado) + '</span>' +
+          '<span class="grow small muted">' + (q.estado === 'enviada' ? 'Enviada al cliente' : 'Borrador') + '</span>' +
           '<span class="mono small">' + App.money(q.total) + '</span>' +
           '<button class="btn btn-ghost btn-sm" data-act="go-quote" data-id="' + App.esc(q.id) + '">Abrir</button></div>';
       }).join('');
@@ -14620,8 +14623,9 @@ var qrcode = function() {
   };
 
   function renderQuote(q, data) {
-    var estadoBadge = q.estado === 'enviada_firma'
-      ? App.badge('Enviada a firma', 'secondary', 'draw')
+    var enviada = q.estado === 'enviada';
+    var estadoBadge = enviada
+      ? App.badge('Enviada', 'secondary', 'send')
       : App.badge('Borrador', 'warn', 'edit');
 
     var chips = data.quotes.map(function (item) {
@@ -14656,7 +14660,7 @@ var qrcode = function() {
           '<div class="flex" style="gap:8px;margin-bottom:6px">' + estadoBadge +
             App.badge(q.numero, 'neutral', 'receipt_long') + '</div>' +
           '<h2>' + App.esc(q.cuenta) + '</h2>' +
-          '<p>Contrato 24 meses · B2B Enterprise · ' + App.esc(q.firmante) + '</p></div>' +
+          '<p>' + (q.firmante ? App.esc(q.firmante) + ' · ' : '') + 'Propuesta ' + App.esc(q.numero) + '</p></div>' +
         '<div class="spacer"></div>' +
         '<div class="page-actions">' +
           '<div class="chip-toggle">' + chips + '</div>' +
@@ -14665,7 +14669,13 @@ var qrcode = function() {
           (App.can('delete')
             ? '<button class="btn btn-ghost danger" data-act="quote-delete" data-id="' + App.esc(q.id) + '" data-numero="' + App.esc(q.numero) + '">' + App.icon('delete') + 'Eliminar</button>'
             : '') +
-          '<button class="btn btn-primary" data-act="quote-sign" data-id="' + App.esc(q.id) + '">' + App.icon('draw') + 'Enviar a firma</button>' +
+          (enviada
+            ? '<button class="btn btn-ghost" data-act="quote-draft" data-id="' + App.esc(q.id) + '">' + App.icon('undo') + 'Volver a borrador</button>'
+            : '') +
+          (App.can('edit')
+            ? '<button class="btn btn-primary" data-act="quote-sign" data-id="' + App.esc(q.id) + '">' +
+              App.icon('send') + (enviada ? 'Enviar otra vez' : 'Enviar cotización') + '</button>'
+            : '') +
         '</div>' +
       '</div>' +
 
@@ -14673,9 +14683,8 @@ var qrcode = function() {
         '<div class="flex-col">' +
           '<div class="card">' +
             '<div class="card-head" style="margin-bottom:12px"><h3 class="card-title">Resumen de la propuesta</h3></div>' +
-            '<div class="list-row"><span class="muted small grow">Valor de lista anual</span>' +
+            '<div class="list-row"><span class="muted small grow">Valor de lista</span>' +
               '<span class="mono">' + App.money(q.subtotal) + '</span></div>' +
-            '<div class="list-row"><span class="muted small grow">Contrato</span><span class="small">24 meses</span></div>' +
             '<div class="list-row"><span class="muted small grow">Descuento aplicado</span>' +
               '<span class="mono">' + q.descuento + '%</span></div>' +
             '<div class="chip-toggle" style="margin:12px 0 6px">' + discountChips + '</div>' +
@@ -14688,15 +14697,21 @@ var qrcode = function() {
           '</div>' +
 
           '<div class="card">' +
-            '<div class="card-head" style="margin-bottom:10px"><div><h3 class="card-title">Firma electrónica</h3>' +
-              '<p class="card-sub">' + (q.estado === 'enviada_firma' ? 'Enviada' : 'Lista para envío') + '</p></div>' +
-              App.badge(q.estado === 'enviada_firma' ? 'Pendiente' : 'Lista', q.estado === 'enviada_firma' ? 'warn' : 'success') + '</div>' +
+            '<div class="card-head" style="margin-bottom:10px"><div><h3 class="card-title">Envío al cliente</h3>' +
+              '<p class="card-sub">' + (enviada ? 'Enviada por correo' : 'Sin enviar') + '</p></div>' +
+              App.badge(enviada ? 'Enviada' : 'Pendiente', enviada ? 'success' : 'warn', enviada ? 'mark_email_read' : 'schedule') + '</div>' +
+            '<div class="list-row"><span class="muted small grow">Correo del cliente</span>' +
+              '<span class="small right">' + App.esc(q.email_cliente || (q.account && q.account.email) || 'Sin correo') + '</span></div>' +
             '<div class="list-row"><span class="muted small grow">Firmante principal</span>' +
-              '<span class="small right">' + App.esc(q.firmante) + '</span></div>' +
+              '<span class="small right">' + App.esc(q.firmante || '—') + '</span></div>' +
             '<div class="list-row"><span class="muted small grow">Validez de la oferta</span>' +
               '<span class="small">' + App.dateLong(q.validez) + '</span></div>' +
-            '<div class="list-row"><span class="muted small grow">Última actividad</span>' +
-              '<span class="small">Revisado por Legal</span></div>' +
+            '<div class="list-row"><span class="muted small grow">Último envío</span>' +
+              '<span class="small">' + (q.enviada_at ? App.dateLong(q.enviada_at) + ' ' + App.timeShort(q.enviada_at) : 'Todavía no se ha enviado') + '</span></div>' +
+            (App.can('edit') && q.items.length
+              ? '<button class="btn btn-primary btn-block btn-sm" style="margin-top:10px" data-act="quote-sign" data-id="' + App.esc(q.id) + '">' +
+                App.icon('send') + (enviada ? 'Enviar otra vez al cliente' : 'Enviar la cotización por correo') + '</button>'
+              : '') +
           '</div>' +
         '</div>' +
 
@@ -14798,12 +14813,63 @@ var qrcode = function() {
 
   App.on('quote-sign', function (el) {
     var id = el.getAttribute('data-id');
-    App.confirm('Enviar a firma', 'Se marcará la propuesta como enviada a firma y quedará registrada en la cuenta.', 'Enviar', function () {
-      return App.api('sendQuote', { id: id }).then(function () {
-        App.toast('Propuesta enviada a firma', 'ok');
-        App.render();
+    return App.api('quoteDetail', id).then(function (q) {
+      var email = q.email_cliente || (q.account && q.account.email) || '';
+      App.modal({
+        title: 'Enviar cotización · ' + q.numero,
+        size: 'sm',
+        body:
+          '<form id="quote-send-form" class="flex-col" style="gap:12px" onsubmit="return false">' +
+            '<label class="field"><span>Correo del cliente</span>' +
+              '<input type="email" name="email" value="' + App.esc(email) + '" placeholder="cliente@correo.com" autocomplete="off" required></label>' +
+            '<label class="field"><span>Asunto</span>' +
+              '<input type="text" name="asunto" value="' + App.esc('Propuesta ' + q.numero + ' · Luxe Grip') + '"></label>' +
+            '<label class="field"><span>Mensaje (opcional)</span>' +
+              '<textarea name="mensaje" rows="3" placeholder="Te compartimos la propuesta con el detalle de tu pedido."></textarea></label>' +
+            '<div class="banner info" style="align-items:flex-start">' + App.icon('info') +
+              '<div>Va con el detalle de ' + q.items.length + (q.items.length === 1 ? ' partida' : ' partidas') +
+              ', el total de <b>' + App.money(q.total) + '</b> y la validez de la oferta. Sale desde el correo configurado en Ajustes → Correo.</div></div>' +
+          '</form>',
+        footer: '<button class="btn btn-ghost" data-act="close-modal">Cancelar</button>' +
+          '<button class="btn btn-primary" data-act="quote-send-now" data-id="' + App.esc(q.id) + '">' +
+            App.icon('send') + 'Enviar</button>'
       });
     });
+  });
+
+  App.on('quote-send-now', function (el) {
+    var form = document.getElementById('quote-send-form');
+    if (!form) return;
+    var values = App.formValues(form);
+    if (!String(values.email || '').trim()) {
+      App.toast('Escribe el correo del cliente', 'warn');
+      return;
+    }
+    el.disabled = true;
+    el.innerHTML = App.icon('progress_activity') + 'Enviando…';
+    return App.api('sendQuote', {
+      id: el.getAttribute('data-id'),
+      email: values.email,
+      asunto: values.asunto,
+      mensaje: values.mensaje
+    }).then(function (res) {
+      App.closeModal();
+      App.toast('Cotización enviada a ' + (res.para || values.email), 'ok');
+      App.render();
+    }).catch(function (err) {
+      el.disabled = false;
+      el.innerHTML = App.icon('send') + 'Enviar';
+      App.toast(err.message || 'No se pudo enviar la cotización', 'err', 9000);
+    });
+  });
+
+  App.on('quote-draft', function (el) {
+    var id = el.getAttribute('data-id');
+    if (!id) return;
+    return App.api('quoteDraft', { id: id }).then(function () {
+      App.toast('Cotización devuelta a borrador', 'ok');
+      App.render();
+    }).catch(function (err) { App.toast(err.message, 'err'); });
   });
 
   App.on('quote-delete', function (el) {

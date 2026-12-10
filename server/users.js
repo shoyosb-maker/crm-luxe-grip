@@ -577,6 +577,7 @@ const METHOD_RULES = {
   addQuoteItem: ['quotes', 'edit'],
   saveQuote: ['quotes', 'edit'],
   sendQuote: ['quotes', 'edit'],
+  quoteDraft: ['quotes', 'edit'],
   deleteQuote: ['quotes', 'delete'],
 
   sendGuideToChat: ['chats', 'edit'],

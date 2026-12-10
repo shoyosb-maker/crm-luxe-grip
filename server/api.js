@@ -1402,10 +1402,13 @@ function quoteView(row) {
     moneda: row.moneda,
     validez: row.validez,
     firmante: row.firmante,
+    email_cliente: row.email_cliente || '',
+    enviada_at: row.enviada_at || '',
     margen,
     items,
     account: {
       nombre: row.cuenta,
+      email: accountEmailFor(row),
       ciudad: '',
       estado: '',
       zip: ''
@@ -1413,6 +1416,16 @@ function quoteView(row) {
     created_at: row.created_at,
     updated_at: row.updated_at
   };
+}
+
+/* Correo del cliente: el guardado en la cuenta, para prellenar el envío. */
+function accountEmailFor(row) {
+  if (!row) return '';
+  const acc = row.account_id
+    ? db.prepare('SELECT email FROM accounts WHERE id = ?').get(String(row.account_id))
+    : db.prepare('SELECT email FROM accounts WHERE lower(nombre) = lower(?) AND is_demo = ?')
+      .get(String(row.cuenta || ''), row.is_demo ? 1 : 0);
+  return (acc && String(acc.email || '').trim()) || '';
 }
 
 function quotesData() {
@@ -1462,10 +1475,12 @@ function createQuote(payload) {
   const demo = envFlag();
 
   db.prepare(`
-    INSERT INTO quotes (id, numero, cuenta, account_id, estado, descuento, envio, moneda, validez, firmante, is_demo, created_at, updated_at)
-    VALUES (?, ?, ?, ?, 'borrador', 0, 0, 'USD', ?, ?, ?, ?, ?)`
+    INSERT INTO quotes (id, numero, cuenta, account_id, estado, descuento, envio, moneda, validez, firmante,
+      email_cliente, is_demo, created_at, updated_at)
+    VALUES (?, ?, ?, ?, 'borrador', 0, 0, 'USD', ?, ?, ?, ?, ?, ?)`
   ).run(id, numero, cuenta, account ? account.id : '', validez,
-    text(p.firmante || (account ? account.contacto : '')), demo, now, now);
+    text(p.firmante || (account ? account.contacto : '')),
+    text(p.email || p.email_cliente || (account ? account.email : ''), 200), demo, now, now);
 
   return { ok: true, quote: quoteView(db.prepare('SELECT * FROM quotes WHERE id = ?').get(id)) };
 }
@@ -1502,6 +1517,9 @@ function saveQuote(payload) {
   if (p.envio !== undefined) put('envio', Math.max(0, num(p.envio)));
   if (p.cuenta !== undefined && text(p.cuenta)) put('cuenta', text(p.cuenta, 200));
   if (p.firmante !== undefined) put('firmante', text(p.firmante, 200));
+  if (p.email !== undefined || p.email_cliente !== undefined) {
+    put('email_cliente', text(p.email !== undefined ? p.email : p.email_cliente, 200));
+  }
   if (p.validez !== undefined) put('validez', String(p.validez));
   if (p.moneda !== undefined) put('moneda', text(p.moneda, 8) || 'USD');
 
@@ -1512,10 +1530,136 @@ function saveQuote(payload) {
   return { ok: true, quote: quoteView(db.prepare('SELECT * FROM quotes WHERE id = ?').get(quote.id)) };
 }
 
-function sendQuote(payload) {
+/* Importes y fechas con el mismo formato que usa la propuesta impresa. */
+function moneyFull(value) {
+  return '$' + (num(value)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function fechaCorta(iso) {
+  const d = new Date(String(iso || ''));
+  if (isNaN(d.getTime())) return String(iso || '');
+  const p = (n) => String(n).padStart(2, '0');
+  return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear();
+}
+
+function escapeHtml(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+/**
+ * Envía la propuesta por correo al cliente y la deja marcada como enviada.
+ * Usa el correo saliente de Ajustes → Correo (misma cuota diaria que el resto).
+ */
+async function sendQuote(payload, session) {
   const p = payload || {};
   const quote = envRow('quotes', p.id, 'Cotización');
-  db.prepare("UPDATE quotes SET estado = 'enviada_firma', updated_at = ? WHERE id = ?").run(nowIso(), quote.id);
+  const view = quoteView(db.prepare('SELECT * FROM quotes WHERE id = ?').get(quote.id));
+  const destino = emailer.emailsOf(p.email || p.para || view.email_cliente || view.account.email)[0] || '';
+  if (!destino) throw new Error('Escribe el correo del cliente para enviar la cotización');
+  if (!view.items.length) {
+    throw new Error('La cotización no tiene partidas: agrega al menos un pedido antes de enviarla');
+  }
+
+  const marca = publicSettings().brand_name || 'Luxe Grip';
+  const asunto = text(p.asunto, 200) || ('Propuesta ' + view.numero + ' · ' + marca);
+  const nota = text(p.mensaje || p.cuerpo, 2000);
+
+  const filas = view.items.map((it) => (
+    '<tr>' +
+      '<td style="padding:7px 0;border-bottom:1px solid #eee">' + escapeHtml(it.concepto) +
+        (it.detalle ? '<div style="font-size:11px;color:#777">' + escapeHtml(it.detalle) + '</div>' : '') + '</td>' +
+      '<td style="padding:7px 0;border-bottom:1px solid #eee;text-align:right;white-space:nowrap">' +
+        it.cantidad + ' ' + escapeHtml(it.unidad) + '</td>' +
+      '<td style="padding:7px 0;border-bottom:1px solid #eee;text-align:right;white-space:nowrap">' + moneyFull(it.precio) + '</td>' +
+      '<td style="padding:7px 0;border-bottom:1px solid #eee;text-align:right;white-space:nowrap">' + moneyFull(it.subtotal) + '</td>' +
+    '</tr>'
+  )).join('');
+
+  const lineasTexto = view.items.map((it) => (
+    '- ' + it.concepto + ' · ' + it.cantidad + ' ' + it.unidad + ' × ' + moneyFull(it.precio) + ' = ' + moneyFull(it.subtotal)
+  )).join('\n');
+
+  const texto = [
+    'Hola ' + (view.firmante || view.cuenta) + ',',
+    '',
+    nota || ('Te compartimos la propuesta ' + view.numero + ' con el detalle de tu pedido.'),
+    '',
+    lineasTexto,
+    '',
+    'Subtotal: ' + moneyFull(view.subtotal),
+    'Descuento (' + view.descuento + '%): -' + moneyFull(view.descuentoImporte),
+    'Envío: ' + moneyFull(view.envio),
+    'Total: ' + moneyFull(view.total),
+    '',
+    'Oferta válida hasta el ' + fechaCorta(view.validez) + '.',
+    '',
+    'Quedamos atentos a tu confirmación.',
+    marca
+  ].join('\n');
+
+  const html =
+    '<div style="font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#1a1a1a;max-width:640px">' +
+      '<div style="border-bottom:2px solid #C6A15B;padding-bottom:10px;margin-bottom:18px">' +
+        '<div style="font-size:19px;font-weight:700">' + escapeHtml(marca) + '</div>' +
+        '<div style="font-size:11px;color:#777">Propuesta ' + escapeHtml(view.numero) + '</div>' +
+      '</div>' +
+      '<p style="margin:0 0 10px">Hola ' + escapeHtml(view.firmante || view.cuenta) + ',</p>' +
+      '<p style="margin:0 0 16px;line-height:1.55">' +
+        escapeHtml(nota || ('Te compartimos la propuesta ' + view.numero + ' con el detalle de tu pedido.')) + '</p>' +
+      '<table style="width:100%;border-collapse:collapse;font-size:12px">' +
+        '<thead><tr style="text-align:left;color:#777;font-size:11px">' +
+          '<th style="padding-bottom:6px">Concepto</th>' +
+          '<th style="padding-bottom:6px;text-align:right">Cantidad</th>' +
+          '<th style="padding-bottom:6px;text-align:right">Precio</th>' +
+          '<th style="padding-bottom:6px;text-align:right">Subtotal</th>' +
+        '</tr></thead><tbody>' + filas + '</tbody></table>' +
+      '<table style="width:100%;border-collapse:collapse;margin-top:16px;font-size:12px">' +
+        '<tr><td style="padding:2px 0">Subtotal</td><td style="padding:2px 0;text-align:right">' + moneyFull(view.subtotal) + '</td></tr>' +
+        '<tr><td style="padding:2px 0">Descuento (' + view.descuento + '%)</td><td style="padding:2px 0;text-align:right">-' + moneyFull(view.descuentoImporte) + '</td></tr>' +
+        '<tr><td style="padding:2px 0">Envío</td><td style="padding:2px 0;text-align:right">' + moneyFull(view.envio) + '</td></tr>' +
+        '<tr>' +
+          '<td style="padding:8px 0;border-top:1px solid #ddd;font-size:15px;font-weight:700">Total</td>' +
+          '<td style="padding:8px 0;border-top:1px solid #ddd;text-align:right;font-size:15px;font-weight:700">' + moneyFull(view.total) + '</td>' +
+        '</tr>' +
+      '</table>' +
+      '<p style="margin:16px 0 0;font-size:11px;color:#777">Oferta válida hasta el ' + fechaCorta(view.validez) +
+        ' · Pago Neto 30 días.</p>' +
+      '<p style="margin:10px 0 0">Quedamos atentos a tu confirmación.<br>' + escapeHtml(marca) + '</p>' +
+    '</div>';
+
+  const res = await enviarCorreo({
+    para: destino,
+    asunto,
+    cuerpo: texto,
+    html,
+    cuenta: view.cuenta,
+    contacto: view.firmante,
+    accountId: view.accountId,
+    origen: 'cotizacion'
+  });
+
+  const ahora = nowIso();
+  db.prepare('UPDATE quotes SET estado = ?, email_cliente = ?, enviada_at = ?, updated_at = ? WHERE id = ?')
+    .run('enviada', destino, ahora, ahora, quote.id);
+  ops.logAudit((session && session.user) || session || null, 'enviar', 'cotizacion', quote.id, view.numero + ' · ' + destino);
+
+  return {
+    ok: true,
+    enviada: true,
+    para: destino,
+    correo_id: res.id,
+    aviso: res.aviso,
+    quote: quoteView(db.prepare('SELECT * FROM quotes WHERE id = ?').get(quote.id))
+  };
+}
+
+/** Devuelve una cotización enviada a borrador (por si se envió a quien no era). */
+function quoteDraft(payload) {
+  const p = payload || {};
+  const quote = envRow('quotes', p.id, 'Cotización');
+  db.prepare("UPDATE quotes SET estado = 'borrador', updated_at = ? WHERE id = ?").run(nowIso(), quote.id);
   return { ok: true, quote: quoteView(db.prepare('SELECT * FROM quotes WHERE id = ?').get(quote.id)) };
 }
 
@@ -3717,7 +3861,7 @@ const AI_TOOLS = [
     parameters: {
       type: 'object',
       properties: {
-        estado: { type: 'string', description: 'borrador o enviada_firma' },
+        estado: { type: 'string', description: 'borrador o enviada' },
         cuenta: { type: 'string' },
         limite: { type: 'number', description: 'Por defecto 20' }
       }
@@ -3998,21 +4142,26 @@ const AI_TOOLS = [
   },
   {
     name: 'enviar_cotizacion',
-    description: 'Marca la cotización como enviada a firma.',
+    description: 'Envía la cotización por correo al cliente y la marca como enviada. Pide confirmación al usuario antes de usarla.',
     parameters: {
       type: 'object',
-      properties: { id: { type: 'string' } },
+      properties: {
+        id: { type: 'string' },
+        email: { type: 'string', description: 'Correo del cliente; si se omite se usa el guardado en la cotización o en la cuenta' },
+        mensaje: { type: 'string', description: 'Nota breve que se agrega al correo' }
+      },
       required: ['id']
     }
   },
   {
     name: 'estado_cotizacion',
-    description: 'Regresa una cotización a borrador o la marca enviada a firma.',
+    description: 'Regresa una cotización a borrador o la envía por correo (estado enviada).',
     parameters: {
       type: 'object',
       properties: {
         id: { type: 'string' },
-        estado: { type: 'string', enum: ['borrador', 'enviada_firma'] }
+        estado: { type: 'string', enum: ['borrador', 'enviada'] },
+        email: { type: 'string' }
       },
       required: ['id', 'estado']
     }
@@ -5265,6 +5414,7 @@ async function enviarCorreo(args) {
       replyTo: s.email_reply_to || s.email_from,
       subject: record.asunto,
       text: record.cuerpo,
+      html: html || '',
       attachments: adjuntos.partes
     });
     emailUpdate(id, {
@@ -5846,7 +5996,8 @@ function quoteToolCreate(args) {
   const res = createQuote({
     cuenta: args.cuenta,
     accountId: args.account_id,
-    firmante: args.firmante
+    firmante: args.firmante,
+    email: args.email
   });
   const id = res.quote.id;
   const patch = {};
@@ -5877,16 +6028,22 @@ function quoteToolAddItem(args) {
   return { ok: true, cotizacion: quoteSnapshot(db.prepare('SELECT * FROM quotes WHERE id = ?').get(quote.id)) };
 }
 
-function quoteToolState(args) {
+function quoteToolState(args, actor) {
   const estado = String(args.estado || '');
-  if (!['borrador', 'enviada_firma'].includes(estado)) {
-    return { ok: false, error: 'Estado no válido: usa borrador o enviada_firma' };
+  if (!['borrador', 'enviada'].includes(estado)) {
+    return { ok: false, error: 'Estado no válido: usa borrador o enviada' };
   }
   const quote = db.prepare('SELECT * FROM quotes WHERE id = ?').get(String(args.id || ''));
   if (!quote) return { ok: false, error: 'Cotización no encontrada' };
-  if (estado === 'enviada_firma') return { ok: true, cotizacion: sendQuote({ id: quote.id }).quote };
-  db.prepare("UPDATE quotes SET estado = 'borrador', updated_at = ? WHERE id = ?").run(nowIso(), quote.id);
-  return { ok: true, cotizacion: quoteSnapshot(db.prepare('SELECT * FROM quotes WHERE id = ?').get(quote.id)) };
+  if (estado === 'enviada') {
+    return sendQuote({ id: quote.id, email: args.email }, actor)
+      .then((res) => ({ ok: true, cotizacion: quoteSnapshot(db.prepare('SELECT * FROM quotes WHERE id = ?').get(res.quote.id)), aviso: res.aviso }))
+      .catch((err) => ({ ok: false, error: String((err && err.message) || err) }));
+  }
+  return quoteDraft({ id: quote.id }).then((res) => ({
+    ok: true,
+    cotizacion: quoteSnapshot(db.prepare('SELECT * FROM quotes WHERE id = ?').get(res.quote.id))
+  }));
 }
 
 /* --- Catálogo de productos ------------------------------------------ */
@@ -6456,11 +6613,11 @@ async function executeAiTool(name, args, actor) {
       return { ok: true, cotizacion: quoteSnapshot(db.prepare('SELECT * FROM quotes WHERE id = ?').get(res.quote.id)) };
     }
     case 'enviar_cotizacion': {
-      const res = sendQuote({ id: a.id });
-      return { ok: true, cotizacion: quoteSnapshot(db.prepare('SELECT * FROM quotes WHERE id = ?').get(res.quote.id)) };
+      const res = await sendQuote({ id: a.id, email: a.email, asunto: a.asunto, mensaje: a.mensaje }, actor);
+      return { ok: true, cotizacion: quoteSnapshot(db.prepare('SELECT * FROM quotes WHERE id = ?').get(res.quote.id)), para: res.para, aviso: res.aviso };
     }
     case 'estado_cotizacion':
-      return quoteToolState(a);
+      return quoteToolState(a, actor);
     case 'eliminar_cotizacion': {
       const res = deleteQuote({ id: a.id });
       return { ok: true, eliminada: res.eliminada, numero: res.numero, cuenta: res.cuenta };
@@ -7556,6 +7713,7 @@ module.exports = {
   addQuoteItem,
   saveQuote,
   sendQuote,
+  quoteDraft,
   deleteQuote,
   createShipment,
   shipmentData,

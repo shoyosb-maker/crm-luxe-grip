@@ -132,6 +132,8 @@ CREATE TABLE IF NOT EXISTS quotes (
   moneda     TEXT NOT NULL DEFAULT 'USD',
   validez    TEXT DEFAULT '',
   firmante   TEXT DEFAULT '',
+  email_cliente TEXT NOT NULL DEFAULT '',
+  enviada_at    TEXT NOT NULL DEFAULT '',
   is_demo    INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
@@ -259,6 +261,8 @@ ensureColumn('users', 'avatar', "avatar TEXT NOT NULL DEFAULT ''");
 ensureColumn('custom_orders', 'is_demo', 'is_demo INTEGER NOT NULL DEFAULT 0');
 ensureColumn('shipments', 'is_demo', 'is_demo INTEGER NOT NULL DEFAULT 0');
 ensureColumn('quotes', 'is_demo', 'is_demo INTEGER NOT NULL DEFAULT 0');
+ensureColumn('quotes', 'email_cliente', "email_cliente TEXT NOT NULL DEFAULT ''");
+ensureColumn('quotes', 'enviada_at', "enviada_at TEXT NOT NULL DEFAULT ''");
 
 /* ------------------------------------------------------------------ */
 /* Fase 1: datos fiscales, direcciones, bodega, guías y auditoría      */
