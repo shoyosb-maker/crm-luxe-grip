@@ -6673,6 +6673,76 @@ function conversationSnapshot(thread) {
   };
 }
 
+/**
+ * Guarda las dos secciones de conversaciones recalculando los contadores.
+ * Se escribe explícitamente `chatThreads` para que las conversaciones
+ * eliminadas no vuelvan a aparecer con el siguiente guardado.
+ */
+function chatsWrite(threads, chatThreads) {
+  const data = Object.assign({}, chatsState().data, { threads, counts: waRecomputeCounts(threads) });
+  writeStateSection('chatsData', data);
+  writeStateSection('chatThreads', chatThreads || {});
+  return data;
+}
+
+/** Archiva o devuelve a la bandeja una conversación. No borra nada. */
+function chatArchive(payload) {
+  const a = payload || {};
+  const chats = chatsState();
+  const thread = conversationRow(chats.threads, a.id);
+  if (!thread) throw new Error('No encontré esa conversación.');
+  const archivada = a.archivada === undefined
+    ? normKey(thread.estado) !== 'archivado'
+    : Boolean(a.archivada);
+  thread.estado = archivada ? 'archivado' : 'abierto';
+  const slot = chats.chatThreads[thread.id];
+  if (slot && slot.thread) slot.thread.estado = thread.estado;
+  chatsWrite(chats.threads, chats.chatThreads);
+  return { ok: true, archivada, conversacion: conversationSnapshot(thread) };
+}
+
+/** Elimina una conversación con todo su historial del CRM. */
+function chatDelete(payload) {
+  const a = payload || {};
+  const chats = chatsState();
+  const thread = conversationRow(chats.threads, a.id);
+  if (!thread) throw new Error('No encontré esa conversación.');
+  const threads = chats.threads.filter((t) => t !== thread);
+  delete chats.chatThreads[thread.id];
+  chatsWrite(threads, chats.chatThreads);
+  return { ok: true, eliminada: thread.id, total: threads.length };
+}
+
+/**
+ * Borra un mensaje del historial del CRM. No lo borra del teléfono del
+ * cliente: las APIs de Meta no permiten eliminar mensajes ya entregados.
+ */
+function chatDeleteMessage(payload) {
+  const a = payload || {};
+  const chats = chatsState();
+  const thread = conversationRow(chats.threads, a.id);
+  const key = thread ? thread.id : String(a.id || '');
+  const slot = chats.chatThreads[key];
+  if (!slot) throw new Error('No encontré esa conversación.');
+  const messages = Array.isArray(slot.messages) ? slot.messages : [];
+  const buscado = String(a.mensajeId || a.messageId || '');
+  const idx = messages.findIndex((m) => String(m.id) === buscado);
+  if (idx === -1) throw new Error('No encontré ese mensaje.');
+  messages.splice(idx, 1);
+  slot.messages = messages;
+  const ultimo = messages[messages.length - 1];
+  if (thread) {
+    thread.ultimo = ultimo ? String(ultimo.texto || '').slice(0, 120) : '';
+    thread.ultima_fecha = ultimo ? ultimo.fecha : thread.ultima_fecha;
+    if (slot.thread) {
+      slot.thread.ultimo = thread.ultimo;
+      slot.thread.ultima_fecha = thread.ultima_fecha;
+    }
+  }
+  chatsWrite(chats.threads, chats.chatThreads);
+  return { ok: true, borrado: buscado, quedan: messages.length };
+}
+
 /* --- Guía de envío en el chat ---------------------------------------- */
 
 /** Arma el objeto de la guía (mismo formato que la etiqueta imprimible). */
@@ -8341,6 +8411,9 @@ module.exports = {
   webhookSelfTest,
   clearWebhookEvents,
   chatsWebhookInfo,
+  chatArchive,
+  chatDelete,
+  chatDeleteMessage,
   metaTestConnection,
   waEmbeddedSignup,
   deliverChatMessage,

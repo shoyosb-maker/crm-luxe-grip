@@ -386,6 +386,12 @@ button.chat-mobile-back { display: none; }
   font-size: 10px; color: currentColor; opacity: .76; margin-top: 5px;
 }
 .chat-meta .badge { font-size: 9.5px; padding: 1px 6px; }
+.chat-msg-del {
+  border: 0; background: transparent; padding: 0; margin-left: 2px; cursor: pointer;
+  color: currentColor; opacity: .45; line-height: 1; display: inline-flex;
+}
+.chat-msg-del .ms { font-size: 13px; }
+.chat-msg-del:hover { opacity: 1; color: #ff8a80; }
 .chat-adj { display: flex; align-items: center; gap: 5px; font-size: 11px; margin-top: 5px; color: currentColor; }
 .chat-compose {
   display: flex; gap: 8px; align-items: flex-end;
@@ -3751,6 +3757,7 @@ var SERVER_METHODS = {
   convertProspect: 1, loseProspect: 1,
   metaData: 1, metaSaveConfig: 1, metaSendTemplate: 1, metaSaveTemplate: 1, metaLeadConvert: 1,
   chatsWebhookInfo: 1, deliverChatMessage: 1,
+  chatArchive: 1, chatDelete: 1, chatDeleteMessage: 1,
   aiPriorityPanel: 1, aiSaveScoring: 1, aiClientSummary: 1, aiDailyBrief: 1,
   aiExtractDocument: 1, aiUsageData: 1, aiSaveLimit: 1,
   statesData: 1, saveState: 1, uploadOrderFile: 1, deleteOrderFile: 1,
@@ -13095,6 +13102,7 @@ var qrcode = function() {
   function estadoVariant(estado) {
     if (estado === 'pendiente') return 'warn';
     if (estado === 'cerrado') return 'neutral';
+    if (estado === 'archivado') return 'secondary';
     return 'success';
   }
 
@@ -13104,8 +13112,12 @@ var qrcode = function() {
 
   function filtered(data) {
     var q = view.q.trim().toLowerCase();
+    var archivada = function (t) { return String(t.estado || '') === 'archivado'; };
     return data.threads.filter(function (t) {
       if (view.canal !== 'todos' && t.canal !== view.canal) return false;
+      if (view.estado === 'archivados') return archivada(t);
+      // Las archivadas no ensucian la bandeja: solo aparecen en su propia pestaña.
+      if (archivada(t)) return false;
       if (view.estado === 'abiertos' && t.estado !== 'abierto') return false;
       if (view.estado === 'pendientes' && t.estado !== 'pendiente') return false;
       if (view.estado === 'cerrados' && t.estado !== 'cerrado') return false;
@@ -13148,9 +13160,10 @@ var qrcode = function() {
   }
 
   function filtersHtml(data) {
+    var visibles = data.threads.filter(function (t) { return String(t.estado || '') !== 'archivado'; });
     var canalChips = [['todos', 'Todos']].concat(Object.keys(CANAL).map(function (k) { return [k, CANAL[k].label]; }))
       .map(function (pair) {
-        var count = pair[0] === 'todos' ? data.threads.length : data.threads.filter(function (t) { return t.canal === pair[0]; }).length;
+        var count = pair[0] === 'todos' ? visibles.length : visibles.filter(function (t) { return t.canal === pair[0]; }).length;
         return '<button class="' + (view.canal === pair[0] ? 'on' : '') + '" data-act="chat-canal" data-canal="' + pair[0] + '">' +
           pair[1] + ' (' + count + ')</button>';
       }).join('');
@@ -13160,6 +13173,7 @@ var qrcode = function() {
           '<button class="' + (view.estado === 'abiertos' ? 'on' : '') + '" data-act="chat-filter" data-estado="abiertos">Abiertos</button>' +
           '<button class="' + (view.estado === 'pendientes' ? 'on' : '') + '" data-act="chat-filter" data-estado="pendientes">Pendientes</button>' +
           '<button class="' + (view.estado === 'cerrados' ? 'on' : '') + '" data-act="chat-filter" data-estado="cerrados">Cerrados</button>' +
+          '<button class="' + (view.estado === 'archivados' ? 'on' : '') + '" data-act="chat-filter" data-estado="archivados">Archivados</button>' +
           '<button class="' + (view.estado === 'todos' ? 'on' : '') + '" data-act="chat-filter" data-estado="todos">Todos</button>' +
         '</div>' +
         '<span class="xs muted nowrap" id="chat-count">' + filtered(data).length + '</span>' +
@@ -13201,6 +13215,8 @@ var qrcode = function() {
             '<span>' + App.timeShort(m.fecha) + ' · ' + App.dateShort(m.fecha) + '</span>' +
             (out ? '' : '<span>·</span><span>' + App.esc(m.autor) + '</span>') +
             estado +
+            (m.id ? '<button type="button" class="chat-msg-del" data-act="chat-msg-delete" data-id="' + App.esc(m.id) + '"' +
+              ' title="Eliminar este mensaje del CRM" aria-label="Eliminar mensaje">' + App.icon('delete') + '</button>' : '') +
           '</div>' +
         '</div>' +
       '</div>';
@@ -13229,6 +13245,10 @@ var qrcode = function() {
         '<div class="flex" style="gap:6px">' +
           App.badge(thread.estado.charAt(0).toUpperCase() + thread.estado.slice(1), estadoVariant(thread.estado)) +
           '<button type="button" class="btn btn-ghost btn-icon" data-act="chat-colors-open" title="Personalizar colores del chat" aria-label="Personalizar colores del chat">' + App.icon('palette') + '</button>' +
+          (String(thread.estado) === 'archivado'
+            ? '<button class="btn btn-ghost btn-sm" data-act="chat-archive" title="Devolver la conversación a la bandeja">' + App.icon('unarchive') + 'Desarchivar</button>'
+            : '<button class="btn btn-ghost btn-sm" data-act="chat-archive" title="Archivar la conversación sin borrarla">' + App.icon('archive') + 'Archivar</button>') +
+          '<button class="btn btn-ghost btn-sm danger" data-act="chat-delete" title="Eliminar la conversación y su historial">' + App.icon('delete') + 'Eliminar</button>' +
           '<button class="btn btn-ghost btn-sm" data-act="chat-deal">' + App.icon('add_business') + 'Oportunidad</button>' +
         '</div>' +
       '</div>' +
@@ -13569,6 +13589,71 @@ var qrcode = function() {
     chatDictado = h;
     if (btn) { btn.classList.add('dictating'); btn.title = 'Detener dictado'; }
     App.toast('Dictando… pulsa el micrófono otra vez para detener', 'info');
+  });
+
+  /** Recarga el estado compartido y vuelve a pintar la vista de conversaciones. */
+  function recargarConversaciones() {
+    var recarga = App.reloadServerState ? App.reloadServerState().catch(function () {}) : Promise.resolve();
+    return recarga.then(function () { App.render(); });
+  }
+
+  App.on('chat-archive', function (el) {
+    var thread = view.thread ? view.thread.thread : null;
+    if (!thread) return;
+    el.disabled = true;
+    return App.api('chatArchive', { id: thread.id }).then(function (res) {
+      if (!res.archivada) view.estado = 'abiertos';
+      App.toast(res.archivada
+        ? 'Conversación archivada: la encuentras en la pestaña Archivados'
+        : 'Conversación devuelta a la bandeja', 'ok');
+      return recargarConversaciones();
+    }).catch(function (err) {
+      el.disabled = false;
+      App.toast(err.message || err, 'err');
+    });
+  });
+
+  App.on('chat-delete', function () {
+    var thread = view.thread ? view.thread.thread : null;
+    if (!thread) return;
+    App.confirm(
+      'Eliminar conversación',
+      'Se borra del CRM la conversación con ' + thread.participante + ' y todo su historial. ' +
+        'No se borra del teléfono del cliente: si vuelve a escribir, la conversación se crea de nuevo.',
+      'Eliminar',
+      function () {
+        return App.api('chatDelete', { id: thread.id }).then(function (res) {
+          // El estado local se hidrata con mergeDeep: hay que quitar el hilo
+          // a mano para que no vuelva a guardarse en el siguiente sync.
+          if (window.PAYLOAD && PAYLOAD.chatThreads) delete PAYLOAD.chatThreads[thread.id];
+          view.selected = '';
+          view.thread = null;
+          App.toast('Conversación eliminada · quedan ' + res.total, 'ok');
+          return recargarConversaciones();
+        }).catch(function (err) { App.toast(err.message || err, 'err'); });
+      },
+      true
+    );
+  });
+
+  App.on('chat-msg-delete', function (el) {
+    var thread = view.thread ? view.thread.thread : null;
+    if (!thread) return;
+    var mensajeId = el.getAttribute('data-id');
+    if (!mensajeId) return;
+    App.confirm(
+      'Eliminar mensaje',
+      'El mensaje desaparece del historial del CRM. No se borra del teléfono del cliente: ' +
+        'Meta no permite eliminar mensajes que ya se entregaron.',
+      'Eliminar mensaje',
+      function () {
+        return App.api('chatDeleteMessage', { id: thread.id, mensajeId: mensajeId }).then(function () {
+          App.toast('Mensaje eliminado del CRM', 'ok');
+          return recargarConversaciones();
+        }).catch(function (err) { App.toast(err.message || err, 'err'); });
+      },
+      true
+    );
   });
 
   App.on('chat-estado', function (el) {

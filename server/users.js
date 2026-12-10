@@ -631,6 +631,9 @@ const METHOD_RULES = {
   clearWebhookEvents: { any: ['integrations', 'settings'] },
 
   chatsWebhookInfo: ['chats'],
+  chatArchive: ['chats', 'edit'],
+  chatDelete: ['chats', 'delete'],
+  chatDeleteMessage: ['chats', 'delete'],
   metaTestConnection: { any: ['integrations', 'settings'] },
   waEmbeddedSignup: { any: ['integrations', 'settings'] },
   deliverChatMessage: ['chats', 'edit']
