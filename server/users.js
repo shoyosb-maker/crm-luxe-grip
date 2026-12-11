@@ -631,6 +631,7 @@ const METHOD_RULES = {
   clearWebhookEvents: { any: ['integrations', 'settings'] },
 
   chatsWebhookInfo: ['chats'],
+  notificacionesData: { any: ['chats', 'inventory', 'dashboard'] },
   chatArchive: ['chats', 'edit'],
   chatDelete: ['chats', 'delete'],
   chatDeleteMessage: ['chats', 'delete'],

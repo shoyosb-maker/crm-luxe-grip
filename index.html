@@ -1524,6 +1524,69 @@ input[type=range] { width: 100%; accent-color: var(--primary); }
   -webkit-backdrop-filter: blur(4px) saturate(115%); backdrop-filter: blur(4px) saturate(115%);
 }
 
+/* ------------------------------------------------------------------ */
+/* Campanita de avisos en la barra superior                            */
+/* ------------------------------------------------------------------ */
+.notif-wrap { position: relative; }
+.notif-btn { position: relative; }
+.notif-dot {
+  position: absolute; top: 3px; right: 3px; min-width: 16px; height: 16px; padding: 0 4px;
+  border-radius: 999px; background: var(--primary); color: var(--on-primary-container);
+  font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; line-height: 16px;
+  text-align: center; box-shadow: 0 0 0 2px var(--surface);
+}
+.notif-dot.pulso { animation: notifPulso 1.8s ease-out infinite; }
+@keyframes notifPulso {
+  0%   { box-shadow: 0 0 0 2px var(--surface), 0 0 0 0 rgba(var(--primary-rgb), .55); }
+  70%  { box-shadow: 0 0 0 2px var(--surface), 0 0 0 9px rgba(var(--primary-rgb), 0); }
+  100% { box-shadow: 0 0 0 2px var(--surface), 0 0 0 0 rgba(var(--primary-rgb), 0); }
+}
+.notif-panel {
+  position: absolute; top: calc(100% + 10px); right: 0;
+  width: min(380px, calc(100vw - 24px)); max-height: min(72vh, 470px); overflow-y: auto;
+  z-index: 72;
+  border: 1px solid rgba(var(--primary-rgb), .2); border-radius: var(--radius-lg);
+  background: linear-gradient(180deg, var(--rail-top, #0C0E11), var(--rail-mid, #181B20) 60%, var(--rail-bottom, #0E1013));
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .62), inset 0 0 0 1px rgba(255, 255, 255, .03);
+  animation: notifEntra .16s ease-out;
+}
+@keyframes notifEntra { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.notif-head {
+  display: flex; align-items: center; gap: 8px; padding: 11px 14px;
+  border-bottom: 1px solid rgba(var(--primary-rgb), .14);
+  position: sticky; top: 0; background: inherit; border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  z-index: 1;
+}
+.notif-head h4 { margin: 0; font-size: 12.5px; font-family: var(--font-display); letter-spacing: .01em; }
+.notif-head .notif-count {
+  font-family: var(--font-mono); font-size: 10px; padding: 1px 7px; border-radius: 999px;
+  background: rgba(var(--primary-rgb), .14); color: var(--primary);
+}
+.notif-item {
+  display: flex; gap: 10px; padding: 11px 14px; width: 100%; text-align: left; cursor: pointer;
+  background: transparent; border: 0; border-bottom: 1px solid rgba(255, 255, 255, .045);
+  color: inherit; font: inherit;
+}
+.notif-item:last-child { border-bottom: 0; }
+.notif-item:hover { background: rgba(var(--primary-rgb), .08); }
+.notif-item.nueva { background: rgba(var(--primary-rgb), .055); }
+.notif-item .ni-icon {
+  width: 30px; height: 30px; flex: 0 0 auto; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(var(--primary-rgb), .13); color: var(--primary);
+}
+.notif-item .ni-icon .ms { font-size: 17px; }
+.notif-item .ni-body { min-width: 0; flex: 1; }
+.notif-item .ni-title { font-size: 12.5px; font-weight: 600; color: var(--on-surface); line-height: 1.35; }
+.notif-item .ni-detail {
+  font-size: 11.5px; color: var(--on-variant); margin-top: 2px; line-height: 1.4;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.notif-item .ni-time {
+  font-size: 10px; font-family: var(--font-mono); color: rgba(var(--primary-rgb), .78); margin-top: 3px;
+}
+.notif-empty { padding: 28px 16px; text-align: center; color: var(--on-variant); font-size: 12px; }
+.notif-empty .ms { font-size: 26px; display: block; margin-bottom: 6px; color: rgba(var(--primary-rgb), .5); }
+
 /* Barra inferior de accesos rápidos (solo móvil) */
 .mobile-nav { display: none; }
 
@@ -5036,6 +5099,11 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
               : '<span class="badge success sim-badge" title="Webhooks de Meta activos en vivo">' + icon('bolt') + 'Modo real</span>') +
             quotaHtml(boot) +
             '<div class="topbar-actions">' +
+              '<div class="notif-wrap" id="notif-wrap">' +
+                '<button type="button" class="btn btn-ghost btn-icon notif-btn" data-act="notif-toggle" aria-label="Notificaciones" aria-expanded="false" aria-haspopup="true" title="Notificaciones">' +
+                  icon('notifications') + '<span class="notif-dot" id="notif-dot" hidden></span></button>' +
+                '<div class="notif-panel" id="notif-panel" hidden></div>' +
+              '</div>' +
               (App.can('settings')
                 ? '<a href="#/settings" class="btn btn-ghost btn-icon" title="Ajustes" aria-label="Ajustes">' + icon('settings') + '</a>'
                 : '') +
@@ -5170,6 +5238,147 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
     if (!item || !window.matchMedia('(min-width: 901px)').matches) return;
     // En escritorio el menú es un panel flotante: al elegir la sección se cierra solo.
     App.toggleSidebar(false);
+  });
+
+  /* ---------------------------------------------------------------- */
+  /* Campanita de avisos (mensajes y guías)                            */
+  /* ---------------------------------------------------------------- */
+  var notif = { items: [], leidas: {}, abierto: false, cargando: false, timer: null, ultimoAviso: '', primera: true };
+
+  function notifClave() {
+    var u = (state.boot && state.boot.user && state.boot.user.usuario) || 'anon';
+    return 'lg-notif-leidas-' + u;
+  }
+  function notifCargarLeidas() {
+    try {
+      var raw = localStorage.getItem(notifClave());
+      notif.leidas = raw ? (JSON.parse(raw) || {}) : {};
+    } catch (e) { notif.leidas = {}; }
+  }
+  function notifGuardarLeidas() {
+    try {
+      // Solo se conservan los avisos vigentes: el guardado no crece sin fin.
+      var vigentes = {};
+      notif.items.forEach(function (i) { if (notif.leidas[i.id]) vigentes[i.id] = 1; });
+      notif.leidas = vigentes;
+      localStorage.setItem(notifClave(), JSON.stringify(vigentes));
+    } catch (e) {}
+  }
+  function notifNuevas() {
+    return notif.items.filter(function (i) { return !notif.leidas[i.id]; });
+  }
+  function notifCerrar() {
+    notif.abierto = false;
+    var panel = document.getElementById('notif-panel');
+    if (panel) panel.hidden = true;
+    var btn = document.querySelector('.notif-btn');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+  function notifPintarBadge() {
+    var dot = document.getElementById('notif-dot');
+    if (!dot) return;
+    var n = notifNuevas().length;
+    dot.hidden = n === 0;
+    dot.textContent = n > 9 ? '9+' : String(n);
+    dot.classList.toggle('pulso', n > 0);
+    var btn = document.querySelector('.notif-btn');
+    if (btn) btn.setAttribute('aria-label', n ? 'Notificaciones (' + n + ' sin leer)' : 'Notificaciones');
+  }
+  function notifIcono(tipo) {
+    if (tipo === 'mensaje') return 'forum';
+    if (tipo === 'seguimiento') return 'local_shipping';
+    return 'package_2';
+  }
+  function notifPintarPanel() {
+    var panel = document.getElementById('notif-panel');
+    if (!panel) return;
+    var nuevas = notifNuevas().length;
+    var lista = notif.items.map(function (i) {
+      var esNueva = !notif.leidas[i.id];
+      return '<button type="button" class="notif-item' + (esNueva ? ' nueva' : '') + '"' +
+          ' data-act="notif-open" data-ruta="' + App.esc(i.ruta) + '">' +
+          '<span class="ni-icon">' + App.icon(notifIcono(i.tipo)) + '</span>' +
+          '<span class="ni-body">' +
+            '<span class="ni-title">' + App.esc(i.titulo) + '</span>' +
+            (i.detalle ? '<span class="ni-detail">' + App.esc(i.detalle) + '</span>' : '') +
+            '<span class="ni-time">' + App.esc(App.rel(i.cuando)) + '</span>' +
+          '</span>' +
+        '</button>';
+    }).join('');
+    panel.innerHTML =
+      '<div class="notif-head">' + App.icon('notifications') +
+        '<h4 class="grow">Avisos</h4>' +
+        (nuevas ? '<span class="notif-count">' + nuevas + ' sin leer</span>' : '') +
+        (notif.items.length
+          ? '<button type="button" class="btn btn-ghost btn-icon" data-act="notif-leer-todo" title="Marcar todo como leído" aria-label="Marcar todo como leído">' + App.icon('done_all') + '</button>'
+          : '') +
+      '</div>' +
+      (lista || '<div class="notif-empty">' + App.icon('notifications_off') + 'Sin avisos por ahora</div>');
+  }
+  function notifFetch(avisar) {
+    if (notif.cargando) return Promise.resolve();
+    notif.cargando = true;
+    var antes = notifNuevas().length;
+    return App.api('notificacionesData', { limite: 24 }).then(function (data) {
+      notif.items = (data && data.items) || [];
+      notifPintarBadge();
+      if (notif.abierto) notifPintarPanel();
+      var pendientes = notifNuevas();
+      if (!notif.primera && avisar && pendientes.length > antes) {
+        var top = pendientes[0];
+        if (top && top.id !== notif.ultimoAviso) {
+          notif.ultimoAviso = top.id;
+          App.toast(top.titulo, 'info');
+        }
+      }
+      notif.primera = false;
+    }).catch(function () {}).then(function () { notif.cargando = false; });
+  }
+  App.notifStart = function () {
+    if (notif.timer) return;
+    notifCargarLeidas();
+    notifFetch(false);
+    notif.timer = setInterval(function () {
+      if (!document.hidden) notifFetch(true);
+    }, 20000);
+  };
+
+  App.on('notif-toggle', function (el) {
+    var panel = document.getElementById('notif-panel');
+    if (!panel) return;
+    if (notif.abierto) { notifCerrar(); return; }
+    notif.abierto = true;
+    panel.hidden = false;
+    el.setAttribute('aria-expanded', 'true');
+    notifPintarPanel();
+    // Al abrir quedan vistas: el globo se limpia y lo recién llegado sigue
+    // resaltado en esta apertura para que se distinga qué es nuevo.
+    notif.items.forEach(function (i) { notif.leidas[i.id] = 1; });
+    notifPintarBadge();
+    notifGuardarLeidas();
+  });
+  App.on('notif-open', function (el) {
+    var ruta = el.getAttribute('data-ruta') || '#/chats';
+    notifCerrar();
+    location.hash = ruta;
+  });
+  App.on('notif-leer-todo', function () {
+    notif.items.forEach(function (i) { notif.leidas[i.id] = 1; });
+    notifPintarBadge();
+    notifPintarPanel();
+    notifGuardarLeidas();
+  });
+  document.addEventListener('click', function (ev) {
+    if (!notif.abierto) return;
+    var wrap = document.getElementById('notif-wrap');
+    if (wrap && wrap.contains(ev.target)) return;
+    notifCerrar();
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && notif.abierto) notifCerrar();
+  });
+  window.addEventListener('hashchange', function () {
+    if (notif.timer) notifFetch(false);
   });
   App.on('close-modal', function () { App.closeModal(); });
   App.on('close-drawer', function () { App.closeDrawer(); });
@@ -5338,6 +5547,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
       if (App.fondo) App.fondo.usar('app');
       App.renderShell();
       App.render();
+      App.notifStart();
     }).catch(function (err) {
       if (String((err && err.message) || '').indexOf('Sesión expirada') === 0) return;
       startError(err && err.message);

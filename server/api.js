@@ -6744,6 +6744,72 @@ function chatDeleteMessage(payload) {
   return { ok: true, borrado: buscado, quedan: messages.length };
 }
 
+/**
+ * Avisos de la campanita: mensajes sin leer por conversación y movimientos de
+ * las guías (cambios de estado del envío y eventos del seguimiento).
+ * Es solo lectura y se consulta en sondeo desde la barra superior.
+ */
+function notificacionesData(payload) {
+  const a = payload || {};
+  const limite = Math.min(40, Math.max(5, num(a.limite) || 20));
+  const items = [];
+
+  const chats = chatsState();
+  for (const t of chats.threads) {
+    const sinLeer = num(t.no_leidos);
+    if (!sinLeer) continue;
+    items.push({
+      id: 'msg:' + t.id + ':' + sinLeer,
+      tipo: 'mensaje',
+      canal: t.canal || '',
+      titulo: sinLeer + (sinLeer === 1 ? ' mensaje nuevo' : ' mensajes nuevos') +
+        (t.participante ? ' de ' + t.participante : ''),
+      detalle: String(t.ultimo || 'Mensaje entrante').slice(0, 120),
+      cuando: t.ultima_fecha || '',
+      ruta: '#/chats/' + encodeURIComponent(t.id)
+    });
+  }
+
+  const eventos = db.prepare(
+    `SELECT e.id, e.titulo, e.detalle, e.fecha, s.numero, s.guia
+       FROM shipment_events e JOIN shipments s ON s.id = e.shipment_id
+      WHERE s.is_demo = ?
+      ORDER BY e.id DESC LIMIT ?`
+  ).all(envFlag(), limite);
+  for (const m of eventos) {
+    items.push({
+      id: 'env:' + m.id,
+      tipo: 'envio',
+      canal: '',
+      titulo: 'Guía ' + (m.guia || m.numero || '') + ' · ' + String(m.titulo || 'Actualización'),
+      detalle: String(m.detalle || '').slice(0, 120),
+      cuando: m.fecha || '',
+      ruta: '#/inventory'
+    });
+  }
+
+  const rastreos = db.prepare(
+    `SELECT t.id, t.estado, t.descripcion, t.ubicacion, t.ocurrido, t.created_at, s.numero, s.guia
+       FROM tracking_events t JOIN shipments s ON s.id = t.shipment_id
+      WHERE s.is_demo = ?
+      ORDER BY t.id DESC LIMIT ?`
+  ).all(envFlag(), limite);
+  for (const r of rastreos) {
+    items.push({
+      id: 'trk:' + r.id,
+      tipo: 'seguimiento',
+      canal: '',
+      titulo: 'Seguimiento ' + (r.guia || r.numero || '') + ': ' + String(r.estado || 'actualizado'),
+      detalle: [r.descripcion, r.ubicacion].filter(Boolean).join(' · ').slice(0, 120),
+      cuando: r.ocurrido || r.created_at || '',
+      ruta: '#/inventory'
+    });
+  }
+
+  items.sort((x, y) => String(y.cuando).localeCompare(String(x.cuando)));
+  return { ok: true, cuando: nowIso(), total: items.length, items: items.slice(0, limite) };
+}
+
 /* --- Guía de envío en el chat ---------------------------------------- */
 
 /** Arma el objeto de la guía (mismo formato que la etiqueta imprimible). */
@@ -8415,6 +8481,7 @@ module.exports = {
   chatArchive,
   chatDelete,
   chatDeleteMessage,
+  notificacionesData,
   metaTestConnection,
   waEmbeddedSignup,
   deliverChatMessage,
