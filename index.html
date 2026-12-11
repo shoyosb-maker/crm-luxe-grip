@@ -3921,6 +3921,7 @@ var SERVER_METHODS = {
   convertProspect: 1, loseProspect: 1,
   metaData: 1, metaSaveConfig: 1, metaSendTemplate: 1, metaSaveTemplate: 1, metaLeadConvert: 1,
   chatsWebhookInfo: 1, deliverChatMessage: 1,
+  notificacionesData: 1,
   chatArchive: 1, chatDelete: 1, chatDeleteMessage: 1,
   aiPriorityPanel: 1, aiSaveScoring: 1, aiClientSummary: 1, aiDailyBrief: 1,
   aiExtractDocument: 1, aiUsageData: 1, aiSaveLimit: 1,
@@ -5316,8 +5317,10 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
       (lista || '<div class="notif-empty">' + App.icon('notifications_off') + 'Sin avisos por ahora</div>');
   }
   function notifFetch(avisar) {
-    if (notif.cargando) return Promise.resolve();
+    // Si una consulta se queda sin respuesta no se bloquea el sondeo.
+    if (notif.cargando && Date.now() - (notif.inicioCarga || 0) < 15000) return Promise.resolve();
     notif.cargando = true;
+    notif.inicioCarga = Date.now();
     var antes = notifNuevas().length;
     return App.api('notificacionesData', { limite: 24 }).then(function (data) {
       notif.items = (data && data.items) || [];
