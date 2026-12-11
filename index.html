@@ -2672,7 +2672,10 @@ body.visor-active .ai-hero-restore { display: none; }
   align-items: flex-start; border-left-color: var(--primary) !important;
   box-shadow: 0 12px 32px rgba(0, 0, 0, .4);
   -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+  transition: opacity .16s ease;
 }
+/* Mientras el panel de avisos está abierto, el banner no compite por el espacio. */
+body.notif-abierto .must-change { opacity: 0; pointer-events: none; }
 .must-change .must-change-close {
   position: absolute; top: 5px; right: 5px; width: 30px; height: 30px; padding: 0;
 }
@@ -5272,6 +5275,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
   }
   function notifCerrar() {
     notif.abierto = false;
+    document.body.classList.remove('notif-abierto');
     var panel = document.getElementById('notif-panel');
     if (panel) panel.hidden = true;
     var btn = document.querySelector('.notif-btn');
@@ -5353,6 +5357,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
     if (!panel) return;
     if (notif.abierto) { notifCerrar(); return; }
     notif.abierto = true;
+    document.body.classList.add('notif-abierto');
     panel.hidden = false;
     el.setAttribute('aria-expanded', 'true');
     notifPintarPanel();
