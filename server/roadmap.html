@@ -341,11 +341,7 @@
     @media print {
       :root { color-scheme: light; --bg:#fff; --panel:#fff; --panel-2:#fff; --line:#bbb; --text:#161616; --muted:#444; }
       body { background:#fff; color:#161616; }
-      header { padding-top: 12px; }
       .nav, .quick-links { display:none; }
-      .card, .phase, .module, .work-item, .source-note { box-shadow:none; break-inside:avoid; }
-      .phase-1 .module-grid { grid-template-columns:repeat(2,1fr); }
-      a { color:#333; }
     }
     /* Progreso y cobro */
     .progress-table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -476,6 +472,162 @@
       .pay-cta { justify-self: start; }
       .pay-title { font-size: 22px; }
     }
+
+    /* Visor del PDF · botón de apertura, modal y acción de descarga */
+    .pdf-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+
+    .pdf-open {
+      display: inline-flex; align-items: center; gap: 14px; padding: 12px 18px;
+      border: 1px solid rgba(221,185,111,.55); border-radius: 16px; cursor: pointer;
+      color: #f7f2e4; text-align: left; font: inherit;
+      background:
+        linear-gradient(180deg, rgba(221,185,111,.55), rgba(221,185,111,0) 2px) top / 100% 2px no-repeat,
+        linear-gradient(135deg, rgba(221,185,111,.16), rgba(26,29,23,.94) 55%);
+      box-shadow: 0 14px 32px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.06);
+      transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease;
+    }
+    .pdf-open:hover {
+      transform: translateY(-1px);
+      border-color: rgba(221,185,111,.85);
+      box-shadow: 0 18px 38px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.08);
+    }
+    .pdf-open:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+    .pdf-open strong { display: block; font-family: Georgia, serif; font-size: 15px; font-weight: 500; }
+    .pdf-open small {
+      display: block; margin-top: 2px; color: var(--muted);
+      font-size: 10px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+    }
+    .pdf-open .pdf-open-icon {
+      display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 auto;
+      border: 1px solid rgba(221,185,111,.5); border-radius: 10px; color: var(--gold); font-size: 15px;
+    }
+
+    .pdf-modal { position: fixed; inset: 0; z-index: 80; display: none; }
+    .pdf-modal.open { display: block; }
+    .pdf-backdrop { position: absolute; inset: 0; background: rgba(8,9,7,.82); }
+    .pdf-shell {
+      position: relative; display: flex; flex-direction: column;
+      width: min(1040px, calc(100% - 24px)); height: min(92vh, 1040px); margin: 4vh auto 0;
+      border: 1px solid rgba(221,185,111,.42); border-radius: 20px; overflow: hidden;
+      background: linear-gradient(180deg, #1b1e17, #14170f);
+      box-shadow: 0 40px 90px rgba(0,0,0,.6);
+    }
+    .pdf-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+      padding: 13px 15px 13px 20px; border-bottom: 1px solid rgba(221,185,111,.2);
+    }
+    .pdf-bar .pdf-eyebrow {
+      color: var(--gold); font-size: 9.5px; font-weight: 800; letter-spacing: .22em; text-transform: uppercase;
+    }
+    .pdf-bar strong { display: block; margin-top: 3px; font-family: Georgia, serif; font-size: 17px; font-weight: 500; }
+    .pdf-bar-actions { display: flex; align-items: center; gap: 9px; flex: 0 0 auto; }
+    .pdf-download {
+      display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 12px;
+      color: #241b0c; font-size: 12.5px; font-weight: 800; text-decoration: none;
+      background: linear-gradient(180deg, #fdf7e8, #e7d0a0); border: 1px solid rgba(255,255,255,.8);
+      box-shadow: 0 3px 0 #b9975a, 0 10px 20px rgba(0,0,0,.35);
+    }
+    .pdf-download:hover { filter: brightness(1.04); color: #241b0c; }
+    .pdf-close {
+      display: grid; place-items: center; width: 36px; height: 36px; cursor: pointer;
+      border: 1px solid rgba(221,185,111,.3); border-radius: 11px;
+      background: rgba(255,255,255,.04); color: var(--text); font-size: 15px; line-height: 1;
+    }
+    .pdf-close:hover { border-color: rgba(221,185,111,.7); color: var(--gold); }
+    .pdf-frame-wrap { flex: 1; min-height: 0; background: #2a2c26; }
+    .pdf-frame-wrap iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+    body.pdf-open { overflow: hidden; }
+
+    @media (max-width: 560px) {
+      .pdf-actions { margin-top: 16px; }
+      .pdf-open { width: 100%; }
+      .pdf-shell { height: 94vh; margin-top: 3vh; }
+      .pdf-bar { flex-wrap: wrap; }
+      .pdf-bar-actions { width: 100%; justify-content: space-between; }
+    }
+
+    /* Documento imprimible: balance de ejecución y cobro sin el módulo de pago en línea */
+    @media print {
+      @page { size: A4 portrait; margin: 11mm 10mm; }
+
+      :root {
+        color-scheme: light;
+        --bg: #ffffff;
+        --panel: #ffffff;
+        --panel-2: #f7f5ee;
+        --line: #d2cbb9;
+        --text: #171a13;
+        --muted: #4a4d43;
+        --gold: #8a6a25;
+        --green: #2f6b43;
+        --amber: #8a6a1f;
+        --red: #a8442f;
+        --blue: #2f5f7a;
+        --violet: #5b3d7a;
+      }
+
+      html, body { background: #fff !important; color: var(--text); }
+      body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .wrap { width: 100%; }
+
+      .pdf-actions, .pdf-modal, .pay-card, .nav, .quick-links, footer a { display: none !important; }
+
+      header { padding: 0 0 12px; border-bottom: 1px solid var(--line); }
+      h1 { margin: 14px 0 8px; font-size: 30px; line-height: 1.1; }
+      .intro { margin-bottom: 12px; font-size: 12px; }
+      .section-heading h2 { font-size: 20px; }
+
+      a { color: var(--text); text-decoration: none; }
+
+      .card, .phase, .module, .work-item, .billing-card, .task, .foundation, .source-note {
+        background: #fff !important;
+        box-shadow: none !important;
+      }
+      .module, .billing-card, .task { background: var(--panel-2) !important; }
+      .source-note { background: var(--panel-2) !important; }
+      .foundation p, .foundation-list span { color: var(--muted) !important; }
+      .intro { color: var(--muted) !important; font-size: 12.5px; }
+      .module ul, .check-list, .work-item ul { color: #2d3128 !important; }
+      .callout { color: var(--text) !important; background: #f7f5ee !important; }
+      .status.pending { color: var(--muted) !important; background: #eeece4 !important; }
+      .bar { background: #e5e0d3 !important; }
+
+      .summary-card, .phase-1 .module { min-height: 0 !important; }
+      .foundation-grid .card { break-inside: auto; }
+
+      .card, .module, .work-item, .billing-card, .task, .summary-card { break-inside: avoid; }
+      .phase, .progress-table tbody { break-inside: auto; }
+      h2, h3, h4 { break-after: avoid; }
+      .progress-table tr { break-inside: avoid; }
+
+      .summary-grid { grid-template-columns: repeat(3, 1fr) !important; }
+      .foundation-grid { grid-template-columns: 1fr !important; }
+      .module-grid, .phase-1 .module-grid { grid-template-columns: repeat(2, 1fr) !important; }
+      .phase-grid { grid-template-columns: 1fr !important; }
+      .work-grid { grid-template-columns: repeat(2, 1fr) !important; }
+      .billing-grid { grid-template-columns: repeat(2, 1fr) !important; }
+      .phase-1 { grid-column: auto !important; }
+
+      /* En A4 las tablas siguen siendo tablas, no fichas apiladas. */
+      .table-wrap { overflow: visible; }
+      .keep-together { break-inside: avoid; }
+      .progress-table { display: table !important; font-size: 9.5px; }
+      .progress-table thead { display: table-header-group !important; }
+      .progress-table tbody, .progress-table tfoot { display: table-row-group !important; }
+      .progress-table tr { display: table-row !important; background: none !important; border: 0 !important; padding: 0 !important; }
+      .progress-table thead tr { display: table-row !important; }
+      .progress-table th, .progress-table td { display: table-cell !important; padding: 5px 6px !important; }
+      .progress-table th { font-size: 8px; }
+      .progress-table td:nth-child(2) { white-space: nowrap; }
+      .progress-table td::before { content: none !important; }
+      .progress-table td:first-child { display: table-cell !important; padding: 5px 6px !important; border: 0 !important; margin: 0 !important; }
+      .progress-table tfoot tr { background: var(--panel-2) !important; }
+      .progress-table .bar { min-width: 34px; height: 4px; }
+
+      .status { font-size: 7.5px; padding: 2px 5px; break-inside: avoid; }
+      .phase { padding: 12px; }
+      .module { padding: 9px; }
+    }
   </style>
 </head>
 <body>
@@ -514,6 +666,15 @@
         <a href="#fase-4">Fase 4 · IA</a>
         <a href="#siguiente">Siguiente ruta</a>
       </nav>
+      <div class="pdf-actions">
+        <button class="pdf-open" id="pdfOpen" type="button">
+          <span class="pdf-open-copy">
+            <strong>Ver el roadmap en PDF</strong>
+            <small>Balance de ejecución y cobro · sin el módulo de pago</small>
+          </span>
+          <span class="pdf-open-icon" aria-hidden="true">▤</span>
+        </button>
+      </div>
     </div>
   </header>
 
@@ -977,7 +1138,7 @@
       </div>
 
       <div class="card-title" style="margin:18px 0 8px;font-size:14px">Valores pactados por fase (neto, antes del fee)</div>
-      <div class="table-wrap">
+      <div class="table-wrap keep-together">
         <table class="progress-table">
           <thead>
             <tr>
@@ -1066,7 +1227,7 @@
         </div>
       </div>
 
-      <div class="table-wrap" style="margin-top:16px">
+      <div class="table-wrap keep-together" style="margin-top:16px">
         <table class="progress-table">
           <thead>
             <tr><th>Concepto</th><th class="num">Dato a cobrar</th><th class="num">+ Fee Wompi</th><th class="num">= Valor neto</th><th>Periodicidad</th><th>Próximo cobro</th></tr>
@@ -1259,5 +1420,64 @@
       <a href="#resumen">Volver al inicio del roadmap</a>
     </div>
   </footer>
+
+  <div class="pdf-modal" id="pdfModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="pdfTitle">
+    <div class="pdf-backdrop" id="pdfBackdrop"></div>
+    <div class="pdf-shell">
+      <div class="pdf-bar">
+        <div>
+          <span class="pdf-eyebrow">Balance del programa</span>
+          <strong id="pdfTitle">Roadmap de ejecución y cobro</strong>
+        </div>
+        <div class="pdf-bar-actions">
+          <a class="pdf-download" id="pdfDownload" href="/api/roadmap/pdf?download=1"
+             download="Roadmap-Luxe-Grip.pdf">Descargar PDF</a>
+          <button class="pdf-close" id="pdfClose" type="button" aria-label="Cerrar el visor">✕</button>
+        </div>
+      </div>
+      <div class="pdf-frame-wrap">
+        <iframe id="pdfFrame" title="Roadmap de ejecución y cobro en PDF" src="about:blank" loading="lazy"></iframe>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var modal = document.getElementById('pdfModal');
+      var frame = document.getElementById('pdfFrame');
+      var download = document.getElementById('pdfDownload');
+      var trigger = document.getElementById('pdfOpen');
+      var closeBtn = document.getElementById('pdfClose');
+      var backdrop = document.getElementById('pdfBackdrop');
+      if (!modal || !frame || !trigger || !closeBtn) return;
+
+      // Abierto desde el CRM (/api/roadmap) usa la ruta del servidor; abierto como archivo usa el PDF vecino.
+      var local = location.protocol === 'file:';
+      var pdfUrl = local ? './roadmap.pdf' : '/api/roadmap/pdf';
+      download.setAttribute('href', local ? pdfUrl : pdfUrl + '?download=1');
+
+      function abrir() {
+        if (frame.getAttribute('src') !== pdfUrl) frame.setAttribute('src', pdfUrl);
+        modal.classList.add('open');
+        modal.setAttribute('aria-hidden', 'false');
+        document.body.classList.add('pdf-open');
+        closeBtn.focus();
+      }
+
+      function cerrar() {
+        modal.classList.remove('open');
+        modal.setAttribute('aria-hidden', 'true');
+        document.body.classList.remove('pdf-open');
+        trigger.focus();
+      }
+
+      trigger.addEventListener('click', abrir);
+      closeBtn.addEventListener('click', cerrar);
+      backdrop.addEventListener('click', cerrar);
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && modal.classList.contains('open')) cerrar();
+      });
+    })();
+  </script>
 </body>
 </html>

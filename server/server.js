@@ -236,6 +236,29 @@ const server = http.createServer(async (req, res) => {
       return stream.pipe(res);
     }
 
+    // Roadmap en PDF (balance de ejecución y cobro, sin el módulo de pago en línea).
+    if (pathname === '/api/roadmap/pdf' && req.method === 'GET') {
+      const session = sessionFrom(req);
+      const user = session && session.user;
+      if (!user || !(user.super || user.rol === 'admin')) {
+        return json(res, 403, { error: 'Solo el administrador puede ver el roadmap' });
+      }
+      const pdfFile = path.join(__dirname, 'roadmap.pdf');
+      if (!fs.existsSync(pdfFile)) return json(res, 404, { error: 'PDF del roadmap no encontrado' });
+      const statPdf = fs.statSync(pdfFile);
+      const descargar = new URL(req.url, 'http://localhost').searchParams.get('download') === '1';
+      res.writeHead(200, {
+        'Content-Type': 'application/pdf',
+        'Content-Length': statPdf.size,
+        'Content-Disposition': (descargar ? 'attachment' : 'inline') + '; filename="Roadmap-Luxe-Grip.pdf"',
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff'
+      });
+      const pdfStream = fs.createReadStream(pdfFile);
+      pdfStream.on('error', () => res.destroy());
+      return pdfStream.pipe(res);
+    }
+
     if (pathname === '/api/health' && req.method === 'GET') {
       return json(res, 200, api.health());
     }

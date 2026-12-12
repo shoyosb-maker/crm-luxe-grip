@@ -131,6 +131,20 @@ powershell -ExecutionPolicy Bypass -File tools\sync-roadmap.ps1
 El script copia el archivo y reescribe los enlaces a la propuesta original por anclas
 internas, porque ese HTML no se publica dentro del CRM.
 
+El mismo roadmap se entrega en PDF con `GET /api/roadmap/pdf` (mismos permisos; `?download=1`
+lo envía como adjunto). El PDF es `server/roadmap.pdf` y corresponde a la versión impresa del
+documento: usa el bloque `@media print` de `roadmap.html`, que oculta la navegación y el
+módulo de pago en línea, así que entrega el balance de ejecución y cobro sin el botón de pago.
+En la página, el botón **Ver el roadmap en PDF** abre un visor dentro del CRM con su propio
+botón **Descargar PDF**. Cada vez que cambie el roadmap hay que regenerar el PDF:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\build-roadmap-pdf.ps1
+```
+
+El script imprime `roadmap.html` con Microsoft Edge o Google Chrome en modo headless y guarda
+`server/roadmap.pdf`; luego publica ambos archivos con el resto del proyecto.
+
 Webhook de Meta (público, sin sesión):
 
 | Ruta | Qué hace |
