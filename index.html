@@ -6156,7 +6156,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
         ] },
         { type: 'steps', title: 'Dejar un canal operativo', items: [
           'Pulsa <b>Credenciales</b> (o ve a Ajustes → Integraciones).',
-          'Pega la clave que corresponda: USPS API Key, Meta App ID y Meta Verify Token.',
+          'Carga las credenciales de USPS (Client ID y Client Secret) y los datos de Meta (App ID y Verify Token).',
           'Vuelve a Integraciones y pulsa <b>Probar webhooks</b>.',
           'Confirma el aviso “Webhooks probados: 3/3 correctos”.'
         ] },
@@ -6215,7 +6215,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
           ['Modo de operación', 'Simulación guarda los eventos del webhook como prueba; Real los procesa en vivo.'],
           ['Webhooks de Meta', 'Callback URL, Verify token y App Secret: lo que Meta necesita para entregar mensajes. Su tarjeta tiene una guía para conectar y probar sin salir del CRM.'],
           ['Envío y cuotas', 'Tope diario (80), lote por ejecución (20), etiqueta de Gmail y meta trimestral.'],
-          ['Integraciones', 'USPS API Key, Meta App ID, Meta Verify Token y ZIP por defecto. Tiene su propia <b>Guía de USPS paso a paso</b>.'],
+          ['Integraciones', 'Conexión de USPS (entorno, modo, Client ID, Client Secret, monitor), claves de Meta (App ID y Verify Token) y ZIP por defecto. Tiene su propia <b>Guía de USPS paso a paso</b>.'],
           ['Correo saliente (Gmail)', 'Remitente y contraseña de aplicación. El botón <b>Guía de conexión</b> explica cómo crear la contraseña, guardarla y probarla.'],
           ['Inteligencia artificial', 'Claves por proveedor, reparto por tarea y voz. La <b>Guía de la IA</b> detalla dónde sacar cada clave y cómo probarla.'],
           ['Mensajería Meta', 'Tokens de Messenger, Instagram y WhatsApp. Cada red necesita sus dos datos para quedar conectada; el botón <b>Guía de conexión paso a paso</b> explica campo por campo, cómo se guarda, cómo se conecta el webhook y cómo probar.'],
@@ -6337,18 +6337,20 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
           'USPS entrega una Consumer Key (que aquí llamamos API Key) y una Consumer Secret.' },
 
         { type: 'terms', title: 'Qué va en cada campo', items: [
-          ['USPS API Key <span class="xs muted">(Ajustes → Integraciones)</span>',
-            'Consumer Key de tu app en developer.usps.com. Es lo mínimo para consultar el tracking.'],
+          ['Client ID <span class="xs muted">(Ajustes → Integraciones o Integraciones → USPS)</span>',
+            'Consumer Key de tu app en developers.usps.com.'],
+          ['Client Secret <span class="xs muted">(Ajustes → Integraciones o Integraciones → USPS)</span>',
+            'Consumer Secret de la misma app. Es la contraseña OAuth: el CRM pide el token solo y lo renueva.'],
+          ['Entorno USPS',
+            '<b>Pruebas</b> consulta apis-tem.usps.com; <b>Producción</b> consulta api.usps.com.'],
+          ['Modo',
+            '<b>Simulado</b> responde con datos de ejemplo y no gasta cuota; <b>Real</b> consulta a USPS de verdad.'],
+          ['API key (alternativa)',
+            'Opcional. Solo se usa si no hay Client ID; con Client ID y Client Secret no hace falta.'],
+          ['Monitor y frecuencia',
+            'Cada cuántos minutos revisa los envíos abiertos (mínimo 5; por defecto 30). El monitor se enciende o apaga en la misma tarjeta.'],
           ['ZIP por defecto <span class="xs muted">(Ajustes → Integraciones)</span>',
-            'Código postal de origen (5 dígitos). Se usa para tarifas y estimados de entrega.'],
-          ['Environment <span class="xs muted">(Integraciones → USPS)</span>',
-            '<b>test</b> consulta apis-tem.usps.com; <b>production</b> consulta api.usps.com. Empieza en test.'],
-          ['Mode <span class="xs muted">(Integraciones → USPS)</span>',
-            '<b>simulado</b> responde con datos de ejemplo y no gasta cuota; <b>real</b> consulta a USPS de verdad.'],
-          ['Client ID y Client Secret',
-            'Credenciales OAuth. Si las cargas, el CRM pide el token solo y lo renueva; con ellas la API Key no hace falta.'],
-          ['Intervalo del monitor',
-            'Cada cuántos minutos revisa los envíos abiertos. Mínimo 5; por defecto 30.']
+            'Código postal de origen (5 dígitos). Se usa para tarifas y estimados de entrega.']
         ] },
 
         { type: 'steps', title: 'Paso 1 · Crear la app en USPS', items: [
@@ -6359,16 +6361,16 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
         ] },
 
         { type: 'steps', title: 'Paso 2 · Guardar en el CRM', items: [
-          'En <b>Ajustes → Integraciones</b>, pega la Consumer Key en <b>USPS API Key</b> y revisa el ZIP por defecto.',
-          'Pulsa <b>Guardar cambios</b> arriba a la derecha.',
-          'Ve a <b>Integraciones</b> → tarjeta <b>USPS</b>: elige <b>Environment</b> (test) y déjalo en modo <b>simulado</b> hasta probar.',
-          'Si vas a usar OAuth, carga ahí el <b>Client ID</b> y el <b>Client Secret</b> y guarda.'
+          'Ve a <b>Integraciones → USPS</b> o a <b>Ajustes → Integraciones</b>: las dos muestran la misma conexión.',
+          'Elige <b>Entorno USPS</b> (Pruebas o Producción) y <b>Modo</b> (Simulado o Real).',
+          'Pega la <b>Consumer Key</b> en <b>Client ID</b> y la <b>Consumer Secret</b> en <b>Client Secret</b>.',
+          'Revisa la frecuencia y el monitor, pulsa <b>Guardar USPS</b> y en Ajustes el <b>ZIP por defecto</b>.'
         ] },
 
         { type: 'steps', title: 'Paso 3 · Probar', items: [
-          'En la tarjeta USPS pulsa el botón de <b>probar credenciales</b>: confirma que USPS responde.',
-          'Abre un envío con número de guía y pulsa <b>Actualizar seguimiento</b>. Deben aparecer eventos en su historial.',
-          'Pasa el modo a <b>real</b> y repite con una guía real. Si sigue respondiendo, activa el <b>monitor</b> y su intervalo.',
+          'Con las credenciales guardadas, la tarjeta USPS muestra <b>Listo</b> y la insignia del entorno (production o test).',
+          'Abre un envío con número de guía y pulsa <b>Actualizar tracking ahora</b>: deben aparecer eventos en su historial.',
+          'Si responde bien, deja el <b>modo Real</b> y el <b>monitor encendido</b> con su frecuencia.',
           'En <b>Informes</b> revisa que los envíos aparezcan por estado; en el tablero de tracking ves los que cambiaron.'
         ] },
 
@@ -19262,7 +19264,8 @@ var qrcode = function() {
       App.api('settingsData'),
       App.api('emailConfig').catch(function () { return null; }),
       App.api('aiConfig').catch(function () { return null; }),
-      App.api('demoData').catch(function () { return null; })
+      App.api('demoData').catch(function () { return null; }),
+      App.api('uspsConfigData').catch(function () { return null; })
     ]).then(function (res) {
       var data = res[0];
       var s = data.settings;
@@ -19270,6 +19273,7 @@ var qrcode = function() {
       var t = data.triggers;
       var demo = res[3] || null;
       var aiData = res[2] || null;
+      var uspsCfg = (res[4] && res[4].config) || {};
       data.ai = aiData;
       var aiConectados = Object.keys(s.ai_keys || {}).filter(function (k) { return s.ai_keys[k]; }).length;
       function aiProviderOptions(selected, st, info, solo) {
@@ -19341,6 +19345,10 @@ var qrcode = function() {
           '<input type="' + (type || 'text') + '" name="' + name + '" value="' + App.esc(value === undefined ? '' : value) + '" ' + (extra || '') + '>' +
           (hint ? '<small class="xs muted" style="line-height:1.35">' + App.esc(hint) + '</small>' : '') +
           '</label>';
+      }
+
+      function uspsField(label, input) {
+        return '<label class="field"><span>' + App.esc(label) + '</span>' + input + '</label>';
       }
 
       return '' +
@@ -19497,12 +19505,35 @@ var qrcode = function() {
 
             '<div class="card">' +
               '<div class="card-head" style="margin-bottom:12px"><div><h3 class="card-title">Integraciones</h3>' +
-                '<p class="card-sub">Claves para Meta y USPS</p></div>' +
-                (s.usps_api_key ? App.badge('USPS con clave', 'success', 'local_post_office') : App.badge('USPS sin clave', 'neutral', 'key_off')) +
+                '<p class="card-sub">Conexión de USPS y claves de Meta</p></div>' +
+                (uspsCfg.ready ? App.badge('USPS conectado', 'success', 'local_post_office')
+                  : uspsCfg.mode === 'real' ? App.badge('USPS falta credencial', 'warn', 'key')
+                  : uspsCfg.configured ? App.badge('USPS en simulación', 'warn', 'science')
+                  : App.badge('USPS sin credenciales', 'neutral', 'key_off')) +
               '</div>' +
-              '<div class="flex-col" style="gap:12px">' +
-                field('USPS API Key', 'usps_api_key', s.usps_api_key, 'text', '',
-                  'Consumer Key de developer.usps.com. Habilita el seguimiento de guías.') +
+              '<div class="flex wrap" style="gap:6px;margin-bottom:12px">' +
+                App.badge('Entorno ' + (uspsCfg.env === 'production' ? 'producción' : 'pruebas'), uspsCfg.env === 'production' ? 'success' : 'neutral', 'public') +
+                App.badge(uspsCfg.mode === 'real' ? 'Modo real' : 'Modo simulado', uspsCfg.mode === 'real' ? 'success' : 'warn', uspsCfg.mode === 'real' ? 'bolt' : 'science') +
+                App.badge(uspsCfg.clientId ? 'Client ID cargado' : 'Sin Client ID', uspsCfg.clientId ? 'success' : 'warn', 'key') +
+                App.badge(uspsCfg.clientSecretSet ? 'Client Secret guardado' : 'Sin Client Secret', uspsCfg.clientSecretSet ? 'success' : 'warn', 'key') +
+                App.badge(uspsCfg.enabled ? 'Monitor encendido' : 'Monitor apagado', uspsCfg.enabled ? 'success' : 'neutral', 'schedule') +
+              '</div>' +
+              (App.can('edit')
+                ? '<div id="usps-form" class="flex" style="gap:10px;flex-wrap:wrap">' +
+                    uspsField('Entorno USPS', '<select name="env"><option value="test"' + (uspsCfg.env === 'test' ? ' selected' : '') + '>Pruebas</option>' +
+                      '<option value="production"' + (uspsCfg.env === 'production' ? ' selected' : '') + '>Producción</option></select>') +
+                    uspsField('Modo', '<select name="mode"><option value="simulado"' + (uspsCfg.mode !== 'real' ? ' selected' : '') + '>Simulado</option>' +
+                      '<option value="real"' + (uspsCfg.mode === 'real' ? ' selected' : '') + '>Real</option></select>') +
+                    uspsField('Client ID', '<input name="clientId" value="' + App.esc(uspsCfg.clientId || '') + '" autocomplete="off">') +
+                    uspsField('Client Secret', '<input name="clientSecret" type="password" autocomplete="off" placeholder="' + (uspsCfg.clientSecretSet ? '•••• guardado (vacío = conservar)' : 'sin definir') + '">') +
+                    uspsField('Frecuencia (min)', '<input type="number" name="intervalMin" min="5" value="' + (uspsCfg.intervalMin || 30) + '" style="width:110px">') +
+                    uspsField('Monitor', '<select name="enabled"><option value="false"' + (!uspsCfg.enabled ? ' selected' : '') + '>Apagado</option>' +
+                      '<option value="true"' + (uspsCfg.enabled ? ' selected' : '') + '>Encendido</option></select>') +
+                    '<div style="align-self:end"><button type="button" class="btn btn-primary btn-sm" data-act="usps-save">Guardar USPS</button></div>' +
+                  '</div>' +
+                  '<div class="xs muted" style="margin-top:8px">Client ID es la Consumer Key de tu app en developers.usps.com y Client Secret la Consumer Secret. Déjalo vacío para conservar el secreto guardado. Es la misma configuración de la tarjeta USPS de Integraciones.</div>'
+                : '<div class="xs muted">Sin permiso para editar credenciales.</div>') +
+              '<div class="flex-col" style="gap:12px;margin-top:14px">' +
                 field('Meta App ID', 'meta_app_id', s.meta_app_id, 'text', '',
                   'ID de la app de Meta (Configuración → Básica). Identifica al CRM ante Meta.') +
                 field('Meta Verify Token', 'meta_verify_token', s.meta_verify_token, 'text', '',
