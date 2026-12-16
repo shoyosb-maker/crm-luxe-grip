@@ -202,7 +202,7 @@ async function aiCall(purpose, system, userContent, actor) {
       system,
       messages: [{ role: 'user', content: String(userContent) }]
     });
-    const texto = ai.messageText(res) || '';
+    const texto = String((res && typeof res.text === 'string' ? res.text : ai.messageText(res)) || '').trim();
     const tokens = Math.round((String(system).length + String(userContent).length + texto.length) / 4);
     audit({ proposito: purpose, proveedor: provider, modelo: model, ok: true, tokens, ms: Date.now() - started, actor: actor && (actor.nombre || actor.usuario), detalle: '' });
     return { ok: true, text: texto, model };
