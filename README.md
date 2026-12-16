@@ -651,6 +651,18 @@ node --experimental-sqlite tools\control_luxe_import.mjs "$env:TEMP\control_luxe
 
 En el CRM, los clientes aparecen en **Cuentas 360°** con sus ventas, cobros, saldo y pedidos; la ficha de cada pedido muestra costos, utilidad estimada, producción y abonos; **Centro de mando** e **Informes** incluyen el balance financiero (ventas, cobros, saldo, costos, gastos y utilidad).
 
+### Estudio de Cuentas 360°
+
+**Cuentas 360°** abre el **Estudio de la cartera**, calculado en el servidor con las cuentas, pedidos y abonos de la base (no con valores de ejemplo):
+
+- Totales de la cartera: clientes con y sin compras, ventas históricas, cobrado, saldo, ticket promedio, utilidad bruta, clientes recurrentes y clientes en pausa.
+- Segmentos: **VIP** (3+ pedidos o $1,000+ en ventas), **Recurrente** (2+ pedidos), **Nuevo** (primera compra hace 14 días o menos), **Activo**, **En pausa** (+45 días sin comprar) y **Sin compras**.
+- Tabla de clientes con búsqueda, filtro por segmento y orden por ventas, pedidos, última compra, saldo, salud o nombre. Cada fila abre la **Cuenta 360°** del cliente.
+
+La ficha del cliente incluye el **Estudio de la cuenta**: ticket promedio, piezas, última compra, antigüedad, frecuencia, porcentaje cobrado, margen bruto, método de pago y producto favoritos, mezcla de productos y métodos de pago, alertas y una recomendación calculada con su historial. La **salud (0-100)** combina recencia, frecuencia, valor y porcentaje cobrado; el riesgo resulta de esa salud (bajo, medio, alto o sin historial). La actividad muestra los pedidos, abonos y envíos a fabricar del cliente.
+
+Todo se recalcula en cada consulta (`accountsStudy` y `accountDetail`), así que los clientes y pedidos que se registren desde el CRM aparecen y actualizan su estudio automáticamente.
+
 ### Respaldo externo (fuera del servidor)
 
 El respaldo local vive en el mismo disco. Para tener una copia externa se usa

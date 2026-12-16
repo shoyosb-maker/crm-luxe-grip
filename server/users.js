@@ -595,6 +595,7 @@ const METHOD_RULES = {
 
   createAccount: ['account', 'edit'],
   accountDetail: ['account'],
+  accountsStudy: ['account'],
   assignableUsers: { any: ['account', 'analytics'] },
   updateAccountOwner: ['account', 'edit'],
 

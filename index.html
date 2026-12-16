@@ -3933,7 +3933,7 @@ var SERVER_METHODS = {
   statesData: 1, saveState: 1, uploadOrderFile: 1, deleteOrderFile: 1,
   createAttachment: 1, deleteAttachment: 1, attachmentsFor: 1,
   webhookInfo: 1, webhookSelfTest: 1, clearWebhookEvents: 1, metaTestConnection: 1, waEmbeddedSignup: 1,
-  setOperationMode: 1, createAccount: 1, accountDetail: 1,
+  setOperationMode: 1, createAccount: 1, accountDetail: 1, accountsStudy: 1,
   aiConfig: 1, aiAgent: 1, aiTest: 1, aiSaveConfig: 1,
   emailData: 1, emailConfig: 1, emailSaveConfig: 1, emailTest: 1, emailSend: 1, emailDraft: 1,
   inboxData: 1, saveDraft: 1, sendDraft: 1, discardDraft: 1, approveAllDrafts: 1, processEmailQueue: 1,
@@ -5916,34 +5916,35 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
     account: {
       title: 'Cuentas 360°',
       icon: 'domain',
-      intro: 'La ficha completa de un cliente: qué ha pasado, quién decide, qué se le cotizó y qué conviene hacer ahora.',
+      intro: 'El estudio de cada cliente se calcula con sus pedidos, abonos y fechas: cuánto compra, cómo paga, qué prefiere y qué conviene hacer ahora.',
       blocks: [
-        { type: 'steps', title: 'Antes de llamar a un cliente', items: [
-          'Abre la pestaña <b>Contactos</b> y ubica al decisor y su postura (A favor / En revisión).',
-          'Lee la <b>línea de tiempo</b>: lo último que pasó y por qué canal.',
-          'Revisa el <b>Copiloto estratégico IA</b>: resume la cuenta y sugiere el siguiente movimiento.',
-          'Al terminar la llamada, pulsa <b>Programar llamada</b> y registra Tipo, Título y Detalle.'
+        { type: 'steps', title: 'Recorrer el estudio de Cuentas 360°', items: [
+          'Al abrir <b>Cuentas 360°</b> ves el <b>Estudio de la cartera</b>: clientes, ventas, cobros, saldo, ticket promedio, utilidad y segmentos.',
+          'Filtra por <b>segmento</b> (VIP, Recurrente, Nuevo, Activo, En pausa, Sin compras), busca por nombre, teléfono, producto o método y ordena la tabla.',
+          'Pulsa un cliente para abrir su <b>Cuenta 360°</b>: indicadores, estudio, pedidos, actividad, contactos, oportunidades y cotizaciones.',
+          'Revisa la <b>Recomendación del estudio</b>: se arma con su historial de compras y pagos.'
         ] },
-        { type: 'terms', title: 'Los cuatro indicadores', items: [
-          ['ARR contratado', 'Ingreso anual recurrente que aporta la cuenta. Debajo está el selector Comercial asignado.'],
-          ['Probabilidad de cierre IA', 'Qué tan cerca está la oportunidad principal.'],
-          ['Sentimiento', 'Cómo se siente el cliente según sus respuestas.'],
-          ['Firma estimada', 'Fecha probable de firma.']
+        { type: 'terms', title: 'Cómo se calcula el estudio', items: [
+          ['Ventas, cobrado y saldo', 'Suman los pedidos del cliente y los abonos recibidos. El saldo es lo que falta por cobrar.'],
+          ['Ticket promedio', 'Ventas del cliente divididas entre sus pedidos.'],
+          ['Segmento', 'VIP (3+ pedidos o $1,000+), Recurrente (2+ pedidos), Nuevo (primera compra hace 14 días o menos), Activo, En pausa (+45 días sin comprar) o Sin compras.'],
+          ['Salud y riesgo', 'Combinan recencia, frecuencia, valor y porcentaje cobrado. La salud va de 0 a 100; el riesgo es bajo, medio, alto o sin historial.'],
+          ['Frecuencia y última compra', 'Días entre compras y días transcurridos desde la última venta.']
         ] },
-        { type: 'note', text: 'Asigna la cuenta a un usuario en el selector <b>Comercial</b>. Sus envíos contarán para esa persona en <b>Equipo y metas</b>.' },
+        { type: 'note', text: 'El estudio se recalcula con la base: al crear una cuenta nueva o registrar pedidos y abonos, el cliente aparece y sus indicadores se actualizan automáticamente.' },
         { type: 'list', title: 'Las tres pestañas', items: [
-          '<b>Resumen y actividad:</b> historial omnicanal de llamadas, correos y reuniones.',
-          '<b>Contactos:</b> el comité de compra completo.',
+          '<b>Resumen y actividad:</b> pedidos, abonos y envíos a fabricar del cliente en orden cronológico.',
+          '<b>Contactos:</b> las personas vinculadas a la cuenta.',
           '<b>Oportunidades:</b> los negocios abiertos de esa cuenta.'
         ] },
         { type: 'terms', title: 'Acciones', items: [
           ['Programar llamada', 'Registra una actividad en la línea de tiempo.'],
           ['Enviar propuesta', 'Lleva a la cotización más reciente de la cuenta.'],
-          ['Crear oportunidad', 'Da de alta un negocio nuevo para este cliente.']
+          ['Nueva cuenta / Registrar pedido', 'Da de alta un cliente o su primer pedido; el estudio se actualiza al instante.']
         ] },
-        { type: 'tip', text: 'La etiqueta de salud (por ejemplo 92/100) resume actividad, respuesta y riesgo: si baja de 70, la cuenta necesita atención esta semana.' }
+        { type: 'tip', text: 'Asigna la cuenta a un usuario en el selector <b>Comercial</b> para que sus ventas cuenten para esa persona en <b>Equipo y metas</b>.' }
       ],
-      quick: [{ route: 'pipeline', label: 'Ir a Pipeline' }, { route: 'inbox', label: 'Abrir Bandeja IA' }]
+      quick: [{ route: 'inventory', label: 'Ir a Pedidos' }, { route: 'reports', label: 'Ver informes financieros' }]
     },
 
     quotes: {
@@ -12648,10 +12649,280 @@ var qrcode = function() {
 
   var TIPO_ICON = {
     reunion: 'videocam', email: 'mail', hito: 'check_circle',
-    llamada: 'call', nota: 'sticky_note_2'
+    llamada: 'call', nota: 'sticky_note_2',
+    pedido: 'inventory_2', pago: 'payments', produccion: 'precision_manufacturing'
   };
 
+  /* ---------------------------------------------------------------- */
+  /* Estudio de Cuentas 360°: cartera calculada desde la base real     */
+  /* ---------------------------------------------------------------- */
+
+  var accountStudyState = { q: '', segmento: 'todos', orden: 'ventas' };
+  var accountStudyCache = null;
+
+  function accountSegmentVariant(seg) {
+    if (seg === 'VIP') return 'secondary';
+    if (seg === 'Recurrente') return 'success';
+    if (seg === 'Nuevo') return 'secondary';
+    if (seg === 'En pausa') return 'warn';
+    return 'neutral';
+  }
+  function accountSegmentIcon(seg) {
+    if (seg === 'VIP') return 'star';
+    if (seg === 'Recurrente') return 'autorenew';
+    if (seg === 'Nuevo') return 'fiber_new';
+    if (seg === 'Activo') return 'check_circle';
+    if (seg === 'En pausa') return 'schedule';
+    return 'person_add';
+  }
+  function accountRiskWord(value) {
+    var r = String(value || '').toLowerCase();
+    if (r === 'alto' || r === 'medio' || r === 'bajo') return r;
+    return 'sin historial';
+  }
+  function accountRiskVariant(value) {
+    var r = accountRiskWord(value);
+    if (r === 'alto') return 'danger';
+    if (r === 'medio') return 'warn';
+    if (r === 'bajo') return 'success';
+    return 'neutral';
+  }
+  function accountScoreVariant(score) {
+    return score >= 70 ? 'success' : score >= 50 ? 'warn' : 'danger';
+  }
+
+  function filteredStudyAccounts(data) {
+    var q = accountStudyState.q.trim().toLowerCase();
+    var rows = ((data && data.accounts) || []).slice();
+    if (accountStudyState.segmento && accountStudyState.segmento !== 'todos') {
+      rows = rows.filter(function (a) { return a.segmento === accountStudyState.segmento; });
+    }
+    if (q) {
+      rows = rows.filter(function (a) {
+        return [a.nombre, a.contacto, a.telefono, a.ciudad, a.estado, a.metodoFavorito, a.productoFavorito,
+          a.segmento, a.ranking ? '#' + a.ranking : ''].join(' ').toLowerCase().indexOf(q) !== -1;
+      });
+    }
+    var order = accountStudyState.orden;
+    rows.sort(function (a, b) {
+      if (order === 'nombre') return String(a.nombre).localeCompare(String(b.nombre), 'es');
+      if (order === 'pedidos') return b.pedidos - a.pedidos || b.ventas - a.ventas || String(a.nombre).localeCompare(String(b.nombre), 'es');
+      if (order === 'recientes') {
+        var da = a.diasDesdeUltima === null || a.diasDesdeUltima === undefined ? 99999 : a.diasDesdeUltima;
+        var db = b.diasDesdeUltima === null || b.diasDesdeUltima === undefined ? 99999 : b.diasDesdeUltima;
+        return da - db || b.ventas - a.ventas;
+      }
+      if (order === 'saldo') return b.saldo - a.saldo || b.ventas - a.ventas;
+      if (order === 'score') return b.score - a.score || b.ventas - a.ventas;
+      return b.ventas - a.ventas || b.pedidos - a.pedidos || String(a.nombre).localeCompare(String(b.nombre), 'es');
+    });
+    return rows;
+  }
+
+  function accountStudyRowsHtml(rows) {
+    if (!rows.length) {
+      return '<tr><td colspan="12" class="xs muted" style="padding:22px;text-align:center">' +
+        App.icon('search_off') + ' Sin clientes con ese filtro</td></tr>';
+    }
+    return rows.map(function (a) {
+      var sinCompras = !a.pedidos;
+      var saldoTxt = sinCompras ? '—' : (Math.abs(a.saldo) < 0.005 ? 'Al día' : App.moneyExact(a.saldo));
+      var ultima = a.ultimaCompra
+        ? App.dateShort(a.ultimaCompra) + (a.diasDesdeUltima !== null && a.diasDesdeUltima !== undefined
+          ? ' · ' + (a.diasDesdeUltima === 0 ? 'hoy' : 'hace ' + a.diasDesdeUltima + ' d') : '')
+        : '—';
+      return '<tr data-act="go-account" data-id="' + App.esc(a.id) + '" title="Abrir Cuenta 360° de ' + App.esc(a.nombre) + '">' +
+        '<td class="mono xs muted">' + (a.ranking ? '#' + a.ranking : '—') + '</td>' +
+        '<td><div class="small strong truncate">' + App.esc(a.nombre) + '</div>' +
+          (a.telefono ? '<div class="xs muted truncate">' + App.esc(a.telefono) + '</div>' : '') + '</td>' +
+        '<td>' + App.badge(a.segmento || 'Sin compras', accountSegmentVariant(a.segmento), accountSegmentIcon(a.segmento)) +
+          (a.enPausa && a.segmento !== 'En pausa' ? ' ' + App.badge('En pausa', 'warn', 'schedule') : '') + '</td>' +
+        '<td class="mono right">' + (sinCompras ? '—' : a.pedidos) + '</td>' +
+        '<td class="mono right">' + (sinCompras ? '—' : App.moneyExact(a.ventas)) + '</td>' +
+        '<td class="mono right xs">' + (sinCompras ? '—' : App.moneyExact(a.cobrado)) + '</td>' +
+        '<td class="mono right xs' + (a.saldo > 0.005 ? ' strong' : '') + '">' + saldoTxt + '</td>' +
+        '<td class="mono right xs">' + (sinCompras ? '—' : App.moneyExact(a.ticketPromedio)) + '</td>' +
+        '<td class="xs nowrap">' + ultima + '</td>' +
+        '<td class="xs">' + App.esc(a.metodoFavorito || '—') + '</td>' +
+        '<td class="xs">' + App.esc(a.productoFavorito || '—') + '</td>' +
+        '<td class="right">' + (sinCompras ? '<span class="xs muted">—</span>'
+          : '<span class="score ' + App.scoreClass(a.score) + '">' + a.score + '%</span>') + '</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  function paintAccountStudyRows() {
+    if (!accountStudyCache) return;
+    var rows = filteredStudyAccounts(accountStudyCache);
+    var tbody = document.getElementById('account-study-rows');
+    if (tbody) tbody.innerHTML = accountStudyRowsHtml(rows);
+    var count = document.getElementById('account-study-count');
+    if (count) count.textContent = rows.length + ' de ' + ((accountStudyCache.accounts || []).length) + ' clientes';
+  }
+
+  function fallbackAccountsStudy(list) {
+    var rows = (list || []).map(function (a) {
+      return {
+        id: a.id, nombre: a.nombre, contacto: a.contacto || '', telefono: a.telefono || '',
+        ciudad: a.ciudad || '', estado: a.estado || '', owner: a.owner || '', tipo: a.tipo || '',
+        pedidos: 0, piezas: 0, ventas: 0, cobrado: 0, saldo: 0, costos: 0, utilidad: 0, margenPct: 0,
+        ticketPromedio: 0, pctCobrado: 0, primeraCompra: '', ultimaCompra: '', diasDesdeUltima: null,
+        frecuenciaDias: null, segmento: 'Sin compras', enPausa: false, riesgo: 'sin historial', score: 0,
+        estadoCobro: 'Sin compras', metodoFavorito: '', productoFavorito: '', ranking: 0, participacion: 0
+      };
+    });
+    var segments = ['VIP', 'Recurrente', 'Nuevo', 'Activo', 'En pausa', 'Sin compras'].map(function (n) {
+      return { nombre: n, clientes: n === 'Sin compras' ? rows.length : 0, ventas: 0,
+        pctClientes: n === 'Sin compras' && rows.length ? 100 : 0, pctVentas: 0 };
+    });
+    return {
+      ok: true, fechaCorte: new Date().toISOString().slice(0, 10),
+      totals: { clientes: rows.length, conCompras: 0, sinCompras: rows.length, pedidos: 0, piezas: 0, ventas: 0,
+        cobrado: 0, saldo: 0, costos: 0, utilidad: 0, ticketPromedio: 0, pctCobrado: 0, margenPct: 0, clientesConSaldo: 0 },
+      segments: segments, accounts: rows
+    };
+  }
+
+  Views.accountsStudy = function () {
+    return App.api('accountsStudy').catch(function () {
+      return App.api('accountsList').then(function (list) { return fallbackAccountsStudy(list); });
+    }).then(function (d) {
+      accountStudyCache = d;
+      var t = d.totals || {};
+      var segs = d.segments || [];
+      var segMap = {};
+      segs.forEach(function (s) { segMap[s.nombre] = s; });
+      var segCount = function (k) { return segMap[k] ? segMap[k].clientes : 0; };
+      if (accountStudyState.segmento !== 'todos' && !segMap[accountStudyState.segmento]) accountStudyState.segmento = 'todos';
+      var rows = filteredStudyAccounts(d);
+
+      if (!t.clientes) {
+        return '<div class="page-head"><div><h2>Estudio de Cuentas 360°</h2>' +
+            '<p>La cartera de clientes se construye con las cuentas, pedidos y abonos de la base.</p></div></div>' +
+          '<div class="card"><div class="empty">' + App.icon('domain') +
+            '<div style="margin-top:6px">Aún no hay clientes en la base.</div>' +
+            '<div class="xs muted" style="margin-top:4px">Crea el primer cliente o importa el control general para comenzar el estudio.</div>' +
+            (App.can('edit') ? '<button class="btn btn-primary" style="margin-top:14px" data-act="open-new-account">' +
+              App.icon('add_business') + 'Nueva cuenta</button>' : '') + '</div></div>';
+      }
+
+      var rowsRecurrentes = segCount('VIP') + segCount('Recurrente');
+      var kpis = '<div class="grid grid-4" style="margin-bottom:14px">' +
+        '<div class="card kpi"><div class="kicker">' + App.icon('groups') + ' Clientes en cartera</div>' +
+          '<div class="kpi-value">' + (t.clientes || 0) + '</div>' +
+          '<div class="kpi-foot"><span>' + (t.conCompras || 0) + ' con compras · ' + (t.sinCompras || 0) + ' sin compras</span></div></div>' +
+        '<div class="card kpi"><div class="kicker">' + App.icon('payments') + ' Ventas históricas</div>' +
+          '<div class="kpi-value">' + App.moneyExact(t.ventas) + '</div>' +
+          '<div class="kpi-foot"><span>' + (t.pedidos || 0) + ' pedidos · ' + (t.piezas || 0) + ' piezas</span></div></div>' +
+        '<div class="card kpi"><div class="kicker">' + App.icon('savings') + ' Cobrado</div>' +
+          '<div class="kpi-value">' + App.moneyExact(t.cobrado) + '</div>' +
+          '<div class="kpi-foot"><span>' + App.pct(t.pctCobrado || 0, 1) + ' de las ventas</span></div></div>' +
+        '<div class="card kpi"><div class="kicker">' + App.icon('schedule') + ' Saldo por cobrar</div>' +
+          '<div class="kpi-value">' + App.moneyExact(t.saldo) + '</div>' +
+          '<div class="kpi-foot"><span>' + (t.clientesConSaldo || 0) + ' cliente' + ((t.clientesConSaldo || 0) === 1 ? '' : 's') + ' con saldo</span></div></div>' +
+      '</div>';
+      var kpis2 = '<div class="grid grid-4" style="margin-bottom:16px">' +
+        '<div class="card kpi"><div class="kicker">' + App.icon('receipt_long') + ' Ticket promedio</div>' +
+          '<div class="kpi-value">' + App.moneyExact(t.ticketPromedio) + '</div>' +
+          '<div class="kpi-foot"><span>por pedido</span></div></div>' +
+        '<div class="card kpi"><div class="kicker">' + App.icon('trending_up') + ' Utilidad bruta est.</div>' +
+          '<div class="kpi-value">' + App.moneyExact(t.utilidad) + '</div>' +
+          '<div class="kpi-foot"><span>' + App.pct(t.margenPct || 0, 1) + ' de margen bruto</span></div></div>' +
+        '<div class="card kpi"><div class="kicker">' + App.icon('autorenew') + ' Clientes recurrentes</div>' +
+          '<div class="kpi-value">' + rowsRecurrentes + '</div>' +
+          '<div class="kpi-foot"><span>' + segCount('VIP') + ' VIP · ' + segCount('Recurrente') + ' recurrentes</span></div></div>' +
+        '<div class="card kpi"><div class="kicker">' + App.icon('hourglass_bottom') + ' En pausa</div>' +
+          '<div class="kpi-value">' + segCount('En pausa') + '</div>' +
+          '<div class="kpi-foot"><span>sin comprar hace más de 45 días</span></div></div>' +
+      '</div>';
+
+      var todosCard = '<div class="card" role="button" tabindex="0" data-act="acc-study-seg" data-seg="todos" ' +
+          'style="padding:12px 14px;cursor:pointer;' + (accountStudyState.segmento === 'todos' ? 'border-color:var(--primary);' : '') + '">' +
+          '<div class="flex between" style="gap:8px;align-items:center">' +
+            '<span class="small strong flex" style="gap:5px">' + App.icon('groups') + ' Todos</span>' +
+            '<span class="mono small strong">' + (t.clientes || 0) + '</span></div>' +
+          '<div class="xs muted" style="margin-top:8px">' + (t.clientes || 0) + ' clientes · 100.0% de la cartera</div>' +
+          '<div class="xs muted" style="margin-top:2px">' + App.moneyExact(t.ventas || 0) + ' · 100.0% de las ventas</div>' +
+        '</div>';
+      var segCards = todosCard + segs.map(function (s) {
+        var activo = accountStudyState.segmento === s.nombre;
+        return '<div class="card" role="button" tabindex="0" data-act="acc-study-seg" data-seg="' + App.esc(s.nombre) + '" ' +
+            'style="padding:12px 14px;cursor:pointer;' + (activo ? 'border-color:var(--primary);' : '') + '">' +
+          '<div class="flex between" style="gap:8px;align-items:center">' +
+            App.badge(s.nombre, accountSegmentVariant(s.nombre), accountSegmentIcon(s.nombre)) +
+            '<span class="mono small strong">' + s.clientes + '</span></div>' +
+          '<div class="xs muted" style="margin-top:8px">' + s.clientes + ' cliente' + (s.clientes === 1 ? '' : 's') +
+            ' · ' + App.pct(s.pctClientes, 1) + ' de la cartera</div>' +
+          '<div class="xs muted" style="margin-top:2px">' + App.moneyExact(s.ventas) + ' · ' + App.pct(s.pctVentas, 1) + ' de las ventas</div>' +
+        '</div>';
+      }).join('');
+
+      var ordenOpts = [['ventas', 'Mayor venta'], ['pedidos', 'Más pedidos'], ['recientes', 'Última compra reciente'],
+        ['saldo', 'Mayor saldo'], ['score', 'Mejor salud'], ['nombre', 'Nombre A-Z']].map(function (o) {
+        return '<option value="' + o[0] + '"' + (accountStudyState.orden === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+      }).join('');
+
+      return '' +
+        '<div class="page-head">' +
+          '<div><h2>Estudio de Cuentas 360°</h2>' +
+            '<p>Cartera de ' + (t.clientes || 0) + ' clientes · construida con sus pedidos, abonos y fechas de compra · corte ' + App.dateLong(d.fechaCorte) + '</p></div>' +
+          '<div class="spacer"></div>' +
+          '<div class="page-actions">' +
+            '<button class="btn btn-ghost" data-act="acc-study-refresh">' + App.icon('refresh') + 'Actualizar</button>' +
+            (App.can('edit') ? '<button class="btn btn-primary" data-act="open-new-account">' + App.icon('add_business') + 'Nueva cuenta</button>' : '') +
+          '</div>' +
+        '</div>' +
+        kpis + kpis2 +
+        '<div class="card" style="margin-bottom:16px">' +
+          '<div class="card-head" style="margin-bottom:10px"><div><h3 class="card-title">Segmentos de la cartera</h3>' +
+            '<p class="card-sub">VIP, recurrente, nuevo, activo, en pausa o sin compras · pulsa un segmento para filtrar</p></div>' +
+            App.badge('Se recalcula con cada cliente y pedido nuevo', 'secondary', 'autorenew') + '</div>' +
+          '<div class="grid grid-4" style="gap:10px">' + segCards + '</div>' +
+        '</div>' +
+        '<div class="card">' +
+          '<div class="card-head" style="margin-bottom:10px;gap:10px;flex-wrap:wrap"><div>' +
+            '<h3 class="card-title">Clientes de la cartera</h3>' +
+            '<p class="card-sub" id="account-study-count">' + rows.length + ' de ' + ((d.accounts || []).length) + ' clientes</p></div>' +
+            '<div class="flex wrap" style="gap:8px;align-items:center;flex-wrap:wrap">' +
+              '<input type="text" id="account-study-search" placeholder="Buscar cliente, teléfono, producto o método…" value="' + App.esc(accountStudyState.q) + '" style="min-width:240px;max-width:340px">' +
+              '<select id="account-study-order" data-act="acc-study-order" style="width:auto">' + ordenOpts + '</select>' +
+            '</div>' +
+          '</div>' +
+          '<div class="table-wrap"><table class="data"><thead><tr>' +
+            '<th>#</th><th>Cliente</th><th>Segmento</th><th class="right">Pedidos</th><th class="right">Ventas</th>' +
+            '<th class="right">Cobrado</th><th class="right">Saldo</th><th class="right">Ticket prom.</th>' +
+            '<th>Última compra</th><th>Método</th><th>Producto favorito</th><th class="right">Salud</th>' +
+          '</tr></thead><tbody id="account-study-rows">' + accountStudyRowsHtml(rows) + '</tbody></table></div>' +
+          '<div class="xs muted" style="margin-top:10px">' + App.icon('info') +
+            ' El estudio se calcula desde la base: al ingresar un cliente, un pedido o un abono nuevos, vuelve a esta pantalla y aparece actualizado.</div>' +
+        '</div>';
+    });
+  };
+
+  App.after.account = function (params) {
+    if (params && params.id) return;
+    var input = document.getElementById('account-study-search');
+    if (!input) return;
+    var timer = null;
+    input.addEventListener('input', function () {
+      clearTimeout(timer);
+      timer = setTimeout(function () { accountStudyState.q = input.value; paintAccountStudyRows(); }, 180);
+    });
+  };
+
+  App.on('acc-study-seg', function (el) {
+    accountStudyState.segmento = el.getAttribute('data-seg') || 'todos';
+    App.render();
+  });
+  App.on('acc-study-order', function (el) {
+    accountStudyState.orden = el.value || 'ventas';
+    paintAccountStudyRows();
+  });
+  App.on('acc-study-refresh', function () { App.render(); });
+  App.on('go-accounts', function () { App.go('account'); });
+
   Views.account = function (params) {
+    if (!params || !params.id) return Views.accountsStudy();
     return Promise.all([
       App.api('accountsList'),
       resolveAccount(params),
@@ -12671,15 +12942,19 @@ var qrcode = function() {
       }
       var a = data.account;
       var st = data.stats;
-      var riskBadge = a.riesgo === 'alto' ? 'danger' : a.riesgo === 'medio' ? 'warn' : 'success';
-      var healthBadge = a.salud >= 85 ? 'success' : a.salud >= 70 ? 'warn' : 'danger';
+      var study = data.study || null;
+      var riskBadge = accountRiskVariant(a.riesgo);
+      var healthBadge = study
+        ? (!study.pedidos ? 'neutral' : accountScoreVariant(a.salud))
+        : (a.salud >= 85 ? 'success' : a.salud >= 70 ? 'warn' : 'danger');
 
       var timeline = data.activities.map(function (act) {
         var ico = TIPO_ICON[act.tipo] || 'circle';
         var est = act.estado === 'pendiente' ? 'warn' : act.estado === 'recibido' ? 'secondary' : 'success';
         return '<div class="tl-item">' +
           '<span class="tl-icon">' + App.icon(ico) + '</span>' +
-          '<div class="tl-title">' + App.esc(act.titulo) + '<span class="tl-when">' + App.dateShort(act.fecha) + ' · ' + App.timeShort(act.fecha) + '</span></div>' +
+          '<div class="tl-title">' + App.esc(act.titulo) + '<span class="tl-when">' + App.dateShort(act.fecha) +
+            (act.soloFecha ? '' : ' · ' + App.timeShort(act.fecha)) + '</span></div>' +
           '<div class="tl-body">' + App.esc(act.detalle) + '</div>' +
           '<div class="flex" style="gap:6px;margin-top:6px">' + App.badge(act.actor, 'neutral', 'person') +
             App.badge(act.canal, 'neutral', 'route') + App.badge(act.estado, est) + '</div>' +
@@ -12736,7 +13011,8 @@ var qrcode = function() {
       var accFin = data.finance || null;
       var kpiBlock = '';
       var pedidosCard = '';
-      if (accOrders.length && accFin) {
+      var studyCard = '';
+      if (accFin) {
         var estadoBadge = function (e) {
           if (e === 'Enviado') return 'success';
           if (e === 'Cancelado') return 'neutral';
@@ -12758,6 +13034,7 @@ var qrcode = function() {
             '<div class="kpi-value">' + App.moneyExact(accFin.utilidad) + '</div>' +
             '<div class="kpi-foot"><span>costos directos ' + App.moneyExact(accFin.costos) + '</span></div></div>' +
         '</div>';
+        if (accOrders.length) {
         pedidosCard = '<div class="card" style="margin-bottom:16px">' +
           '<div class="card-head" style="margin-bottom:8px"><div><h3 class="card-title">Pedidos del cliente</h3>' +
             '<p class="card-sub">' + accOrders.length + ' pedido' + (accOrders.length === 1 ? '' : 's') + ' · ' + App.moneyExact(accFin.ventas) + ' en ventas</p></div>' +
@@ -12789,21 +13066,106 @@ var qrcode = function() {
               '<td class="mono right xs">' + App.moneyExact(o.saldo) + '</td>' +
               '<td>' + App.badge(o.estado, estadoBadge(o.estado)) + '</td></tr>';
           }).join('') + '</tbody></table></div></div>';
+        } else {
+          pedidosCard = '<div class="card" style="margin-bottom:16px">' +
+            '<div class="card-head" style="margin-bottom:8px"><div><h3 class="card-title">Pedidos del cliente</h3>' +
+              '<p class="card-sub">Sin pedidos registrados todavía</p></div>' +
+              '<div class="flex wrap" style="gap:8px;align-items:center">' +
+                (App.can('edit')
+                  ? '<span class="flex" style="gap:6px;align-items:center"><span class="xs muted">Comercial</span>' +
+                      '<select style="width:auto;max-width:170px" data-act="assign-owner" data-id="' + App.esc(a.id) + '">' +
+                      '<option value="">Sin asignar</option>' +
+                      owners.map(function (u) {
+                        return '<option value="' + App.esc(u.id) + '"' + (u.id === a.ownerId ? ' selected' : '') + '>' + App.esc(u.nombre) + '</option>';
+                      }).join('') +
+                    '</select></span>'
+                  : (a.owner ? App.badge('Comercial: ' + a.owner, 'neutral', 'person') : '')) +
+                App.badge('Sin pedidos', 'neutral', 'inventory_2') +
+              '</div></div>' +
+            '<div class="empty">' + App.icon('inventory_2') +
+              '<div style="margin-top:6px">Este cliente aún no tiene pedidos registrados.</div>' +
+              '<div class="xs muted" style="margin-top:4px">Cuando registres su primer pedido, el estudio se actualizará automáticamente.</div>' +
+              (App.can('edit') ? '<button class="btn btn-primary btn-sm" style="margin-top:12px" data-act="new-custom-order">' +
+                App.icon('edit_note') + 'Registrar pedido</button>' : '') + '</div></div>';
+        }
       }
+
+      if (study) {
+        var statBox = function (label, value, foot) {
+          return '<div class="card flat" style="padding:10px 12px"><div class="xs muted">' + label + '</div>' +
+            '<div class="small strong" style="margin-top:2px">' + value + '</div>' +
+            '<div class="xs muted" style="margin-top:2px">' + foot + '</div></div>';
+        };
+        var prodRows = (study.productos || []).map(function (p) {
+          return '<div class="list-row"><span class="grow small truncate">' + App.esc(p.nombre) + '</span>' +
+            '<span class="xs muted nowrap">' + p.pedidos + ' ped. · ' + p.piezas + ' pzs</span>' +
+            '<span class="mono xs nowrap">' + App.moneyExact(p.ventas) + '</span></div>';
+        }).join('') || '<div class="xs muted">Sin productos comprados todavía</div>';
+        var metRows = (study.metodos || []).map(function (m) {
+          return '<div class="list-row"><span class="grow small truncate">' + App.esc(m.nombre) + '</span>' +
+            '<span class="xs muted nowrap">' + m.pagos + ' pago' + (m.pagos === 1 ? '' : 's') + '</span>' +
+            '<span class="mono xs nowrap">' + App.moneyExact(m.total) + '</span></div>';
+        }).join('') || '<div class="xs muted">Sin abonos registrados todavía</div>';
+        var alerts = study.alertas || [];
+        var ultimaFoot = study.ultimaCompra
+          ? (study.diasDesdeUltima === 0 ? 'hoy' : 'hace ' + study.diasDesdeUltima + ' día' + (study.diasDesdeUltima === 1 ? '' : 's'))
+          : 'sin compras';
+        var frecuenciaTxt = study.frecuenciaDias !== null && study.frecuenciaDias !== undefined
+          ? 'Cada ' + study.frecuenciaDias + ' días'
+          : (study.pedidos > 1 ? 'Mismo día' : '—');
+        studyCard = '<div class="card" style="margin-bottom:16px">' +
+          '<div class="card-head" style="margin-bottom:10px;gap:10px;flex-wrap:wrap"><div>' +
+            '<h3 class="card-title">' + App.icon('insights') + ' Estudio de la cuenta 360°</h3>' +
+            '<p class="card-sub">Indicadores calculados con los pedidos, abonos y fechas de este cliente</p></div>' +
+            '<div class="flex wrap" style="gap:6px">' +
+              App.badge(study.segmento || 'Sin compras', accountSegmentVariant(study.segmento), accountSegmentIcon(study.segmento)) +
+              App.badge('Salud ' + study.score + '/100', study.pedidos ? accountScoreVariant(study.score) : 'neutral', 'monitor_heart') +
+              (study.ranking ? App.badge('#' + study.ranking + ' en ventas · ' + App.pct(study.participacion || 0, 1) + ' de la cartera', 'neutral', 'leaderboard') : '') +
+            '</div>' +
+          '</div>' +
+          '<div class="grid grid-4" style="gap:10px;margin-bottom:12px">' +
+            statBox(App.icon('receipt_long') + ' Ticket promedio', App.moneyExact(study.ticketPromedio), study.pedidos + ' pedido' + (study.pedidos === 1 ? '' : 's')) +
+            statBox(App.icon('inventory_2') + ' Piezas compradas', String(study.piezas || 0), study.primeraCompra ? 'primera compra ' + App.dateShort(study.primeraCompra) : 'sin compras') +
+            statBox(App.icon('schedule') + ' Última compra', study.ultimaCompra ? App.dateShort(study.ultimaCompra) : '—', ultimaFoot) +
+            statBox(App.icon('event_available') + ' Cliente desde', study.primeraCompra ? App.dateShort(study.primeraCompra) : '—', study.diasComoCliente !== null && study.diasComoCliente !== undefined ? study.diasComoCliente + ' días como cliente' : '—') +
+            statBox(App.icon('autorenew') + ' Frecuencia', frecuenciaTxt, 'ritmo de recompra') +
+            statBox(App.icon('savings') + ' % cobrado', App.pct(study.pctCobrado || 0, 1), 'cobrado ' + App.moneyExact(study.cobrado)) +
+            statBox(App.icon('trending_up') + ' Margen bruto', App.pct(study.margenPct || 0, 1), 'utilidad ' + App.moneyExact(study.utilidad)) +
+            statBox(App.icon('credit_score') + ' Método favorito', App.esc(study.metodoFavorito || '—'), 'producto: ' + App.esc(study.productoFavorito || '—')) +
+          '</div>' +
+          (study.pedidos
+            ? '<div class="grid grid-2" style="gap:14px">' +
+                '<div class="card flat" style="padding:12px"><div class="xs muted" style="margin-bottom:6px">' + App.icon('inventory_2') + ' Productos comprados</div>' + prodRows + '</div>' +
+                '<div class="card flat" style="padding:12px"><div class="xs muted" style="margin-bottom:6px">' + App.icon('payments') + ' Métodos de pago</div>' + metRows + '</div>' +
+              '</div>'
+            : '') +
+          (alerts.length
+            ? '<div class="banner info" style="margin-top:12px;align-items:flex-start;font-size:11.5px">' + App.icon('info') +
+                '<div>' + alerts.map(function (t) { return App.esc(t); }).join('<br>') + '</div></div>'
+            : '') +
+        '</div>';
+      }
+
+      var ubicacion = [a.industria, a.tamano, [a.ciudad, a.estado].filter(Boolean).join(', ')].filter(Boolean).join(' · ');
+      var subtitulo = ubicacion || (study && study.pedidos
+        ? 'Cliente desde ' + App.dateLong(study.primeraCompra) + ' · última compra ' + App.dateLong(study.ultimaCompra)
+        : 'Sin compras registradas todavía');
 
       return '' +
         '<div class="page-head">' +
           '<div>' +
-            '<div class="flex" style="gap:8px;margin-bottom:6px">' +
+            '<div class="flex wrap" style="gap:8px;margin-bottom:6px">' +
               App.badge('Cuenta 360°', 'secondary', 'domain') +
-              App.badge('Riesgo ' + a.riesgo, riskBadge, 'flag') +
-              App.badge('Salud ' + a.salud + '/100', healthBadge, 'monitor_heart') +
+              (study ? App.badge(study.segmento || 'Sin compras', accountSegmentVariant(study.segmento), accountSegmentIcon(study.segmento)) : '') +
+              App.badge('Riesgo ' + accountRiskWord(a.riesgo), riskBadge, 'flag') +
+              App.badge(study && !study.pedidos ? 'Sin historial de compras' : 'Salud ' + a.salud + '/100', healthBadge, 'monitor_heart') +
             '</div>' +
             '<h2>' + App.esc(a.nombre) + '</h2>' +
-            '<p>' + App.esc([a.industria, a.tamano, [a.ciudad, a.estado].filter(Boolean).join(', ')].filter(Boolean).join(' · ') || 'Cuenta sin datos de ubicación') + '</p>' +
+            '<p>' + App.esc(subtitulo) + '</p>' +
           '</div>' +
           '<div class="spacer"></div>' +
           '<div class="page-actions">' +
+            '<button class="btn btn-ghost" data-act="go-accounts">' + App.icon('arrow_back') + 'Estudio de cuentas</button>' +
             '<select style="width:auto;min-width:190px" data-act="switch-account">' +
               accounts.map(function (acc) {
                 return '<option value="' + App.esc(acc.id) + '"' + (acc.id === a.id ? ' selected' : '') + '>' +
@@ -12820,7 +13182,7 @@ var qrcode = function() {
 
         addrCard +
 
-        (kpiBlock ? kpiBlock + pedidosCard : '<div class="grid grid-4" style="margin-bottom:16px">' +
+        (kpiBlock ? kpiBlock + studyCard + pedidosCard : '<div class="grid grid-4" style="margin-bottom:16px">' +
           '<div class="card kpi"><div class="kicker">' + App.icon('payments') + 'ARR contratado</div>' +
             '<div class="kpi-value">' + App.money(st.arr) + '</div>' +
             '<div class="kpi-foot">' +
@@ -12852,14 +13214,14 @@ var qrcode = function() {
               '<button data-act="account-tab" data-tab="deals">Oportunidades (' + data.deals.length + ')</button>' +
             '</div>' +
             '<div id="tab-activity">' +
-              '<div class="card-head" style="margin-bottom:10px"><div><h3 class="card-title">Línea de tiempo omnicanal</h3>' +
-                '<p class="card-sub">' + data.activities.length + ' eventos registrados</p></div>' +
-                App.badge('En vivo', 'success', 'sensors') + '</div>' +
+              '<div class="card-head" style="margin-bottom:10px"><div><h3 class="card-title">Actividad del cliente</h3>' +
+                '<p class="card-sub">' + data.activities.length + ' eventos registrados · pedidos, abonos y producción</p></div>' +
+                App.badge('Desde la base', 'success', 'sensors') + '</div>' +
               (timeline ? '<div class="timeline">' + timeline + '</div>' : '<div class="empty">Sin actividad</div>') +
             '</div>' +
             '<div id="tab-contacts" style="display:none">' +
-              '<div class="card-head" style="margin-bottom:6px"><div><h3 class="card-title">Comité de compra</h3>' +
-                '<p class="card-sub">Directorio completo de ' + data.contacts.length + ' contactos</p></div></div>' +
+              '<div class="card-head" style="margin-bottom:6px"><div><h3 class="card-title">Contactos del cliente</h3>' +
+                '<p class="card-sub">' + data.contacts.length + ' contacto' + (data.contacts.length === 1 ? '' : 's') + ' vinculado' + (data.contacts.length === 1 ? '' : 's') + '</p></div></div>' +
               (contacts || '<div class="empty">Sin contactos</div>') +
             '</div>' +
             '<div id="tab-deals" style="display:none">' +
@@ -12872,11 +13234,11 @@ var qrcode = function() {
           '<div class="flex-col">' +
             '<div class="card" style="border-color:rgba(93,230,255,.28)">' +
               '<div class="card-head" style="margin-bottom:8px">' +
-                '<div><h3 class="card-title">Copiloto estratégico IA</h3><p class="card-sub">Actualizado hace 5 min</p></div>' +
-                App.badge('IA', 'secondary', 'auto_awesome') + '</div>' +
-              '<p class="small" style="line-height:1.6;margin:0 0 10px">' + App.esc(data.copilot) + '</p>' +
+                '<div><h3 class="card-title">Recomendación del estudio</h3><p class="card-sub">Según el historial de compras y pagos</p></div>' +
+                App.badge('Cuenta 360°', 'secondary', 'insights') + '</div>' +
+              '<p class="small" style="line-height:1.6;margin:0 0 10px">' + App.esc(data.copilot || 'Sin recomendación todavía.') + '</p>' +
               '<div class="banner info" style="font-size:11.5px">' + App.icon('lightbulb') +
-                '<span>' + App.esc(data.summary) + '</span></div>' +
+                '<span>' + App.esc(data.summary || '') + '</span></div>' +
             '</div>' +
             '<div class="card">' +
               '<div class="card-head" style="margin-bottom:8px"><h3 class="card-title">Cotizaciones</h3>' +

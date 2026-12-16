@@ -798,6 +798,321 @@ function bootstrap(payload, session) {
 /* Cuentas                                                             */
 /* ------------------------------------------------------------------ */
 
+/* ------------------------------------------------------------------ */
+/* Estudio de cuentas 360° (calculado con pedidos, abonos y fechas)    */
+/* ------------------------------------------------------------------ */
+
+function usdText(value) {
+  return '$' + round2(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function allPaymentsGrouped() {
+  const rows = db.prepare('SELECT * FROM order_payments WHERE is_demo = ? ORDER BY fecha_pago, id').all(envFlag());
+  const map = {};
+  for (const r of rows) {
+    const view = paymentView(r);
+    (map[view.orderId] = map[view.orderId] || []).push(view);
+  }
+  return map;
+}
+
+function accountStudyLabel(segmento) {
+  const labels = { 'VIP': 'VIP', 'Recurrente': 'recurrente', 'Nuevo': 'nuevo', 'Activo': 'activo', 'En pausa': 'en pausa' };
+  return labels[segmento] || 'sin compras';
+}
+
+function buildAccountStudy(account, orders, paymentsByOrder) {
+  const pedidos = orders.length;
+  const fechaDe = (o) => o.fechaVenta || String(o.created_at || '').slice(0, 10);
+  const ventas = round2(orders.reduce((sum, o) => sum + o.total, 0));
+  const cobrado = round2(orders.reduce((sum, o) => sum + o.cobrado, 0));
+  const saldo = round2(orders.reduce((sum, o) => sum + o.saldo, 0));
+  const costos = round2(orders.reduce((sum, o) => sum + o.costoTotal, 0));
+  const utilidad = round2(orders.reduce((sum, o) => sum + o.utilidad, 0));
+  const piezas = orders.reduce((sum, o) => sum + o.cantidad, 0);
+  const ticketPromedio = pedidos ? round2(ventas / pedidos) : 0;
+  const pctCobrado = ventas > 0 ? round2((cobrado / ventas) * 100) : 0;
+  const margenPct = ventas > 0 ? round2((utilidad / ventas) * 100) : 0;
+  const fechas = orders.map(fechaDe).filter(Boolean).sort();
+  const primeraCompra = fechas.length ? fechas[0] : '';
+  const ultimaCompra = fechas.length ? fechas[fechas.length - 1] : '';
+  const diasDesdeUltima = ultimaCompra ? Math.max(0, daysBetween(ultimaCompra, todayIso())) : null;
+  const diasComoCliente = primeraCompra ? Math.max(0, daysBetween(primeraCompra, todayIso())) : null;
+  const diasUnicos = Array.from(new Set(fechas));
+  let frecuenciaDias = null;
+  if (diasUnicos.length > 1) {
+    const desde = new Date(diasUnicos[0] + 'T12:00:00Z').getTime();
+    const hasta = new Date(diasUnicos[diasUnicos.length - 1] + 'T12:00:00Z').getTime();
+    frecuenciaDias = Math.max(1, Math.round((hasta - desde) / 86400000 / (diasUnicos.length - 1)));
+  }
+
+  const prodMap = {};
+  const metMap = {};
+  const actividades = [];
+  orders.forEach((o) => {
+    const prodKey = String(o.producto || 'Sin producto').trim() || 'Sin producto';
+    const prod = prodMap[prodKey] || (prodMap[prodKey] = { nombre: prodKey, pedidos: 0, piezas: 0, ventas: 0 });
+    prod.pedidos += 1;
+    prod.piezas += o.cantidad;
+    prod.ventas = round2(prod.ventas + o.total);
+
+    const pagos = (paymentsByOrder[o.id] || []).slice();
+    if (!pagos.length && o.cobrado > 0) {
+      pagos.push({ id: '', fechaPago: fechaDe(o), monto: o.cobrado, metodo: 'Anticipo', referencia: '', registradoPor: '' });
+    }
+    pagos.forEach((pay) => {
+      const metKey = String(pay.metodo || 'Sin método').trim() || 'Sin método';
+      const met = metMap[metKey] || (metMap[metKey] = { nombre: metKey, pagos: 0, total: 0 });
+      met.pagos += 1;
+      met.total = round2(met.total + pay.monto);
+    });
+
+    const fechaPedido = fechaDe(o);
+    actividades.push({
+      tipo: 'pedido',
+      titulo: 'Pedido ' + o.numero + ' · ' + o.producto,
+      detalle: [o.detalle, o.cantidad + (o.cantidad === 1 ? ' pieza' : ' piezas'), usdText(o.total)].filter(Boolean).join(' · '),
+      fecha: fechaPedido ? fechaPedido + 'T12:00:00.000Z' : (o.created_at || ''),
+      soloFecha: true,
+      actor: o.origen || 'Manual',
+      canal: 'Pedido',
+      estado: o.estado === 'Enviado' ? 'recibido' : 'pendiente'
+    });
+    pagos.forEach((pay) => {
+      actividades.push({
+        tipo: 'pago',
+        titulo: 'Abono ' + (pay.id ? pay.id + ' · ' : '') + pay.metodo,
+        detalle: usdText(pay.monto) + (pay.referencia ? ' · ' + pay.referencia : '') +
+          (pay.registradoPor ? ' · Registró ' + pay.registradoPor : ''),
+        fecha: pay.fechaPago ? pay.fechaPago + 'T12:00:00.000Z' : (o.created_at || ''),
+        soloFecha: true,
+        actor: pay.registradoPor || 'Sistema',
+        canal: pay.metodo || 'Abono',
+        estado: 'recibido'
+      });
+    });
+    if (o.fechaEnviadaFabricar || o.proveedor) {
+      const fechaFab = o.fechaEnviadaFabricar || fechaPedido;
+      actividades.push({
+        tipo: 'produccion',
+        titulo: 'Enviado a fabricar' + (o.proveedor ? ' · ' + o.proveedor : ''),
+        detalle: 'Pedido ' + o.numero + ' · ' + (o.estadoProduccion || o.estado),
+        fecha: fechaFab ? fechaFab + 'T12:00:00.000Z' : (o.created_at || ''),
+        soloFecha: true,
+        actor: o.proveedor || 'Taller',
+        canal: 'Producción',
+        estado: 'pendiente'
+      });
+    }
+  });
+  actividades.sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+
+  const productos = Object.values(prodMap).sort((a, b) => b.ventas - a.ventas || b.pedidos - a.pedidos);
+  const metodos = Object.values(metMap).sort((a, b) => b.pagos - a.pagos || b.total - a.total);
+  const productoFavorito = productos.length ? productos[0].nombre : '';
+  const metodoFavorito = metodos.length ? metodos[0].nombre : '';
+
+  let estadoCobro = 'Sin compras';
+  if (pedidos) estadoCobro = saldo <= 0.005 ? 'Pagado' : (cobrado > 0 ? 'Con saldo' : 'Sin abono');
+
+  let segmento = 'Sin compras';
+  if (pedidos) {
+    if (diasDesdeUltima !== null && diasDesdeUltima > 45) segmento = 'En pausa';
+    else if (ventas >= 1000 || pedidos >= 3) segmento = 'VIP';
+    else if (pedidos >= 2) segmento = 'Recurrente';
+    else if (diasDesdeUltima !== null && diasDesdeUltima <= 14) segmento = 'Nuevo';
+    else segmento = 'Activo';
+  }
+  const enPausa = pedidos > 0 && diasDesdeUltima !== null && diasDesdeUltima > 45;
+
+  let score = 0;
+  if (pedidos) {
+    const dias = diasDesdeUltima === null ? 999 : diasDesdeUltima;
+    const recencia = dias <= 7 ? 30 : dias <= 14 ? 25 : dias <= 30 ? 18 : dias <= 45 ? 10 : 0;
+    const frecuencia = pedidos >= 3 ? 25 : pedidos === 2 ? 18 : 8;
+    const valor = ventas >= 1000 ? 25 : ventas >= 700 ? 20 : ventas >= 390 ? 12 : 8;
+    const cobro = pctCobrado >= 99.5 ? 20 : pctCobrado >= 75 ? 16 : pctCobrado >= 49 ? 12 : pctCobrado > 0 ? 6 : 0;
+    score = Math.max(0, Math.min(100, recencia + frecuencia + valor + cobro));
+  }
+  const riesgo = !pedidos ? 'sin historial' : (score >= 70 ? 'bajo' : score >= 50 ? 'medio' : 'alto');
+
+  const alertas = [];
+  if (!pedidos) alertas.push('Aún no tiene compras registradas.');
+  if (saldo < -0.005) {
+    alertas.push('Cobrado ' + usdText(cobrado) + ' supera el total de ' + usdText(ventas) +
+      ': hay un sobrepago de ' + usdText(-saldo) + ' por revisar.');
+  }
+  if (pedidos && saldo > 0.005) {
+    alertas.push('Saldo por cobrar: ' + usdText(saldo) + ' (' + round2(100 - pctCobrado) + '% del total comprado).');
+  }
+  if (enPausa) {
+    alertas.push('Sin compras desde hace ' + diasDesdeUltima + ' días (última compra: ' + ultimaCompra + ').');
+  }
+
+  let resumen = '';
+  if (!pedidos) {
+    resumen = 'Cliente en la cartera sin compras registradas todavía.';
+  } else {
+    const partes = [];
+    partes.push('Cliente ' + accountStudyLabel(segmento) + ' con ' + pedidos + ' pedido' + (pedidos === 1 ? '' : 's') + ' por ' + usdText(ventas) + '.');
+    partes.push('Ticket promedio ' + usdText(ticketPromedio) + '; cobrado ' + usdText(cobrado) + ' (' + pctCobrado +
+      '% del total) y saldo ' + usdText(saldo) + '.');
+    if (metodoFavorito) partes.push('Método de pago preferido: ' + metodoFavorito + '.');
+    if (productoFavorito) partes.push('Producto favorito: ' + productoFavorito + '.');
+    if (frecuenciaDias !== null) partes.push('Frecuencia de compra: cada ' + frecuenciaDias + ' días.');
+    if (diasDesdeUltima !== null) partes.push('Última compra hace ' + diasDesdeUltima + ' día' + (diasDesdeUltima === 1 ? '' : 's') + '.');
+    resumen = partes.join(' ');
+  }
+
+  let recomendacion = '';
+  if (!pedidos) recomendacion = 'Registrar el primer pedido o una cotización y programar seguimiento.';
+  else if (saldo < -0.005) recomendacion = 'Revisar el sobrepago y corregir el monto del pedido antes de cerrar la cobranza.';
+  else if (enPausa) recomendacion = 'Reactivar al cliente: contactar para una nueva compra y conocer la razón de la pausa.';
+  else if (segmento === 'VIP') recomendacion = 'Cuenta prioritaria: atención preferente, seguimiento cercano y oferta de productos complementarios.';
+  else if (segmento === 'Recurrente') recomendacion = 'Ofrecer recompra o productos complementarios para aumentar el ticket promedio.';
+  else if (segmento === 'Nuevo') recomendacion = 'Primera compra reciente: confirmar entrega, pedir opinión y solicitar referidos.';
+  else recomendacion = 'Dar seguimiento a la entrega y programar la recompra.';
+
+  return {
+    accountId: account.id,
+    pedidos,
+    piezas,
+    ventas,
+    cobrado,
+    saldo,
+    costos,
+    utilidad,
+    margenPct,
+    ticketPromedio,
+    pctCobrado,
+    primeraCompra,
+    ultimaCompra,
+    diasDesdeUltima,
+    diasComoCliente,
+    frecuenciaDias,
+    estadoCobro,
+    segmento,
+    enPausa,
+    score,
+    riesgo,
+    productoFavorito,
+    metodoFavorito,
+    productos,
+    metodos,
+    alertas,
+    resumen,
+    recomendacion,
+    actividades,
+    ranking: 0,
+    participacion: 0
+  };
+}
+
+function accountsStudyData() {
+  const rows = db.prepare('SELECT * FROM accounts' + realOnly() + ' ORDER BY nombre COLLATE NOCASE').all();
+  const all = allOrders();
+  const payMap = allPaymentsGrouped();
+  const byAccount = {};
+  const byName = {};
+  for (const o of all) {
+    if (o.accountId) (byAccount[o.accountId] = byAccount[o.accountId] || []).push(o);
+    else {
+      const key = normKey(o.cuenta);
+      (byName[key] = byName[key] || []).push(o);
+    }
+  }
+  const entries = rows.map((account) => {
+    const orders = byAccount[account.id] || byName[normKey(account.nombre)] || [];
+    return { account, orders, study: buildAccountStudy(account, orders, payMap) };
+  });
+
+  const totals = {
+    clientes: entries.length, conCompras: 0, sinCompras: 0, pedidos: 0, piezas: 0,
+    ventas: 0, cobrado: 0, saldo: 0, costos: 0, utilidad: 0,
+    ticketPromedio: 0, pctCobrado: 0, margenPct: 0, clientesConSaldo: 0
+  };
+  entries.forEach(({ study }) => {
+    if (study.pedidos > 0) totals.conCompras += 1;
+    else totals.sinCompras += 1;
+    totals.pedidos += study.pedidos;
+    totals.piezas += study.piezas;
+    totals.ventas = round2(totals.ventas + study.ventas);
+    totals.cobrado = round2(totals.cobrado + study.cobrado);
+    totals.saldo = round2(totals.saldo + study.saldo);
+    totals.costos = round2(totals.costos + study.costos);
+    totals.utilidad = round2(totals.utilidad + study.utilidad);
+    if (study.saldo > 0.005) totals.clientesConSaldo += 1;
+  });
+  totals.ticketPromedio = totals.pedidos ? round2(totals.ventas / totals.pedidos) : 0;
+  totals.pctCobrado = totals.ventas > 0 ? round2((totals.cobrado / totals.ventas) * 100) : 0;
+  totals.margenPct = totals.ventas > 0 ? round2((totals.utilidad / totals.ventas) * 100) : 0;
+
+  const ranked = entries.slice().sort((a, b) => b.study.ventas - a.study.ventas ||
+    b.study.pedidos - a.study.pedidos || a.account.nombre.localeCompare(b.account.nombre));
+  ranked.forEach((entry, index) => {
+    entry.study.ranking = entry.study.ventas > 0 ? index + 1 : 0;
+    entry.study.participacion = totals.ventas > 0 ? round2((entry.study.ventas / totals.ventas) * 100) : 0;
+  });
+
+  const segmentos = ['VIP', 'Recurrente', 'Nuevo', 'Activo', 'En pausa', 'Sin compras'];
+  const segments = segmentos.map((nombre) => {
+    const list = entries.filter(({ study }) => study.segmento === nombre);
+    const ventas = round2(list.reduce((sum, e) => sum + e.study.ventas, 0));
+    return {
+      nombre,
+      clientes: list.length,
+      ventas,
+      pctClientes: entries.length ? round2((list.length / entries.length) * 100) : 0,
+      pctVentas: totals.ventas > 0 ? round2((ventas / totals.ventas) * 100) : 0
+    };
+  });
+
+  return { rows: entries, totals, segments, fechaCorte: todayIso() };
+}
+
+function accountsStudy() {
+  const data = accountsStudyData();
+  return {
+    ok: true,
+    fechaCorte: data.fechaCorte,
+    totals: data.totals,
+    segments: data.segments,
+    accounts: data.rows.map(({ account, study }) => ({
+      id: account.id,
+      nombre: account.nombre,
+      contacto: account.contacto || '',
+      telefono: account.telefono || '',
+      ciudad: account.ciudad || '',
+      estado: account.estado || '',
+      owner: account.owner || '',
+      tipo: account.tipo || '',
+      pedidos: study.pedidos,
+      piezas: study.piezas,
+      ventas: study.ventas,
+      cobrado: study.cobrado,
+      saldo: study.saldo,
+      costos: study.costos,
+      utilidad: study.utilidad,
+      margenPct: study.margenPct,
+      ticketPromedio: study.ticketPromedio,
+      pctCobrado: study.pctCobrado,
+      primeraCompra: study.primeraCompra,
+      ultimaCompra: study.ultimaCompra,
+      diasDesdeUltima: study.diasDesdeUltima,
+      frecuenciaDias: study.frecuenciaDias,
+      segmento: study.segmento,
+      enPausa: study.enPausa,
+      riesgo: study.riesgo,
+      score: study.score,
+      estadoCobro: study.estadoCobro,
+      metodoFavorito: study.metodoFavorito,
+      productoFavorito: study.productoFavorito,
+      ranking: study.ranking,
+      participacion: study.participacion
+    }))
+  };
+}
+
 /* Ficha 360° de una cuenta real (sin datos de ejemplo). */
 function accountDetail(payload) {
   const p = payload || {};
@@ -824,6 +1139,10 @@ function accountDetail(payload) {
     costos: round2(orders.reduce((sum, o) => sum + o.costoTotal, 0)),
     utilidad: round2(orders.reduce((sum, o) => sum + o.utilidad, 0))
   };
+  const portfolio = accountsStudyData();
+  const entry = portfolio.rows.find((e) => e.account.id === row.id);
+  const study = entry ? entry.study : buildAccountStudy(row, orders, allPaymentsGrouped());
+  const salud = study.pedidos ? study.score : (Number(row.salud) || 60);
 
   return {
     ok: true,
@@ -833,9 +1152,9 @@ function accountDetail(payload) {
       dominio: '',
       industria: row.industria || '',
       tamano: row.tamano || '',
-      salud: Number(row.salud) || 0,
+      salud,
       arr: Number(row.arr) || 0,
-      riesgo: row.riesgo || 'Medio',
+      riesgo: study.riesgo,
       owner: row.owner || '',
       ownerId: row.owner_id || '',
       ciudad: row.ciudad || '',
@@ -852,10 +1171,10 @@ function accountDetail(payload) {
     direcciones: addressesFor(row.id),
     stats: {
       arr: Number(row.arr) || finance.ventas,
-      probability: 0,
-      sentiment: 'Sin datos',
-      signatureDate: '',
-      score: Number(row.salud) || 0
+      probability: study.score,
+      sentiment: study.segmento,
+      signatureDate: study.ultimaCompra,
+      score: salud
     },
     orders: orders.map((o) => ({
       id: o.id,
@@ -873,14 +1192,15 @@ function accountDetail(payload) {
       situacionCobro: o.situacionCobro
     })),
     finance,
+    study,
     deals: [],
     contacts: row.contacto
-      ? [{ nombre: row.contacto, cargo: '', rol_comite: 'Principal', email: '', postura: 'Neutral' }]
+      ? [{ nombre: row.contacto, cargo: '', rol_comite: 'Principal', email: row.email || '', postura: 'Neutral' }]
       : [],
-    activities: [],
+    activities: study.actividades,
     quotes,
-    copilot: '',
-    summary: row.contacto ? 'Contacto principal: ' + row.contacto + (row.telefono ? ' · ' + row.telefono : '') : ''
+    copilot: study.recomendacion,
+    summary: study.resumen
   };
 }
 
@@ -8608,6 +8928,7 @@ module.exports = {
   saveState,
   createAccount,
   accountDetail,
+  accountsStudy,
   assignableUsers,
   updateAccountOwner,
   realDashboardData,
