@@ -87,7 +87,9 @@ Todas las llamadas son `POST /api/rpc/<método>` con JSON en el cuerpo y respond
 | `uploadOrderFile`, `deleteOrderFile` | Alta y borrado de archivos de diseño de un pedido. |
 | `statesData`, `saveState` | Estado compartido de pipeline, chats, catálogo, equipo, etc. |
 | `createAttachment`, `deleteAttachment`, `attachmentsFor` | Adjuntos del chat de IA y de las conversaciones (audio, imagen, documento); el binario vive en `/var/lib/luxe-grip/files` y se sirve por `/api/files/<id>`. |
-| `analyticsData`, `citySales` | Equipo y metas y mapa de ventas calculados con los envíos y pedidos. |
+| `analyticsData`, `citySales` | Equipo y metas y mapa de ventas calculados con los clientes, pedidos no cancelados, envíos heredados y la ciudad/estado de cada cuenta. |
+| `updateAccountLocation` | Corrige ciudad, estado y ZIP del cliente y marca la ubicación como confirmada. |
+| `aiAccountAnalysis` | Genera (o devuelve el guardado) el análisis IA estructurado de una cuenta; si la IA no está disponible usa un análisis local determinista. |
 | `timelineData` | Cronograma: envíos por fecha de entrega (ETA) y pedidos por fecha comprometida, con guía, estado y días restantes. |
 | `saveUserQuotas` | Guarda las metas por vendedor (equipo). |
 | `emailConfig`, `emailSaveConfig` | Correo saliente: remitente, nombre, contraseña de aplicación, servidor y puerto (la contraseña se guarda enmascarada). |
@@ -613,7 +615,8 @@ Archivos: `GET /api/files/<id>` sirve el archivo; `?inline=1` para verlo en el n
 
 SQLite en modo WAL, con estas tablas: `accounts`, `custom_orders`, `shipments`,
 `shipment_events`, `quotes`, `quote_items`, `settings`, `order_files`, `app_state`,
-`order_payments` (abonos por pedido) y `expenses` (gastos operativos).
+`order_payments` (abonos por pedido), `expenses` (gastos operativos) y
+`account_ai_analysis` (último análisis IA guardado por cliente).
 
 Los archivos de diseño se guardan en `/var/lib/luxe-grip/files/` (metadatos en
 `order_files`). El binario nunca va dentro de la base: así la base no crece de más
@@ -662,6 +665,17 @@ En el CRM, los clientes aparecen en **Cuentas 360°** con sus ventas, cobros, sa
 La ficha del cliente incluye el **Estudio de la cuenta**: ticket promedio, piezas, última compra, antigüedad, frecuencia, porcentaje cobrado, margen bruto, método de pago y producto favoritos, mezcla de productos y métodos de pago, alertas y una recomendación calculada con su historial. La **salud (0-100)** combina recencia, frecuencia, valor y porcentaje cobrado; el riesgo resulta de esa salud (bajo, medio, alto o sin historial). La actividad muestra los pedidos, abonos y envíos a fabricar del cliente.
 
 Todo se recalcula en cada consulta (`accountsStudy` y `accountDetail`), así que los clientes y pedidos que se registren desde el CRM aparecen y actualizan su estudio automáticamente.
+
+### Equipo y metas, ubicaciones de clientes y análisis IA
+
+**Equipo y metas** y el **mapa de ventas** ahora se calculan con la cartera real:
+
+- Las ventas salen de los pedidos no cancelados (`custom_orders`) más los envíos heredados que no estén vinculados a un pedido. Al crear un envío desde un pedido se guarda la relación en `shipments.order_ids` para no contabilizar dos veces la misma venta.
+- Los paneles muestran clientes en cartera, clientes con compras, pedidos, ticket promedio, ventas por asesor, ciudades con venta, estados con clientes y la ubicación de cada venta. Los usuarios de Dirección o Administración que tengan cartera o ventas también aparecen en el equipo, aunque no tengan rol comercial; si no hay meta asignada se indica «Sin meta».
+- Cada cliente tiene ciudad y estado (`accounts.ciudad`, `accounts.estado`). Se pueden corregir desde la ficha **Cuenta 360° → Ubicación del cliente**. Si el cliente se crea sin ubicación y su teléfono es un número de EE. UU. de 10 dígitos, se estima la ciudad principal de su código de área y se marca como **estimada** (los teléfonos que no son de EE. UU. no se inventan).
+- `server/areacodes.js` contiene el mapa de códigos de área (datos derivados de npm `areacodes` 0.2.1, licencia MIT; ver `server/areacodes.LICENSE.txt`). Para completar cuentas ya existentes sin ubicación se puede ejecutar, como usuario del CRM en el servidor: `runuser -u luxegrip -- env DB_PATH=/var/lib/luxe-grip/crm.db /usr/bin/node --experimental-sqlite tools/enrich_locations.mjs` (admite `--dry-run`; no sobrescribe ubicaciones manuales). El importador también estima la ubicación de cuentas nuevas y conserva la que ya exista.
+
+**Análisis IA por cliente**: la ficha de cada cuenta incluye una tarjeta **Análisis IA del cliente** con resumen ejecutivo, perfil, comportamiento de compra y de pago, oportunidades, alertas, productos sugeridos y plan de acción con prioridad y plazo. Se genera con el proveedor configurado en **IA** (por ejemplo DeepSeek) mediante el método `aiAccountAnalysis`, usa solo los datos del cliente y su estudio 360°, y guarda el último resultado en `account_ai_analysis` para mostrarlo al volver a abrir la ficha. El botón **Regenerar análisis** solicita uno nuevo. Si no hay proveedor, cuota o respuesta válida, se muestra y guarda un análisis local determinista (marcado como «Análisis local») para que la función siga siendo útil sin conexión.
 
 ### Respaldo externo (fuera del servidor)
 

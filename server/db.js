@@ -275,6 +275,8 @@ ensureColumn('accounts', 'email', "email TEXT NOT NULL DEFAULT ''");
 ensureColumn('accounts', 'tipo', "tipo TEXT NOT NULL DEFAULT 'empresa'");
 ensureColumn('accounts', 'tags', "tags TEXT NOT NULL DEFAULT ''");
 ensureColumn('accounts', 'notas', "notas TEXT NOT NULL DEFAULT ''");
+ensureColumn('accounts', 'ubicacion_estimada', 'ubicacion_estimada INTEGER NOT NULL DEFAULT 0');
+ensureColumn('shipments', 'order_ids', "order_ids TEXT NOT NULL DEFAULT ''");
 
 ensureColumn('shipments', 'serie', "serie TEXT NOT NULL DEFAULT ''");
 ensureColumn('shipments', 'bodega_id', "bodega_id TEXT NOT NULL DEFAULT ''");
@@ -541,6 +543,16 @@ CREATE TABLE IF NOT EXISTS expenses (
   created_at    TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_expenses_demo_fecha ON expenses(is_demo, fecha);
+
+-- Último análisis IA guardado por cliente (Cuentas 360°).
+CREATE TABLE IF NOT EXISTS account_ai_analysis (
+  account_id      TEXT PRIMARY KEY,
+  contenido       TEXT NOT NULL DEFAULT '',
+  modelo          TEXT NOT NULL DEFAULT '',
+  generado_con_ia INTEGER NOT NULL DEFAULT 0,
+  actualizado_at  TEXT NOT NULL,
+  is_demo         INTEGER NOT NULL DEFAULT 0
+);
 
 -- Fase 4: trazabilidad y límites de uso de la IA.
 CREATE TABLE IF NOT EXISTS ai_audit (

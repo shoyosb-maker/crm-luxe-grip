@@ -323,6 +323,118 @@ async function extractDocument(payload, session) {
   return { attachmentId: id, datos: heuristicExtract(texto), generadoConIA: false, texto };
 }
 
+function cleanList(value, limit) {
+  const list = Array.isArray(value) ? value : (value ? [value] : []);
+  return list.map((x) => String(x == null ? '' : x).trim()).filter(Boolean).slice(0, limit || 6);
+}
+
+function deterministicClientAnalysis(ctx) {
+  const e = ctx.estudio || {};
+  const loc = ctx.ubicacion || {};
+  const money = (n) => '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const nombre = ctx.nombre || 'El cliente';
+  const lugar = loc.ciudad && loc.estado ? `${loc.ciudad}, ${loc.estado}` : (loc.ciudad || loc.estado || 'ubicación por confirmar');
+  const pedidos = Number(e.pedidos || 0);
+  const alertas = cleanList(e.alertas, 6);
+  if (loc.estimada) alertas.push('La ubicación es estimada por el código de área del teléfono; confírmala con el cliente.');
+  const oportunidades = [];
+  if (!pedidos) {
+    oportunidades.push('Todavía no tiene compras: contactarlo para convertir la relación en su primer pedido.');
+  } else {
+    if (Number(e.saldo || 0) > 0.005) oportunidades.push(`Gestionar el saldo pendiente de ${money(e.saldo)} para completar el cobro.`);
+    if (Number(e.diasDesdeUltima || 0) > 45) oportunidades.push(`Reactivar la cuenta: lleva ${Math.round(Number(e.diasDesdeUltima))} días sin comprar.`);
+    if (e.segmento === 'VIP' || e.segmento === 'Recurrente') oportunidades.push(`Cliente ${e.segmento}: ofrecer reposición o un pedido corporativo adicional.`);
+    if (e.frecuenciaDias && Number(e.diasDesdeUltima || 0) < Number(e.frecuenciaDias) && e.segmento !== 'VIP') {
+      oportunidades.push(`Suele comprar cada ${Math.round(Number(e.frecuenciaDias))} días; anticipar la próxima reposición.`);
+    }
+  }
+  if (e.productoFavorito) oportunidades.push(`Proponer una variante o complemento de ${e.productoFavorito}.`);
+  if (!oportunidades.length) oportunidades.push('Mantener contacto periódico y pedir referencias de otros clientes.');
+  const catalogo = cleanList(ctx.sugerenciasCatalogo, 6).filter((x) => x !== e.productoFavorito);
+  const productos = catalogo.length ? catalogo.slice(0, 3)
+    : (e.productoFavorito ? [`Nueva variante de ${e.productoFavorito}`, 'Edición corporativa con logo'] : ['Catálogo general personalizado']);
+  const acciones = [];
+  if (Number(e.saldo || 0) > 0.005) acciones.push({ accion: `Contactar para acordar el pago del saldo de ${money(e.saldo)}.`, prioridad: 'alta', plazo: 'Esta semana' });
+  if (pedidos && Number(e.diasDesdeUltima || 0) > 45) acciones.push({ accion: 'Llamar para reactivar la cuenta y ofrecer una nueva cotización.', prioridad: 'alta', plazo: 'Esta semana' });
+  if (e.productoFavorito) acciones.push({ accion: `Presentar opciones relacionadas con ${e.productoFavorito}.`, prioridad: 'media', plazo: 'Próximos 15 días' });
+  acciones.push({ accion: pedidos ? 'Confirmar ubicación y datos de contacto para futuras entregas.' : 'Agendar una llamada de descubrimiento para su primer pedido.', prioridad: 'media', plazo: 'Próximos 30 días' });
+  const compra = pedidos
+    ? `${nombre} registra ${pedidos} pedido(s) y ${Number(e.piezas || 0)} pieza(s) por ${money(e.ventas)}; ticket promedio ${money(e.ticketPromedio)}. ${e.productoFavorito ? `Producto favorito: ${e.productoFavorito}.` : ''}`
+    : `${nombre} aún no registra pedidos en el CRM.`;
+  const pago = pedidos
+    ? `Ha pagado ${money(e.cobrado)} (${Number(e.pctCobrado || 0)}% del total) y mantiene un saldo de ${money(e.saldo)}. ${e.metodoFavorito ? `Método habitual: ${e.metodoFavorito}.` : ''}`
+    : 'Sin historial de pagos.';
+  return {
+    resumen: `${nombre} es un cliente con segmento ${e.segmento || 'Sin historial'} y riesgo ${e.riesgo || 'sin historial'}, ubicado en ${lugar}. ${pedidos ? `Su última compra fue ${e.ultimaCompra || 'sin fecha'} y su relación comercial suma ${money(e.ventas)}.` : 'Aún no tiene compras registradas.'}`,
+    perfil: `${e.segmento || 'Sin historial'} · ${pedidos} pedidos · ${e.frecuenciaDias ? 'compra cada ' + Math.round(Number(e.frecuenciaDias)) + ' días' : 'frecuencia por definir'} · ubicación ${loc.estimada ? 'estimada' : 'confirmada'} en ${lugar}.`,
+    comportamiento_compra: compra,
+    comportamiento_pago: pago,
+    oportunidades: cleanList(oportunidades, 5),
+    alertas: alertas.slice(0, 6),
+    productos_sugeridos: productos,
+    acciones: acciones.slice(0, 4),
+    generadoConIA: false
+  };
+}
+
+function normalizeClientAnalysis(raw, fallback) {
+  const out = Object.assign({}, fallback, raw || {});
+  out.resumen = String(out.resumen || '').trim() || fallback.resumen;
+  out.perfil = String(out.perfil || '').trim() || fallback.perfil;
+  out.comportamiento_compra = String(out.comportamiento_compra || '').trim() || fallback.comportamiento_compra;
+  out.comportamiento_pago = String(out.comportamiento_pago || '').trim() || fallback.comportamiento_pago;
+  out.oportunidades = cleanList(out.oportunidades, 6);
+  if (!out.oportunidades.length) out.oportunidades = fallback.oportunidades;
+  out.alertas = cleanList(out.alertas, 6);
+  out.productos_sugeridos = cleanList(out.productos_sugeridos, 5);
+  if (!out.productos_sugeridos.length) out.productos_sugeridos = fallback.productos_sugeridos;
+  const acciones = Array.isArray(out.acciones) ? out.acciones : [];
+  out.acciones = acciones.map((a) => {
+    if (typeof a === 'string') return { accion: a.trim(), prioridad: 'media', plazo: '' };
+    if (!a || typeof a !== 'object') return null;
+    const accion = String(a.accion || a.titulo || a.texto || '').trim();
+    if (!accion) return null;
+    const prio = String(a.prioridad || 'media').toLowerCase();
+    return {
+      accion,
+      prioridad: ['alta', 'media', 'baja'].includes(prio) ? prio : 'media',
+      plazo: String(a.plazo || a.termino || '').trim()
+    };
+  }).filter(Boolean).slice(0, 6);
+  if (!out.acciones.length) out.acciones = fallback.acciones;
+  return out;
+}
+
+async function clientAnalysis(context, session) {
+  const ctx = context || {};
+  const fallback = deterministicClientAnalysis(ctx);
+  const prompt = [
+    'Eres analista senior de cuentas de una empresa de artículos personalizados (Luxe Grip).',
+    'Analiza al cliente SOLO con los datos entregados, sin inventar compras, cifras ni datos personales.',
+    'Responde SOLO con JSON válido en español, sin markdown, con esta forma exacta:',
+    '{"resumen":"2 o 3 frases sobre la cuenta","perfil":"segmento, frecuencia e importancia","comportamiento_compra":"hábitos y productos","comportamiento_pago":"puntualidad, saldo y método","oportunidades":["..."],"alertas":["..."],"productos_sugeridos":["..."],"acciones":[{"accion":"...","prioridad":"alta|media|baja","plazo":"..."}]}',
+    'Incluye entre 2 y 5 oportunidades, alertas solo si son reales, hasta 3 productos sugeridos del catálogo relacionado y entre 2 y 4 acciones concretas.'
+  ].join('\n');
+  const res = await aiCall('analisis_cliente', prompt, JSON.stringify(ctx).slice(0, 14000), session && session.user);
+  if (!res.ok) {
+    return Object.assign(fallback, { modelo: '', motivo: res.reason || 'error' });
+  }
+  try {
+    let limpio = String(res.text || '').trim().replace(/```json/gi, '').replace(/```/g, '').trim();
+    const ini = limpio.indexOf('{');
+    const fin = limpio.lastIndexOf('}');
+    if (ini >= 0 && fin > ini) limpio = limpio.slice(ini, fin + 1);
+    const parsed = JSON.parse(limpio);
+    const normalized = normalizeClientAnalysis(parsed, fallback);
+    normalized.generadoConIA = true;
+    normalized.modelo = res.model || '';
+    normalized.motivo = '';
+    return normalized;
+  } catch (err) {
+    return Object.assign(fallback, { modelo: '', motivo: 'respuesta_no_json' });
+  }
+}
+
 function auditList(limit) {
   return db.prepare('SELECT * FROM ai_audit ORDER BY ts DESC LIMIT ?').all(Math.min(200, Number(limit) || 50));
 }
@@ -334,6 +446,7 @@ module.exports = {
   priorityPanel,
   usage,
   clientSummary,
+  clientAnalysis,
   dailyBrief,
   extractDocument,
   auditList,

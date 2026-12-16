@@ -14,6 +14,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { db, DB_PATH } = require('../server/db.js');
+const areacodes = require('../server/areacodes.js');
 
 const payloadPath = process.argv[2];
 if (!payloadPath) {
@@ -65,15 +66,31 @@ try {
     const owner = existing && existing.owner_id
       ? { id: existing.owner_id, nombre: existing.owner || defaultOwner.nombre }
       : (existing && existing.owner ? { id: '', nombre: existing.owner } : defaultOwner);
+    let ciudad = clean(a.ciudad);
+    let estado = clean(a.estado);
+    let zip = clean(a.zip);
+    let ubicacionEstimada = 0;
+    if (existing && !ciudad && !estado) {
+      // El Excel no trae ubicación: conservar la que ya tenga la cuenta (manual o estimada).
+      ciudad = existing.ciudad || '';
+      estado = existing.estado || '';
+      ubicacionEstimada = existing.ubicacion_estimada ? 1 : 0;
+      if (!zip) zip = existing.zip || '';
+    }
+    if (!ciudad && !estado) {
+      const ubic = areacodes.lookup(a.telefono);
+      if (ubic) { ciudad = ubic.ciudad; estado = ubic.estado; ubicacionEstimada = 1; }
+    }
     const row = {
       id: targetId,
       nombre: clean(a.nombre),
       industria: clean(a.industria),
       tamano: clean(a.tamano),
       direccion: clean(a.direccion),
-      ciudad: clean(a.ciudad),
-      estado: clean(a.estado),
-      zip: clean(a.zip),
+      ciudad,
+      estado,
+      zip,
+      ubicacion_estimada: ubicacionEstimada,
       contacto: clean(a.contacto || a.nombre),
       telefono: clean(a.telefono),
       salud: Number(a.salud) || 70,

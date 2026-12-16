@@ -17,6 +17,7 @@ const emailer = require('./email');
 const voice = require('./voice');
 const ops = require('./ops');
 const csvimport = require('./csvimport');
+const areacodes = require('./areacodes');
 const usps = require('./usps');
 const transaccional = require('./transaccional');
 const meta = require('./meta');
@@ -1084,6 +1085,7 @@ function accountsStudy() {
       telefono: account.telefono || '',
       ciudad: account.ciudad || '',
       estado: account.estado || '',
+      ubicacionEstimada: Boolean(account.ubicacion_estimada),
       owner: account.owner || '',
       tipo: account.tipo || '',
       pedidos: study.pedidos,
@@ -1160,6 +1162,7 @@ function accountDetail(payload) {
       ciudad: row.ciudad || '',
       estado: row.estado || '',
       zip: row.zip || '',
+      ubicacionEstimada: Boolean(row.ubicacion_estimada),
       email: row.email || '',
       telefono: row.telefono || '',
       contacto: row.contacto || '',
@@ -1200,7 +1203,8 @@ function accountDetail(payload) {
     activities: study.actividades,
     quotes,
     copilot: study.recomendacion,
-    summary: study.resumen
+    summary: study.resumen,
+    aiAnalysis: latestAiAnalysis(row.id)
   };
 }
 
@@ -1217,6 +1221,7 @@ function accountsList() {
       ciudad: a.ciudad,
       estado: a.estado,
       zip: a.zip,
+      ubicacionEstimada: Boolean(a.ubicacion_estimada),
       contacto: a.contacto,
       telefono: a.telefono,
       salud: Number(a.salud) || 0,
@@ -1324,18 +1329,30 @@ function createAccount(payload, session) {
   const demo = envFlag();
   const email = text(p.email || p.correo, 160);
   const tipo = String(p.tipo || 'empresa').toLowerCase() === 'persona' ? 'persona' : 'empresa';
+  const telefono = text(p.telefono, 40);
+  let ciudad = text(p.ciudad, 80);
+  let estado = text(p.estado, 10).toUpperCase();
+  let ubicacionEstimada = 0;
+  if (!ciudad && !estado) {
+    const ubic = areacodes.lookup(telefono);
+    if (ubic) {
+      ciudad = ubic.ciudad;
+      estado = ubic.estado;
+      ubicacionEstimada = 1;
+    }
+  }
   db.prepare(`INSERT INTO accounts
       (id, nombre, industria, tamano, direccion, ciudad, estado, zip, contacto, telefono,
-       salud, arr, riesgo, owner, owner_id, created_at, is_demo, tax_id, email, tipo, tags, notas)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+       salud, arr, riesgo, owner, owner_id, created_at, is_demo, tax_id, email, tipo, tags, notas, ubicacion_estimada)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(
       id, nombre,
       text(p.industria, 80), text(p.tamano, 40), text(p.direccion, 160),
-      text(p.ciudad, 80), text(p.estado, 10).toUpperCase(), zip,
-      text(p.contacto, 120), text(p.telefono, 40),
+      ciudad, estado, zip,
+      text(p.contacto, 120), telefono,
       Math.min(100, Math.max(0, num(p.salud) || 60)),
       text(p.riesgo, 40) || 'Medio', owner.nombre, owner.id, nowIso(), demo,
-      text(p.taxId || p.tax_id, 40), email, tipo, text(p.tags, 200), text(p.notas, 500)
+      text(p.taxId || p.tax_id, 40), email, tipo, text(p.tags, 200), text(p.notas, 500), ubicacionEstimada
     );
 
   if (text(p.direccion, 160) || text(p.ciudad, 80)) {
@@ -1361,11 +1378,12 @@ function createAccount(payload, session) {
       industria: text(p.industria, 80),
       tamano: text(p.tamano, 40),
       direccion: text(p.direccion, 160),
-      ciudad: text(p.ciudad, 80),
-      estado: text(p.estado, 10).toUpperCase(),
+      ciudad,
+      estado,
       zip,
+      ubicacionEstimada: Boolean(ubicacionEstimada),
       contacto: text(p.contacto, 120),
-      telefono: text(p.telefono, 40),
+      telefono,
       email,
       taxId: text(p.taxId || p.tax_id, 40),
       tipo,
@@ -1376,6 +1394,20 @@ function createAccount(payload, session) {
       ownerId: owner.id
     }
   };
+}
+
+function updateAccountLocation(payload, session) {
+  const p = payload || {};
+  const account = envRow('accounts', p.id || p.accountId || p.account_id, 'Cuenta');
+  const ciudad = text(p.ciudad, 80);
+  if (ciudad.length < 2) throw new Error('Escribe la ciudad del cliente');
+  const estado = text(p.estado, 2).toUpperCase();
+  if (!/^[A-Z]{2}$/.test(estado)) throw new Error('Escribe el estado con 2 letras (ej. TX)');
+  const zip = text(p.zip, 10).replace(/[^0-9-]/g, '').slice(0, 10);
+  db.prepare('UPDATE accounts SET ciudad = ?, estado = ?, zip = ?, ubicacion_estimada = 0 WHERE id = ?')
+    .run(ciudad, estado, zip, account.id);
+  ops.logAudit(session && session.user, 'editar', 'cuenta', account.id, `Ubicación: ${ciudad}, ${estado}`);
+  return { ok: true, account: { id: account.id, nombre: account.nombre, ciudad, estado, zip, ubicacionEstimada: false } };
 }
 
 /* Direcciones múltiples del cliente (envío, facturación, bodega). */
@@ -1407,6 +1439,12 @@ function saveAccountAddress(payload, session) {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       id, account.id, tipo, text(p.etiqueta, 80), linea1, text(p.linea2, 200), text(p.ciudad, 120),
       text(p.estado, 10).toUpperCase(), text(p.zip, 12), text(p.pais, 80) || 'Estados Unidos', predet, nowIso());
+  }
+  const addrCiudad = text(p.ciudad, 120);
+  const addrEstado = text(p.estado, 10).toUpperCase();
+  if (addrCiudad && addrEstado && (!account.ciudad || account.ubicacion_estimada)) {
+    db.prepare('UPDATE accounts SET ciudad = ?, estado = ?, zip = ?, ubicacion_estimada = 0 WHERE id = ?')
+      .run(addrCiudad, addrEstado, text(p.zip, 12) || account.zip || '', account.id);
   }
   ops.logAudit(session && session.user, exists ? 'editar' : 'crear', 'direccion', account.id, `${tipo} · ${linea1}`);
   return { ok: true, id, addresses: addressesFor(account.id) };
@@ -1569,6 +1607,7 @@ function shipmentView(row) {
     contacto: row.contacto,
     direccion: row.direccion,
     ciudad: row.ciudad || '',
+    orderIds: row.order_ids || '',
     transportista: row.transportista,
     servicio: row.servicio,
     guia: row.guia,
@@ -2165,13 +2204,14 @@ function createShipment(payload, session) {
   db.prepare(`
     INSERT INTO shipments (id, numero, account_id, cuenta, contacto, direccion, ciudad, estado_geo, zip,
       transportista, servicio, guia, estado, items, peso, destino, eta, valor, is_demo, created_at,
-      serie, bodega_id, bultos, valor_declarado, costo, notas)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      serie, bodega_id, bultos, valor_declarado, costo, notas, order_ids)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     id, serieInfo.serie, account ? account.id : '', text(p.cliente || (account ? account.nombre : ''), 200),
     text(p.contacto || (account ? account.contacto : ''), 200), direccion, ciudad, estadoGeo, zip,
     carrier, servicio, guia, estadoInicial, items, pesoTexto, destino, eta, valor, demo, now,
-    serieInfo.serie, bodega.id, bultos, valorDeclarado, costo, notas
+    serieInfo.serie, bodega.id, bultos, valorDeclarado, costo, notas,
+    picked.map((x) => x.order.id).join(',')
   );
 
   db.prepare('INSERT INTO shipment_events (shipment_id, titulo, detalle, fecha) VALUES (?, ?, ?, ?)')
@@ -2569,7 +2609,7 @@ function sellerRoster() {
  * (teamData) y el comercial asignado de la cuenta (accounts.owner).
  */
 function buildAnalytics() {
-  const shipments = db.prepare('SELECT * FROM shipments' + realOnly()).all().map(shipmentView);
+  const allShipments = db.prepare('SELECT * FROM shipments' + realOnly()).all().map(shipmentView);
   const events = {};
   for (const ev of db.prepare('SELECT * FROM shipment_events ORDER BY fecha').all()) {
     (events[ev.shipment_id] = events[ev.shipment_id] || []).push({ titulo: ev.titulo, detalle: ev.detalle, fecha: ev.fecha });
@@ -2589,8 +2629,7 @@ function buildAnalytics() {
     if (roster[key].user) userByName[normKey(roster[key].nombre)] = roster[key];
   });
 
-  const ownerOf = (shipment) => {
-    const acc = shipment.accountId ? accById[shipment.accountId] : accByName[normKey(shipment.cuenta)];
+  const ownerOfAccount = (acc) => {
     if (!acc) return { id: '', nombre: '' };
     if (acc.owner_id) {
       const u = users.findById(acc.owner_id);
@@ -2603,8 +2642,16 @@ function buildAnalytics() {
 
   const catalog = catalogByProduct();
   const skip = /cancelad|devuelt/i;
-  const sales = shipments.filter((s) => !skip.test(String(s.estado || '')));
-  const total = round2(sales.reduce((sum, s) => sum + num(s.valor), 0));
+  const rawOrders = allOrders();
+  const orderIds = new Set(rawOrders.map((o) => o.id));
+  const orderSales = rawOrders.filter((o) => !skip.test(String(o.estado || '')));
+  // Envíos heredados (sin pedido vinculado) siguen sumando como ventas; los
+  // envíos creados desde un pedido ya están representados por ese pedido.
+  const legacyShipments = allShipments.filter((s) => {
+    if (skip.test(String(s.estado || ''))) return false;
+    const linked = String(s.orderIds || '').split(',').map((x) => x.trim()).filter(Boolean);
+    return !linked.some((id) => orderIds.has(id));
+  });
 
   const sellers = {};
   const sellerKey = (nombre) => normKey(nombre) || 'sin asignar';
@@ -2623,11 +2670,10 @@ function buildAnalytics() {
       rol: known ? known.rol : '',
       avatar: known ? known.avatar : initialsOf(label),
       meta: known ? known.meta : 0,
-      // Solo los usuarios con rol de ventas cuentan como vendedores; el resto
-      // (super usuario, operaciones, lectura) aparece en su propia área.
       vendedor: known ? Boolean(known.vendedor) : true,
       logrado: 0,
       pedidos: 0,
+      clientesMap: {},
       ciudades: {}
     };
     return sellers[key];
@@ -2637,19 +2683,107 @@ function buildAnalytics() {
 
   const zonesMap = {};
   const citiesMap = {};
+  const salesClients = new Set();
+  let salesCount = 0;
+  let salesTotal = 0;
 
-  sales.forEach((s) => {
-    const owner = ownerOf(s);
-    const seller = touchSeller(owner.nombre, owner.id);
-    seller.logrado = round2(seller.logrado + num(s.valor));
+  const pushSale = (sale) => {
+    const seller = touchSeller(sale.owner.nombre, sale.owner.id);
+    seller.logrado = round2(seller.logrado + sale.valor);
     seller.pedidos += 1;
+    salesCount += 1;
+    salesTotal = round2(salesTotal + sale.valor);
+    if (sale.clientKey) {
+      seller.clientesMap[sale.clientKey] = 1;
+      salesClients.add(sale.clientKey);
+    }
 
-    const city = String(s.ciudad || '').trim()
+    const city = sale.ciudad || 'Sin ciudad';
+    const estado = sale.estado || 'Sin estado';
+    const locKey = estado + '|' + city;
+    seller.ciudades[locKey] = 1;
+
+    const cityRow = citiesMap[locKey] || (citiesMap[locKey] = {
+      estado, ciudad: city, valor: 0, pedidos: 0, clientesMap: {}, vendedores: {}, envios: []
+    });
+    cityRow.valor = round2(cityRow.valor + sale.valor);
+    cityRow.pedidos += 1;
+    if (sale.clientKey) cityRow.clientesMap[sale.clientKey] = 1;
+    const sellerNamed = seller.nombre || 'Sin asignar';
+    const cSeller = cityRow.vendedores[sellerKey(sellerNamed)] || (cityRow.vendedores[sellerKey(sellerNamed)] = { nombre: sellerNamed, valor: 0, pedidos: 0 });
+    cSeller.valor = round2(cSeller.valor + sale.valor);
+    cSeller.pedidos += 1;
+    cityRow.envios.push(sale.envio);
+
+    const zoneRow = zonesMap[estado] || (zonesMap[estado] = { estado, valor: 0, pedidos: 0, clientesMap: {}, ciudades: {} });
+    zoneRow.valor = round2(zoneRow.valor + sale.valor);
+    zoneRow.pedidos += 1;
+    if (sale.clientKey) zoneRow.clientesMap[sale.clientKey] = 1;
+    zoneRow.ciudades[city] = 1;
+  };
+
+  const sellerLabel = (owner) => owner.nombre || 'Sin asignar';
+  const locationOfAccount = (acc) => ({
+    ciudad: String((acc && acc.ciudad) || '').trim() || 'Sin ciudad',
+    estado: String((acc && acc.estado) || '').trim().toUpperCase() || 'Sin estado'
+  });
+
+  orderSales.forEach((o) => {
+    const acc = o.accountId ? accById[o.accountId] : accByName[normKey(o.cuenta)];
+    const owner = ownerOfAccount(acc);
+    const loc = locationOfAccount(acc);
+    const contactName = (acc && acc.nombre) || o.cuenta || o.contacto || 'Cliente';
+    const clientKey = acc ? acc.id : 'ORD-' + normKey(contactName);
+    const item = catalog[normKey(o.producto)];
+    const products = [{
+      nombre: o.producto || o.detalle || 'Pedido personalizado',
+      cantidad: o.cantidad,
+      sku: item ? item.sku : '',
+      categoria: item ? item.categoria : (o.material || 'Personalizado'),
+      subcategoria: item ? item.subcategoria : '',
+      precio: item ? num(item.precio) : o.precio,
+      precio_max: item ? num(item.precio_max) : o.precio,
+      variantes: item ? item.variantes : '',
+      descripcion: item ? item.descripcion : (o.detalle || ''),
+      imagen: item ? item.imagen : ''
+    }];
+    pushSale({
+      owner,
+      clientKey,
+      ciudad: loc.ciudad,
+      estado: loc.estado,
+      valor: num(o.total),
+      envio: {
+        id: o.id,
+        numero: o.numero,
+        tipo: 'pedido',
+        cliente: contactName,
+        comercial: sellerLabel(owner),
+        transportista: '',
+        servicio: '',
+        guia: o.trackingUps || '',
+        estado: o.estado || '',
+        fecha: o.fechaVenta || o.created_at || '',
+        eta: o.fechaEnvio || o.fechaCompromiso || '',
+        valor: num(o.total),
+        cobrado: o.cobrado,
+        saldo: o.saldo,
+        peso: '',
+        destino: [loc.ciudad, loc.estado].filter((x) => x !== 'Sin ciudad' && x !== 'Sin estado').join(', ') || 'Sin ubicación',
+        productos: products,
+        eventos: []
+      }
+    });
+  });
+
+  legacyShipments.forEach((s) => {
+    const acc = s.accountId ? accById[s.accountId] : accByName[normKey(s.cuenta)];
+    const owner = ownerOfAccount(acc);
+    const ciudad = String(s.ciudad || '').trim()
       || String(s.destino || '').split(',')[0].trim()
       || 'Sin ciudad';
     const estado = String(s.estado_geo || '').trim().toUpperCase() || 'Sin estado';
-    seller.ciudades[estado + '|' + city] = 1;
-
+    const clientKey = acc ? acc.id : (s.accountId || 'SHP-' + normKey(s.cuenta || s.id));
     const products = shipmentProducts(s.items).map((p) => {
       const item = catalog[normKey(p.nombre)];
       return {
@@ -2665,43 +2799,37 @@ function buildAnalytics() {
         imagen: item ? item.imagen : ''
       };
     });
-
-    const cityKey = estado + '|' + city;
-    const cityRow = citiesMap[cityKey] || (citiesMap[cityKey] = {
-      estado, ciudad: city, valor: 0, pedidos: 0, vendedores: {}, envios: []
-    });
-    cityRow.valor = round2(cityRow.valor + num(s.valor));
-    cityRow.pedidos += 1;
-    const sellerNamed = seller.nombre || 'Sin asignar';
-    const cSeller = cityRow.vendedores[sellerKey(sellerNamed)] || (cityRow.vendedores[sellerKey(sellerNamed)] = { nombre: sellerNamed, valor: 0, pedidos: 0 });
-    cSeller.valor = round2(cSeller.valor + num(s.valor));
-    cSeller.pedidos += 1;
-
-    cityRow.envios.push({
-      id: s.id,
-      numero: s.numero,
-      cliente: s.cuenta || 'Cliente',
-      comercial: seller.nombre || 'Sin asignar',
-      transportista: s.transportista || '',
-      servicio: s.servicio || '',
-      guia: s.guia || '',
-      estado: s.estado || '',
-      fecha: s.created_at || '',
-      eta: s.eta || '',
+    pushSale({
+      owner,
+      clientKey,
+      ciudad,
+      estado,
       valor: num(s.valor),
-      peso: s.peso || '',
-      destino: s.destino || [city, estado].filter(Boolean).join(', '),
-      productos: products,
-      eventos: events[s.id] || []
+      envio: {
+        id: s.id,
+        numero: s.numero,
+        tipo: 'envio',
+        cliente: s.cuenta || 'Cliente',
+        comercial: sellerLabel(owner),
+        transportista: s.transportista || '',
+        servicio: s.servicio || '',
+        guia: s.guia || '',
+        estado: s.estado || '',
+        fecha: s.created_at || '',
+        eta: s.eta || '',
+        valor: num(s.valor),
+        peso: s.peso || '',
+        destino: s.destino || [ciudad, estado].filter(Boolean).join(', '),
+        productos: products,
+        eventos: events[s.id] || []
+      }
     });
-
-    const zoneRow = zonesMap[estado] || (zonesMap[estado] = { estado, valor: 0, pedidos: 0, ciudades: {} });
-    zoneRow.valor = round2(zoneRow.valor + num(s.valor));
-    zoneRow.pedidos += 1;
-    zoneRow.ciudades[city] = 1;
   });
 
+  const total = salesTotal;
   const citySales = {};
+  const allCities = [];
+  let sinUbicacion = { pedidos: 0, valor: 0, clientes: 0 };
   Object.keys(citiesMap).forEach((key) => {
     const row = citiesMap[key];
     const stateBucket = citySales[row.estado] || (citySales[row.estado] = {
@@ -2713,6 +2841,7 @@ function buildAnalytics() {
       ciudad: row.ciudad,
       valor: row.valor,
       pedidos: row.pedidos,
+      clientes: Object.keys(row.clientesMap).length,
       pct: 0,
       vendedores: Object.keys(row.vendedores).map((k) => row.vendedores[k]).sort((a, b) => b.valor - a.valor),
       envios: row.envios.sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)))
@@ -2727,7 +2856,23 @@ function buildAnalytics() {
         stateBucket.vendedores.push({ nombre: seller.nombre, valor: seller.valor, pedidos: seller.pedidos });
       }
     });
+    const cityEntry = {
+      ciudad: row.ciudad,
+      estado: row.estado,
+      valor: row.valor,
+      pedidos: row.pedidos,
+      clientes: Object.keys(row.clientesMap).length,
+      pct: total > 0 ? round2((row.valor / total) * 100) : 0
+    };
+    if (row.ciudad === 'Sin ciudad' || row.estado === 'Sin estado') {
+      sinUbicacion.pedidos += row.pedidos;
+      sinUbicacion.valor = round2(sinUbicacion.valor + row.valor);
+      sinUbicacion.clientes += cityEntry.clientes;
+    } else {
+      allCities.push(cityEntry);
+    }
   });
+
   Object.keys(citySales).forEach((estado) => {
     const bucket = citySales[estado];
     bucket.vendedores.sort((a, b) => b.valor - a.valor);
@@ -2737,21 +2882,29 @@ function buildAnalytics() {
     });
   });
 
+  const topCities = allCities.sort((a, b) => b.valor - a.valor || b.pedidos - a.pedidos || a.ciudad.localeCompare(b.ciudad));
+
   const zones = Object.keys(zonesMap)
+    .filter((estado) => estado !== 'Sin estado')
     .map((estado) => ({
       estado,
       pedidos: zonesMap[estado].pedidos,
       valor: zonesMap[estado].valor,
       pct: total > 0 ? round2((zonesMap[estado].valor / total) * 100) : 0,
-      ciudades: Object.keys(zonesMap[estado].ciudades).length
+      ciudades: Object.keys(zonesMap[estado].ciudades).length,
+      clientes: Object.keys(zonesMap[estado].clientesMap).length
     }))
     .sort((a, b) => b.valor - a.valor);
 
-  const openOrders = allOrders().filter((o) => o.estado !== 'Enviado' && o.estado !== 'Cancelado');
+  const openOrders = rawOrders.filter((o) => o.estado !== 'Enviado' && o.estado !== 'Cancelado');
   const openValue = round2(openOrders.reduce((sum, o) => sum + num(o.total), 0));
 
   const sellerList = Object.keys(sellers).map((key) => {
     const s = sellers[key];
+    const ubicaciones = Object.keys(s.ciudades).map((k) => {
+      const parts = k.split('|');
+      return { estado: parts[0], ciudad: parts[1] };
+    }).filter((u) => u.estado !== 'Sin estado' && u.ciudad !== 'Sin ciudad');
     return {
       id: s.id,
       nombre: s.nombre,
@@ -2761,17 +2914,32 @@ function buildAnalytics() {
       logrado: s.logrado,
       pct: s.meta > 0 ? round2((s.logrado / s.meta) * 100) : 0,
       pedidos: s.pedidos,
-      ciudades: Object.keys(s.ciudades).length,
+      clientes: Object.keys(s.clientesMap).length,
+      ticketPromedio: s.pedidos > 0 ? round2(s.logrado / s.pedidos) : 0,
+      ciudades: ubicaciones.length,
+      ubicaciones,
       esVendedor: Boolean(s.vendedor)
     };
-  }).sort((a, b) => b.logrado - a.logrado || a.nombre.localeCompare(b.nombre));
+  }).sort((a, b) => b.logrado - a.logrado || b.clientes - a.clientes || a.nombre.localeCompare(b.nombre));
 
   const meta = round2(sellerList.reduce((sum, s) => sum + s.meta, 0));
-  const projectionAmount = round2(total + openValue);
+  // Las ventas ya incluyen todos los pedidos no cancelados (abiertos y enviados);
+  // la proyección es el acumulado real, sin volver a sumar los pedidos abiertos.
+  const projectionAmount = round2(total);
 
-  const diasTransito = sales
-    .map((s) => (s.created_at && s.eta ? daysBetween(s.created_at, s.eta) : null))
-    .filter((d) => d !== null && d >= 0);
+  const diasTransito = [];
+  orderSales.forEach((o) => {
+    const entregado = o.fechaEnvio && o.fechaEntrega ? daysBetween(o.fechaEnvio, o.fechaEntrega) : null;
+    const preparado = o.fechaVenta && o.fechaEnvio ? daysBetween(o.fechaVenta, o.fechaEnvio) : null;
+    if (entregado !== null && entregado >= 0) diasTransito.push(entregado);
+    else if (preparado !== null && preparado >= 0) diasTransito.push(preparado);
+  });
+  legacyShipments.forEach((s) => {
+    if (s.created_at && s.eta) {
+      const d = daysBetween(s.created_at, s.eta);
+      if (d !== null && d >= 0) diasTransito.push(d);
+    }
+  });
   const velocity = diasTransito.length
     ? Math.max(1, Math.round(diasTransito.reduce((a, b) => a + b, 0) / diasTransito.length))
     : 0;
@@ -2800,21 +2968,29 @@ function buildAnalytics() {
   const best = sellerList.filter((s) => s.meta > 0)[0];
   if (best) {
     coaching.push(best.pct >= 100
-      ? { titulo: 'Impulso en ' + best.nombre, detalle: 'Va al ' + round2(best.pct) + '% de su meta con ' + best.pedidos + ' envíos. Sostén el ritmo para cerrar el trimestre arriba.', tono: 'positivo' }
-      : { titulo: 'Oportunidad en ' + best.nombre, detalle: 'Está al ' + round2(best.pct) + '% de su meta. Es quien más ha despachado: conviene apoyarlo con los pedidos abiertos.', tono: 'alerta' });
+      ? { titulo: 'Impulso en ' + best.nombre, detalle: 'Va al ' + round2(best.pct) + '% de su meta con ' + best.pedidos + ' pedidos. Sostén el ritmo para cerrar el trimestre arriba.', tono: 'positivo' }
+      : { titulo: 'Oportunidad en ' + best.nombre, detalle: 'Está al ' + round2(best.pct) + '% de su meta con ' + best.clientes + ' clientes y ' + best.pedidos + '. Conviene apoyarlo con los pedidos abiertos.', tono: 'alerta' });
   }
   const lowest = total > 0 ? sellerList.filter((s) => s.meta > 0 && s.pct < 60).pop() : null;
   if (lowest) {
     coaching.push({ titulo: 'Meta en riesgo: ' + lowest.nombre, detalle: 'Solo lleva ' + round2(lowest.pct) + '% de ' + moneyShort(lowest.meta) + '. Revisa su cartera de pedidos con el equipo.', tono: 'alerta' });
   }
+  if (!coaching.length && total > 0) {
+    const top = topCities[0];
+    coaching.push({
+      titulo: 'Cartera real en movimiento',
+      detalle: `Hay ${moneyShort(total)} vendidos en ${salesCount} pedidos de ${salesClients.size} clientes${top ? `; ${top.ciudad}, ${top.estado} lidera con ${moneyShort(top.valor)}` : ''}. Configura metas por asesor en Usuarios para medir el avance.`,
+      tono: 'positivo'
+    });
+  }
   if (!coaching.length) {
-    coaching.push({ titulo: 'Sin ventas todavía', detalle: 'Cuando registres pedidos y envíos en Inventario, aquí aparecerán las metas y el avance real del equipo.', tono: 'alerta' });
+    coaching.push({ titulo: 'Sin ventas todavía', detalle: 'Cuando registres clientes y pedidos en Inventario, aquí aparecerán las metas, ubicaciones y el avance real del equipo.', tono: 'alerta' });
   }
 
   return {
     analytics: {
       ok: true,
-      source: 'inventario',
+      source: 'pedidos',
       kpis: {
         meta,
         closed: total,
@@ -2825,11 +3001,18 @@ function buildAnalytics() {
         responseRate,
         riskAccounts: accounts.filter((a) => Number(a.salud) > 0 && Number(a.salud) < 50).length,
         openOrders: openOrders.length,
-        openValue
+        openValue,
+        clientes: accounts.length,
+        clientesConCompras: salesClients.size,
+        pedidos: salesCount,
+        ticketPromedio: salesCount > 0 ? round2(total / salesCount) : 0,
+        ubicaciones: topCities.length
       },
       sellers: sellerList,
       coaching,
       zones,
+      topCities,
+      sinUbicacion,
       channels,
       lowStock: [],
       materials: materialsFrom(openOrders)
@@ -3295,6 +3478,9 @@ function realTeamData() {
       pct: s.pct,
       pedidos: s.pedidos,
       ciudades: s.ciudades,
+      clientes: s.clientes || 0,
+      ticketPromedio: s.ticketPromedio || 0,
+      ubicaciones: s.ubicaciones || [],
       abiertas: openByOwner[s.id] || openByOwner[normKey(s.nombre)] || 0,
       unidades: 0,
       despachos: s.pedidos,
@@ -3338,25 +3524,67 @@ function realMemberProfile(payload) {
   });
   const accountIds = new Set(mineAccounts.map((a) => a.id));
   const accountNames = new Set(mineAccounts.map((a) => normKey(a.nombre)));
-  const shipments = db.prepare('SELECT * FROM shipments' + realOnly()).all().map(shipmentView)
-    .filter((s) => (s.accountId && accountIds.has(s.accountId)) || accountNames.has(normKey(s.cuenta)));
-  const orders = allOrders().filter((o) => (o.accountId && accountIds.has(o.accountId)) || accountNames.has(normKey(o.cuenta)));
+  const accById = {};
+  const accByName = {};
+  mineAccounts.forEach((a) => { accById[a.id] = a; accByName[normKey(a.nombre)] = a; });
+
+  const rawOrders = allOrders();
+  const orderIds = new Set(rawOrders.map((o) => o.id));
+  const skip = /cancelad|devuelt/i;
+  const orders = rawOrders.filter((o) => (o.accountId && accountIds.has(o.accountId)) || accountNames.has(normKey(o.cuenta)));
+  const salesOrders = orders.filter((o) => !skip.test(String(o.estado || '')));
   const openOrders = orders.filter((o) => o.estado !== 'Enviado' && o.estado !== 'Cancelado');
+
+  const allShipments = db.prepare('SELECT * FROM shipments' + realOnly()).all().map(shipmentView);
+  const mineShipments = allShipments.filter((s) => (s.accountId && accountIds.has(s.accountId)) || accountNames.has(normKey(s.cuenta)));
+  const legacyShipments = mineShipments.filter((s) => {
+    if (skip.test(String(s.estado || ''))) return false;
+    const linked = String(s.orderIds || '').split(',').map((x) => x.trim()).filter(Boolean);
+    return !linked.some((id) => orderIds.has(id));
+  });
 
   const team = realTeamData();
   const member = team.members.find((m) => (targetId && m.id === targetId) || (!targetId && normKey(m.nombre) === targetName))
-    || { id: targetId, nombre: p.nombre || 'Comercial', rol: '', avatar: '—', area: 'ventas', areaLabel: 'Ventas', meta: 0, logrado: 0, pct: 0, pedidos: 0, ciudades: 0, abiertas: 0 };
+    || { id: targetId, nombre: p.nombre || 'Comercial', rol: '', avatar: '—', area: 'ventas', areaLabel: 'Ventas', meta: 0, logrado: 0, pct: 0, pedidos: 0, ciudades: 0, clientes: 0, ticketPromedio: 0, abiertas: 0 };
 
-  const ventas = round2(shipments.reduce((sum, s) => sum + num(s.valor), 0));
+  let ventas = 0;
   const zonas = {};
-  shipments.forEach((s) => {
-    const key = String(s.estado_geo || '').trim().toUpperCase() || 'Sin estado';
-    const row = zonas[key] || (zonas[key] = { estado: key, valor: 0, pedidos: 0 });
-    row.valor = round2(row.valor + num(s.valor));
-    row.pedidos += 1;
+  const ciudades = {};
+  const clientsWithSales = new Set();
+  const addLocation = (estadoRaw, ciudadRaw, valor, clientKey) => {
+    const estado = String(estadoRaw || '').trim().toUpperCase() || 'Sin estado';
+    const ciudad = String(ciudadRaw || '').trim() || 'Sin ciudad';
+    const zRow = zonas[estado] || (zonas[estado] = { estado, valor: 0, pedidos: 0 });
+    zRow.valor = round2(zRow.valor + valor);
+    zRow.pedidos += 1;
+    const cKey = estado + '|' + ciudad;
+    const cRow = ciudades[cKey] || (ciudades[cKey] = { ciudad, estado, valor: 0, pedidos: 0 });
+    cRow.valor = round2(cRow.valor + valor);
+    cRow.pedidos += 1;
+    if (clientKey) clientsWithSales.add(clientKey);
+  };
+
+  salesOrders.forEach((o) => {
+    const acc = o.accountId ? accById[o.accountId] : accByName[normKey(o.cuenta)];
+    const valor = num(o.total);
+    ventas = round2(ventas + valor);
+    addLocation(acc && acc.estado, acc && acc.ciudad, valor, acc ? acc.id : normKey(o.cuenta));
   });
-  const zoneRows = Object.values(zonas).sort((a, b) => b.valor - a.valor).slice(0, 6)
-    .map((z) => ({ label: z.estado, value: z.valor, money: true, extra: z.pedidos + (z.pedidos === 1 ? ' envío' : ' envíos') }));
+  legacyShipments.forEach((s) => {
+    const acc = s.accountId ? accById[s.accountId] : accByName[normKey(s.cuenta)];
+    const valor = num(s.valor);
+    ventas = round2(ventas + valor);
+    const ciudad = String(s.ciudad || '').trim() || String(s.destino || '').split(',')[0].trim();
+    addLocation(s.estado_geo, ciudad, valor, acc ? acc.id : (s.accountId || normKey(s.cuenta)));
+  });
+
+  const salesCount = salesOrders.length + legacyShipments.length;
+  const zoneRows = Object.values(zonas).filter((z) => z.estado !== 'Sin estado')
+    .sort((a, b) => b.valor - a.valor).slice(0, 6)
+    .map((z) => ({ label: z.estado, value: z.valor, money: true, extra: z.pedidos + (z.pedidos === 1 ? ' pedido' : ' pedidos') }));
+  const cityRows = Object.values(ciudades).filter((c) => c.ciudad !== 'Sin ciudad' && c.estado !== 'Sin estado')
+    .sort((a, b) => b.valor - a.valor).slice(0, 8)
+    .map((c) => ({ label: c.ciudad + ', ' + c.estado, value: c.valor, money: true, extra: c.pedidos + (c.pedidos === 1 ? ' pedido' : ' pedidos') }));
   const orderRows = openOrders.slice(0, 6).map((o) => ({
     label: o.numero + ' · ' + o.cuenta,
     value: o.total,
@@ -3368,11 +3596,11 @@ function realMemberProfile(payload) {
     label: a.nombre,
     value: round2(Number(a.arr) || 0),
     money: true,
-    extra: a.ciudad || a.estado || ''
+    extra: [a.ciudad, a.estado].filter(Boolean).join(', ') || ''
   }));
 
   const timeline = [];
-  shipments.slice(0, 8).forEach((s) => timeline.push({
+  legacyShipments.slice(0, 8).forEach((s) => timeline.push({
     titulo: 'Envío ' + s.numero + ' · ' + s.cuenta,
     detalle: s.guia + ' · ' + s.estado,
     fecha: s.created_at
@@ -3388,13 +3616,15 @@ function realMemberProfile(payload) {
     ok: true,
     member,
     kpis: [
-      { k: 'Ventas cerradas', v: ventas, money: true, hint: shipments.length + (shipments.length === 1 ? ' envío' : ' envíos') },
+      { k: 'Ventas registradas', v: ventas, money: true, hint: salesCount + (salesCount === 1 ? ' pedido' : ' pedidos') },
       { k: 'Meta del trimestre', v: member.meta, money: true, hint: member.pct + '% cumplido' },
+      { k: 'Clientes con compra', v: clientsWithSales.size, hint: 'de ' + mineAccounts.length + ' cuentas asignadas' },
       { k: 'Pedidos abiertos', v: openOrders.length, hint: 'en producción o agenda' },
-      { k: 'Cuentas asignadas', v: mineAccounts.length, hint: 'cartera actual' }
+      { k: 'Ticket promedio', v: salesCount ? round2(ventas / salesCount) : 0, money: true, hint: 'por pedido' }
     ],
     sections: [
       { title: 'Ventas por estado', rows: zoneRows },
+      { title: 'Ciudades con venta', rows: cityRows },
       { title: 'Pedidos abiertos', rows: orderRows },
       { title: 'Cuentas asignadas', rows: accountRows }
     ].filter((s) => s.rows.length),
@@ -8823,6 +9053,104 @@ async function aiClientSummary(payload, session) {
   return insights.clientSummary(payload, session);
 }
 
+function aiAnalysisView(row) {
+  if (!row) return null;
+  let data = {};
+  try { data = JSON.parse(row.contenido || '{}') || {}; } catch (err) { data = { resumen: row.contenido || '' }; }
+  return Object.assign({
+    resumen: '', perfil: '', comportamiento_compra: '', comportamiento_pago: '',
+    oportunidades: [], alertas: [], productos_sugeridos: [], acciones: []
+  }, data, {
+    modelo: row.modelo || data.modelo || '',
+    generadoConIA: Boolean(row.generado_con_ia),
+    actualizadoAt: row.actualizado_at || '',
+    motivo: data.motivo || ''
+  });
+}
+
+function latestAiAnalysis(accountId) {
+  const row = db.prepare('SELECT * FROM account_ai_analysis WHERE account_id = ? AND is_demo = ?')
+    .get(String(accountId || ''), envFlag());
+  return row ? aiAnalysisView(row) : null;
+}
+
+function clientAnalysisContext(row, detail) {
+  const study = detail.study || {};
+  const orders = (detail.orders || []).slice().sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')));
+  const suggestions = [];
+  const seen = new Set([normKey(study.productoFavorito || '')]);
+  const catalog = readStateSection('catalog');
+  (Array.isArray(catalog) ? catalog : []).forEach((it) => {
+    const nombre = it && it.nombre ? String(it.nombre) : '';
+    const key = normKey(nombre);
+    if (nombre && !seen.has(key) && suggestions.length < 8) { seen.add(key); suggestions.push(nombre); }
+  });
+  if (suggestions.length < 4) {
+    const counts = {};
+    allOrders().forEach((o) => {
+      const nombre = o.producto || '';
+      const key = normKey(nombre);
+      if (nombre && !seen.has(key)) counts[nombre] = (counts[nombre] || 0) + 1;
+    });
+    Object.keys(counts).sort((a, b) => counts[b] - counts[a]).forEach((nombre) => {
+      const key = normKey(nombre);
+      if (!seen.has(key) && suggestions.length < 8) { seen.add(key); suggestions.push(nombre); }
+    });
+  }
+  return {
+    nombre: row.nombre,
+    contacto: row.contacto || '',
+    telefono: row.telefono || '',
+    email: row.email || '',
+    industria: row.industria || '',
+    tipo: row.tipo || 'empresa',
+    ubicacion: {
+      ciudad: row.ciudad || '',
+      estado: row.estado || '',
+      estimada: Boolean(row.ubicacion_estimada)
+    },
+    estudio: {
+      segmento: study.segmento || '', riesgo: study.riesgo || '', score: num(study.score),
+      pedidos: num(study.pedidos), piezas: num(study.piezas), ventas: num(study.ventas),
+      cobrado: num(study.cobrado), saldo: num(study.saldo), utilidad: num(study.utilidad),
+      margenPct: num(study.margenPct), ticketPromedio: num(study.ticketPromedio),
+      pctCobrado: num(study.pctCobrado), primeraCompra: study.primeraCompra || '',
+      ultimaCompra: study.ultimaCompra || '', diasDesdeUltima: study.diasDesdeUltima,
+      frecuenciaDias: study.frecuenciaDias, productoFavorito: study.productoFavorito || '',
+      metodoFavorito: study.metodoFavorito || '', estadoCobro: study.estadoCobro || '',
+      alertas: study.alertas || [], resumen: study.resumen || '', recomendacion: study.recomendacion || ''
+    },
+    productos: (study.productos || []).slice(0, 6),
+    metodos: (study.metodos || []).slice(0, 5),
+    pedidosRecientes: orders.slice(0, 12),
+    sugerenciasCatalogo: suggestions
+  };
+}
+
+async function aiAccountAnalysis(payload, session) {
+  const p = payload || {};
+  const row = envRow('accounts', p.id || p.accountId || p.account_id, 'Cuenta');
+  const regenerar = p.regenerar === true || String(p.regenerar) === 'true' || String(p.regenerar) === '1';
+  const existing = latestAiAnalysis(row.id);
+  if (existing && !regenerar) return { ok: true, analysis: existing, cached: true };
+
+  const detail = accountDetail({ id: row.id });
+  const context = clientAnalysisContext(row, detail);
+  const result = await insights.clientAnalysis(context, session);
+  const now = nowIso();
+  const model = result.modelo || '';
+  const stored = Object.assign({}, result);
+  delete stored.modelo;
+  db.prepare(`INSERT INTO account_ai_analysis (account_id, contenido, modelo, generado_con_ia, actualizado_at, is_demo)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(account_id) DO UPDATE SET contenido = excluded.contenido, modelo = excluded.modelo,
+        generado_con_ia = excluded.generado_con_ia, actualizado_at = excluded.actualizado_at, is_demo = excluded.is_demo`)
+    .run(row.id, JSON.stringify(stored), model, result.generadoConIA ? 1 : 0, now, envFlag());
+  ops.logAudit(session && session.user, 'analizar', 'cuenta', row.id,
+    result.generadoConIA ? 'Análisis IA' + (model ? ' · ' + model : '') : 'Análisis local (IA no disponible)');
+  return { ok: true, analysis: latestAiAnalysis(row.id), cached: false };
+}
+
 async function aiDailyBrief(payload, session) {
   return insights.dailyBrief(payload, session);
 }
@@ -8910,6 +9238,7 @@ module.exports = {
   aiPriorityPanel,
   aiSaveScoring,
   aiClientSummary,
+  aiAccountAnalysis,
   aiDailyBrief,
   aiExtractDocument,
   aiUsageData,
@@ -8927,6 +9256,7 @@ module.exports = {
   statesData,
   saveState,
   createAccount,
+  updateAccountLocation,
   accountDetail,
   accountsStudy,
   assignableUsers,

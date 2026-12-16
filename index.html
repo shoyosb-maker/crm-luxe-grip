@@ -3928,12 +3928,12 @@ var SERVER_METHODS = {
   chatsWebhookInfo: 1, deliverChatMessage: 1,
   notificacionesData: 1,
   chatArchive: 1, chatDelete: 1, chatDeleteMessage: 1,
-  aiPriorityPanel: 1, aiSaveScoring: 1, aiClientSummary: 1, aiDailyBrief: 1,
+  aiPriorityPanel: 1, aiSaveScoring: 1, aiClientSummary: 1, aiAccountAnalysis: 1, aiDailyBrief: 1,
   aiExtractDocument: 1, aiUsageData: 1, aiSaveLimit: 1,
   statesData: 1, saveState: 1, uploadOrderFile: 1, deleteOrderFile: 1,
   createAttachment: 1, deleteAttachment: 1, attachmentsFor: 1,
   webhookInfo: 1, webhookSelfTest: 1, clearWebhookEvents: 1, metaTestConnection: 1, waEmbeddedSignup: 1,
-  setOperationMode: 1, createAccount: 1, accountDetail: 1, accountsStudy: 1,
+  setOperationMode: 1, createAccount: 1, updateAccountLocation: 1, accountDetail: 1, accountsStudy: 1,
   aiConfig: 1, aiAgent: 1, aiTest: 1, aiSaveConfig: 1,
   emailData: 1, emailConfig: 1, emailSaveConfig: 1, emailTest: 1, emailSend: 1, emailDraft: 1,
   inboxData: 1, saveDraft: 1, sendDraft: 1, discardDraft: 1, approveAllDrafts: 1, processEmailQueue: 1,
@@ -5921,8 +5921,10 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
         { type: 'steps', title: 'Recorrer el estudio de Cuentas 360°', items: [
           'Al abrir <b>Cuentas 360°</b> ves el <b>Estudio de la cartera</b>: clientes, ventas, cobros, saldo, ticket promedio, utilidad y segmentos.',
           'Filtra por <b>segmento</b> (VIP, Recurrente, Nuevo, Activo, En pausa, Sin compras), busca por nombre, teléfono, producto o método y ordena la tabla.',
-          'Pulsa un cliente para abrir su <b>Cuenta 360°</b>: indicadores, estudio, pedidos, actividad, contactos, oportunidades y cotizaciones.',
-          'Revisa la <b>Recomendación del estudio</b>: se arma con su historial de compras y pagos.'
+          'Pulsa un cliente para abrir su <b>Cuenta 360°</b>: indicadores, estudio, análisis IA, pedidos, actividad, contactos, oportunidades y cotizaciones.',
+          'Revisa la <b>Recomendación del estudio</b>: se arma con su historial de compras y pagos.',
+          'Confirma o corrige la <b>Ubicación del cliente</b> (ciudad y estado). Si se creó sin ubicación, se estima por el código de área del teléfono y queda marcada como estimada.',
+          'Pulsa <b>Generar análisis IA</b> para obtener un diagnóstico con oportunidades, alertas, productos sugeridos y plan de acción; queda guardado en la ficha y puedes regenerarlo cuando quieras.'
         ] },
         { type: 'terms', title: 'Cómo se calcula el estudio', items: [
           ['Ventas, cobrado y saldo', 'Suman los pedidos del cliente y los abonos recibidos. El saldo es lo que falta por cobrar.'],
@@ -5942,9 +5944,9 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
           ['Enviar propuesta', 'Lleva a la cotización más reciente de la cuenta.'],
           ['Nueva cuenta / Registrar pedido', 'Da de alta un cliente o su primer pedido; el estudio se actualiza al instante.']
         ] },
-        { type: 'tip', text: 'Asigna la cuenta a un usuario en el selector <b>Comercial</b> para que sus ventas cuenten para esa persona en <b>Equipo y metas</b>.' }
+        { type: 'tip', text: 'Asigna la cuenta a un usuario en el selector <b>Comercial</b> para que sus ventas cuenten para esa persona en <b>Equipo y metas</b>. La ciudad y el estado del cliente alimentan el mapa y las ciudades con venta.' }
       ],
-      quick: [{ route: 'inventory', label: 'Ir a Pedidos' }, { route: 'reports', label: 'Ver informes financieros' }]
+      quick: [{ route: 'analytics', label: 'Ver Equipo y metas' }, { route: 'reports', label: 'Ver informes financieros' }]
     },
 
     quotes: {
@@ -12734,7 +12736,10 @@ var qrcode = function() {
       return '<tr data-act="go-account" data-id="' + App.esc(a.id) + '" title="Abrir Cuenta 360° de ' + App.esc(a.nombre) + '">' +
         '<td class="mono xs muted">' + (a.ranking ? '#' + a.ranking : '—') + '</td>' +
         '<td><div class="small strong truncate">' + App.esc(a.nombre) + '</div>' +
-          (a.telefono ? '<div class="xs muted truncate">' + App.esc(a.telefono) + '</div>' : '') + '</td>' +
+          (function () {
+            var line = [a.telefono, [a.ciudad, a.estado].filter(Boolean).join(', ')].filter(Boolean).join(' · ');
+            return line ? '<div class="xs muted truncate">' + App.esc(line) + (a.ubicacionEstimada ? ' (est.)' : '') + '</div>' : '';
+          })() + '</td>' +
         '<td>' + App.badge(a.segmento || 'Sin compras', accountSegmentVariant(a.segmento), accountSegmentIcon(a.segmento)) +
           (a.enPausa && a.segmento !== 'En pausa' ? ' ' + App.badge('En pausa', 'warn', 'schedule') : '') + '</td>' +
         '<td class="mono right">' + (sinCompras ? '—' : a.pedidos) + '</td>' +
@@ -12991,10 +12996,27 @@ var qrcode = function() {
           '<span class="xs muted">' + App.esc([d.linea1, d.ciudad, d.estado, d.zip].filter(Boolean).join(', ')) + '</span>' +
         '</span>' + (App.can('edit') ? '<button class="btn btn-ghost btn-icon" data-act="addr-del" data-id="' + App.esc(d.id) + '" data-account="' + App.esc(a.id) + '">' + App.icon('delete') + '</button>' : '') + '</div>';
       }).join('');
+      var locText = [a.ciudad, a.estado].filter(Boolean).join(', ') || 'Sin ubicación registrada';
+      var locBadge = a.ubicacionEstimada
+        ? App.badge('Ubicación estimada por código de área', 'warn', 'my_location')
+        : App.badge('Ubicación confirmada', 'success', 'place');
       var addrCard = '<div class="card" style="margin-bottom:16px"><div class="card-head" style="margin-bottom:8px">' +
-          '<div class="small strong">' + App.icon('place') + ' Direcciones y datos fiscales</div>' +
+          '<div class="small strong">' + App.icon('place') + ' Ubicación, direcciones y datos fiscales</div>' +
           '<span class="xs muted">' + App.esc((a.tipo === 'persona' ? 'Persona natural' : 'Empresa') +
             (a.taxId ? ' · ' + a.taxId : '') + (a.email ? ' · ' + a.email : '')) + '</span></div>' +
+        '<div class="list-row" style="margin-bottom:8px"><span class="grow" style="min-width:0">' +
+          '<span class="small strong" style="display:block">Ubicación del cliente: ' + App.esc(locText) + '</span>' +
+          '<span class="xs muted">' + (a.ubicacionEstimada
+            ? 'Se estimó por el código de área del teléfono. Corrígela abajo si conoces la ciudad real.'
+            : 'Ciudad y estado usados para el mapa de ventas, equipos y metas.') + '</span></span>' +
+          locBadge + '</div>' +
+        (App.can('edit') ? '<form class="flex" style="gap:8px;margin-bottom:12px;flex-wrap:wrap" onsubmit="return false" data-form="account-location">' +
+          '<input type="hidden" name="id" value="' + App.esc(a.id) + '">' +
+          '<input name="ciudad" placeholder="Ciudad" value="' + App.esc(a.ciudad || '') + '" style="width:130px" required>' +
+          '<input name="estado" placeholder="TX" maxlength="2" value="' + App.esc(a.estado || '') + '" style="width:62px" required>' +
+          '<input name="zip" placeholder="ZIP" value="' + App.esc(a.zip || '') + '" style="width:92px">' +
+          '<button class="btn btn-ghost btn-sm" data-act="acc-save-location">' + App.icon('save') + 'Guardar ubicación</button></form>' : '') +
+        '<div class="xs strong muted" style="margin:4px 0 6px;text-transform:uppercase;letter-spacing:.04em">Direcciones de envío y facturación</div>' +
         (addrRows || '<div class="xs muted">Sin direcciones registradas.</div>') +
         (App.can('edit') ? '<form class="flex" style="gap:8px;margin-top:10px;flex-wrap:wrap" onsubmit="return false" data-form="addr">' +
           '<input type="hidden" name="accountId" value="' + App.esc(a.id) + '">' +
@@ -13146,6 +13168,62 @@ var qrcode = function() {
         '</div>';
       }
 
+      var ai = data.aiAnalysis || null;
+      var aiCard = '';
+      if (App.can('edit') || App.can('ia') || App.can('account') || ai) {
+        var aiBody = '';
+        if (ai) {
+          var aiOpps = (ai.oportunidades || []).map(function (t) {
+            return '<div class="list-row"><span class="grow small">' + App.esc(t) + '</span></div>';
+          }).join('') || '<div class="xs muted">Sin oportunidades detectadas.</div>';
+          var aiAlerts = (ai.alertas || []).map(function (t) {
+            return '<div class="list-row"><span class="grow small">' + App.esc(t) + '</span></div>';
+          }).join('') || '<div class="xs muted">Sin alertas relevantes.</div>';
+          var aiProducts = (ai.productos_sugeridos || []).map(function (t) {
+            return '<span class="pf-chip pf-chip--soft">' + App.icon('inventory_2') + App.esc(t) + '</span>';
+          }).join('');
+          var aiActions = (ai.acciones || []).map(function (act) {
+            var pv = act.prioridad === 'alta' ? 'danger' : act.prioridad === 'baja' ? 'success' : 'warn';
+            return '<div class="list-row"><span class="grow small">' + App.esc(act.accion) + '</span>' +
+              App.badge(act.prioridad || 'media', pv) +
+              (act.plazo ? '<span class="xs muted nowrap">' + App.esc(act.plazo) + '</span>' : '') + '</div>';
+          }).join('') || '<div class="xs muted">Sin acciones sugeridas.</div>';
+          aiBody = '<div class="grid grid-2" style="gap:12px;margin-bottom:10px">' +
+              '<div class="card flat" style="padding:12px"><div class="xs muted" style="margin-bottom:4px">' + App.icon('insights') + ' Resumen ejecutivo</div>' +
+                '<p class="small" style="margin:0;line-height:1.6">' + App.esc(ai.resumen || '') + '</p>' +
+                '<div class="xs muted" style="margin-top:8px">' + App.esc(ai.perfil || '') + '</div></div>' +
+              '<div class="card flat" style="padding:12px"><div class="xs muted" style="margin-bottom:4px">' + App.icon('payments') + ' Comportamiento de pago</div>' +
+                '<p class="small" style="margin:0;line-height:1.6">' + App.esc(ai.comportamiento_pago || '') + '</p></div>' +
+            '</div>' +
+            '<div class="card flat" style="padding:12px;margin-bottom:10px"><div class="xs muted" style="margin-bottom:4px">' + App.icon('inventory_2') + ' Comportamiento de compra</div>' +
+              '<p class="small" style="margin:0;line-height:1.6">' + App.esc(ai.comportamiento_compra || '') + '</p></div>' +
+            '<div class="grid grid-2" style="gap:12px;margin-bottom:10px">' +
+              '<div class="card flat" style="padding:12px"><div class="xs muted" style="margin-bottom:6px">' + App.icon('lightbulb') + ' Oportunidades</div>' + aiOpps + '</div>' +
+              '<div class="card flat" style="padding:12px"><div class="xs muted" style="margin-bottom:6px">' + App.icon('flag') + ' Alertas</div>' + aiAlerts + '</div>' +
+            '</div>' +
+            (aiProducts ? '<div class="flex wrap" style="gap:6px;margin-bottom:10px"><span class="xs muted" style="align-self:center">Productos sugeridos:</span>' + aiProducts + '</div>' : '') +
+            '<div class="card flat" style="padding:12px"><div class="xs muted" style="margin-bottom:6px">' + App.icon('task_alt') + ' Plan de acción</div>' + aiActions + '</div>' +
+            '<div class="xs muted" style="margin-top:8px">' +
+              (ai.generadoConIA ? 'Generado con IA' + (ai.modelo ? ' · ' + App.esc(ai.modelo) : '') : 'Análisis local' + (ai.motivo ? ' (IA no disponible: ' + App.esc(ai.motivo) + ')' : ' (sin proveedor IA)')) +
+              (ai.actualizadoAt ? ' · actualizado ' + App.esc(App.dateShort(ai.actualizadoAt)) : '') + '</div>';
+        } else {
+          aiBody = '<div class="banner info" style="align-items:flex-start">' + App.icon('auto_awesome') +
+            '<div><div class="small strong">Análisis inteligente por cliente</div>' +
+            '<div class="xs muted" style="margin-top:3px;line-height:1.5">Genera un diagnóstico con IA usando los pedidos, abonos, productos, pagos y ubicación de esta cuenta: perfil, oportunidades, alertas, productos sugeridos y próximas acciones. El resultado queda guardado en la ficha.</div></div></div>';
+        }
+        aiCard = '<div class="card" id="account-ai-card" style="margin-bottom:16px;border-color:rgba(93,230,255,.28)">' +
+          '<div class="card-head" style="margin-bottom:10px;gap:10px;flex-wrap:wrap"><div>' +
+            '<h3 class="card-title">' + App.icon('auto_awesome') + ' Análisis IA del cliente</h3>' +
+            '<p class="card-sub">Diagnóstico comercial personalizado a partir de la base de Luxe Grip</p></div>' +
+            '<div class="flex wrap" style="gap:6px">' +
+              (ai ? App.badge(ai.generadoConIA ? 'Generado con IA' : 'Análisis local', ai.generadoConIA ? 'success' : 'warn', 'auto_awesome') : '') +
+              ((App.can('edit') || App.can('ia') || App.can('account'))
+                ? '<button class="btn ' + (ai ? 'btn-ghost' : 'btn-primary') + ' btn-sm" data-act="acc-ai-analyze" data-id="' + App.esc(a.id) + '" data-regen="' + (ai ? '1' : '0') + '">' +
+                    App.icon(ai ? 'refresh' : 'auto_awesome') + (ai ? 'Regenerar análisis' : 'Generar análisis IA') + '</button>'
+                : '') +
+            '</div></div>' + aiBody + '</div>';
+      }
+
       var ubicacion = [a.industria, a.tamano, [a.ciudad, a.estado].filter(Boolean).join(', ')].filter(Boolean).join(' · ');
       var subtitulo = ubicacion || (study && study.pedidos
         ? 'Cliente desde ' + App.dateLong(study.primeraCompra) + ' · última compra ' + App.dateLong(study.ultimaCompra)
@@ -13182,7 +13260,7 @@ var qrcode = function() {
 
         addrCard +
 
-        (kpiBlock ? kpiBlock + studyCard + pedidosCard : '<div class="grid grid-4" style="margin-bottom:16px">' +
+        (kpiBlock ? kpiBlock + studyCard + aiCard + pedidosCard : '<div class="grid grid-4" style="margin-bottom:16px">' +
           '<div class="card kpi"><div class="kicker">' + App.icon('payments') + 'ARR contratado</div>' +
             '<div class="kpi-value">' + App.money(st.arr) + '</div>' +
             '<div class="kpi-foot">' +
@@ -13267,6 +13345,13 @@ var qrcode = function() {
             detail.account.taxId = detail.account.taxId || full.account.taxId || '';
             detail.account.email = detail.account.email || full.account.email || '';
             detail.account.tipo = detail.account.tipo || full.account.tipo || 'empresa';
+            detail.account.ciudad = full.account.ciudad || detail.account.ciudad || '';
+            detail.account.estado = full.account.estado || detail.account.estado || '';
+            detail.account.zip = full.account.zip || detail.account.zip || '';
+            detail.account.ubicacionEstimada = Boolean(full.account.ubicacionEstimada);
+            if (!detail.study && full.study) detail.study = full.study;
+            if (!detail.finance && full.finance) detail.finance = full.finance;
+            if (!detail.aiAnalysis && full.aiAnalysis) detail.aiAnalysis = full.aiAnalysis;
             return detail;
           }
           return full;
@@ -13358,6 +13443,36 @@ var qrcode = function() {
     }).catch(function (err) {
       el.disabled = false;
       App.toast(err.message || 'No se pudo crear la cuenta', 'err');
+    });
+  });
+
+  App.on('acc-save-location', function (el) {
+    var form = document.querySelector('[data-form="account-location"]');
+    if (!form) return;
+    var values = App.formValues(form);
+    if (!String(values.ciudad || '').trim()) { App.toast('Escribe la ciudad del cliente', 'warn'); return; }
+    if (!/^[A-Za-z]{2}$/.test(String(values.estado || '').trim())) { App.toast('Escribe el estado con 2 letras (ej. TX)', 'warn'); return; }
+    el.disabled = true;
+    return App.api('updateAccountLocation', values).then(function () {
+      App.toast('Ubicación actualizada', 'ok');
+      App.render();
+    }).catch(function (err) { el.disabled = false; App.toast(err.message || err, 'err'); });
+  });
+
+  App.on('acc-ai-analyze', function (el) {
+    var id = el.getAttribute('data-id');
+    var regen = el.getAttribute('data-regen') === '1';
+    var prev = el.innerHTML;
+    el.disabled = true;
+    el.innerHTML = App.icon('hourglass_top') + 'Analizando…';
+    return App.api('aiAccountAnalysis', { id: id, regenerar: regen }).then(function (res) {
+      var anal = res && res.analysis;
+      App.toast(anal && anal.generadoConIA ? 'Análisis con IA listo' : 'Análisis local generado (proveedor IA no disponible)', anal && anal.generadoConIA ? 'ok' : 'warn');
+      App.render();
+    }).catch(function (err) {
+      el.disabled = false;
+      el.innerHTML = prev;
+      App.toast((err && err.message) || 'No se pudo generar el análisis', 'err');
     });
   });
 
@@ -14789,17 +14904,18 @@ var qrcode = function() {
   }
 
   function shipmentHtml(sale) {
+    var isOrder = sale.tipo === 'pedido';
     var products = (sale.productos || []).map(function (p) {
       var thumb = p.imagen
         ? '<img class="cm-thumb" src="' + App.esc(p.imagen) + '" alt="" loading="lazy" onerror="this.remove()">'
         : '<div class="cm-thumb"></div>';
       var unit = p.precio ? App.money(p.precio) : '';
       var cat = [p.categoria, p.subcategoria].filter(Boolean).join(' · ');
-      return '<div class="cm-prod" data-act="toggle-track" role="button" tabindex="0" title="Ver guía del envío">' + thumb +
+      return '<div class="cm-prod"' + (isOrder ? '' : ' data-act="toggle-track" role="button" tabindex="0" title="Ver guía del envío"') + '>' + thumb +
           '<div class="grow">' +
             '<div class="cm-prod-top"><span class="small strong">' + App.esc(p.nombre || 'Producto') +
               (p.cantidad ? ' <span class="mono xs" style="color:var(--primary)">×' + p.cantidad + '</span>' : '') + '</span>' +
-              '<span class="cm-guide-hint">' + App.icon('local_shipping') + 'Guía</span></div>' +
+              '<span class="cm-guide-hint">' + (isOrder ? App.icon('receipt_long') + 'Pedido' : App.icon('local_shipping') + 'Guía') + '</span></div>' +
             '<dl class="cm-props">' +
               prop('SKU', p.sku) +
               prop('Categoría', cat) +
@@ -14811,13 +14927,19 @@ var qrcode = function() {
         '</div>';
     }).join('');
 
-    return '<article class="cm-sale">' +
-        '<div class="cm-sale-head">' +
-          '<div class="small strong">' + App.esc(sale.numero || 'Envío') + ' · ' + App.esc(sale.cliente || '') + '</div>' +
-          '<div class="mono small" style="color:var(--primary)">' + App.money(sale.valor || 0) + '</div>' +
-        '</div>' +
-        (products || '<div class="xs muted">Sin detalle de producto.</div>') +
-        trackingHtml(sale) +
+    var footer = isOrder
+      ? '<dl class="cm-props" style="margin-top:10px">' +
+          prop('Estado', sale.estado) +
+          prop('Cobrado', App.money(sale.cobrado || 0)) +
+          prop('Saldo', App.money(sale.saldo || 0)) +
+          prop('Comercial', sale.comercial) +
+          prop('Fecha', shortDate(sale.fecha)) +
+        '</dl>' +
+        '<div class="cm-actions">' +
+          '<button class="btn btn-ghost btn-sm" data-act="custom-order-open" data-id="' + App.esc(sale.id || '') + '">' +
+            App.icon('receipt_long') + 'Ver pedido</button>' +
+        '</div>'
+      : trackingHtml(sale) +
         '<dl class="cm-props" style="margin-top:10px">' +
           prop('Comercial', sale.comercial) +
           prop('Fecha', shortDate(sale.fecha)) +
@@ -14826,7 +14948,15 @@ var qrcode = function() {
         '<div class="cm-actions">' +
           '<button class="btn btn-ghost btn-sm" data-act="sale-guide" data-id="' + App.esc(sale.id || '') + '" data-numero="' + App.esc(sale.numero || '') + '">' +
             App.icon('description') + 'Ver guía</button>' +
+        '</div>';
+
+    return '<article class="cm-sale">' +
+        '<div class="cm-sale-head">' +
+          '<div class="small strong">' + App.esc((isOrder ? 'Pedido ' : '') + (sale.numero || 'Envío')) + ' · ' + App.esc(sale.cliente || '') + '</div>' +
+          '<div class="mono small" style="color:var(--primary)">' + App.money(sale.valor || 0) + '</div>' +
         '</div>' +
+        (products || '<div class="xs muted">Sin detalle de producto.</div>') +
+        footer +
       '</article>';
   }
 
@@ -15070,10 +15200,11 @@ var qrcode = function() {
   };
 
   function memberSummary(m) {
-    if (m.area === 'ventas') return App.money(m.logrado) + ' · ' + App.pct(m.pct, 1) + ' de meta';
+    var clientTxt = Number(m.clientes === undefined ? 0 : m.clientes) + ' clientes';
+    if (m.area === 'ventas') return m.meta > 0 ? App.money(m.logrado) + ' · ' + App.pct(m.pct, 1) + ' de meta' : App.money(m.logrado) + ' · ' + clientTxt;
     if (m.area === 'bodega') return m.unidades + ' uds · ' + m.despachos + ' envíos';
     if (m.area === 'trafico') return m.envios + ' envíos · ' + m.retrasos + ' retrasos';
-    if (m.area === 'direccion') return App.money(m.logrado) + ' · ' + m.equipo + ' personas';
+    if (m.area === 'direccion') return App.money(m.logrado) + ' · ' + clientTxt;
     return m.oportunidades + ' opps · ' + App.pct(m.conversion, 1) + ' conv.';
   }
 
@@ -15191,8 +15322,11 @@ var qrcode = function() {
       var d = res[0];
       lastCitySales = res[1] || {};
       var k = d.kpis;
-      // Solo los usuarios con rol de ventas cuentan como vendedores.
-      var sellersList = (d.sellers || []).filter(function (s) { return s.esVendedor !== false; });
+      // Vendedores activos y también los usuarios de dirección/equipo que tengan
+      // clientes o ventas registradas (por ejemplo, la cartera importada).
+      var sellersList = (d.sellers || []).filter(function (s) {
+        return s.esVendedor !== false || Number(s.pedidos) > 0 || Number(s.clientes) > 0 || Number(s.logrado) > 0;
+      });
       lastZones = d.zones || [];
       var maxZone = 0;
       lastZones.forEach(function (z) {
@@ -15201,21 +15335,30 @@ var qrcode = function() {
       });
 
       var sellers = sellersList.map(function (s) {
-        var cls = s.pct >= 100 ? 'good' : s.pct >= 75 ? '' : 'bad';
+        var hasMeta = Number(s.meta) > 0;
+        var cls = !hasMeta ? '' : (s.pct >= 100 ? 'good' : s.pct >= 75 ? '' : 'bad');
         var variant = s.pct >= 100 ? 'success' : s.pct >= 75 ? 'warn' : 'danger';
+        var clientTxt = Number(s.clientes) === 1 ? '1 cliente' : Number(s.clientes) + ' clientes';
+        var orderTxt = Number(s.pedidos) === 1 ? '1 pedido' : Number(s.pedidos) + ' pedidos';
+        var locTxt = Number(s.ciudades) === 1 ? '1 ciudad' : Number(s.ciudades) + ' ciudades';
         return '<button class="vp-row" data-act="team-member" data-id="' + App.esc(s.id) + '">' +
           '<div class="grow" style="min-width:0">' +
             '<div class="flex between vp-seller-top" style="margin-bottom:7px;gap:8px">' +
               '<div class="flex" style="gap:9px;min-width:0">' + App.avatar(s.avatar || s.nombre, 'sm') +
                 '<div style="min-width:0"><div class="small strong truncate">' + App.esc(s.nombre) + '</div>' +
-                '<div class="xs muted truncate">' + App.esc(s.rol) + '</div></div></div>' +
+                '<div class="xs muted truncate">' + App.esc(s.rol) + ' · ' + clientTxt + ' · ' + orderTxt + '</div></div></div>' +
               '<div class="right nowrap vp-seller-amount"><span class="mono small">' + App.money(s.logrado) + '</span>' +
-                '<span class="xs muted"> / ' + App.money(s.meta) + '</span></div>' +
+                (hasMeta ? '<span class="xs muted"> / ' + App.money(s.meta) + '</span>' : '') + '</div>' +
             '</div>' +
-            '<div class="flex" style="gap:10px">' +
-              '<div class="progress ' + cls + ' grow"><span style="width:' + Math.min(100, s.pct) + '%"></span></div>' +
-              App.badge(App.pct(s.pct, 1), variant) +
-            '</div>' +
+            (hasMeta
+              ? '<div class="flex" style="gap:10px">' +
+                  '<div class="progress ' + cls + ' grow"><span style="width:' + Math.min(100, s.pct) + '%"></span></div>' +
+                  App.badge(App.pct(s.pct, 1), variant) +
+                '</div>'
+              : '<div class="flex between" style="gap:10px;align-items:center">' +
+                  '<span class="xs muted">' + locTxt + ' · Ticket promedio ' + App.money(s.ticketPromedio || 0) + '</span>' +
+                  App.badge('Sin meta', 'warn') +
+                '</div>') +
           '</div>' +
         '</button>';
       }).join('');
@@ -15234,9 +15377,24 @@ var qrcode = function() {
           '<div class="grow" style="min-width:0"><div class="flex between" style="margin-bottom:4px">' +
             '<span class="small strong">' + App.esc(z.estado) + '</span>' +
             '<span class="mono xs">' + App.money(z.valor) + ' · ' + App.pct(z.pct, 1) + '</span></div>' +
-            '<div class="progress thin"><span style="width:' + z.pct + '%"></span></div>' +
-            '<div class="xs muted" style="margin-top:3px">' + z.pedidos + (z.pedidos === 1 ? ' pedido' : ' pedidos') + '</div></div></div>';
+            '<div class="progress thin"><span style="width:' + Math.min(100, z.pct) + '%"></span></div>' +
+            '<div class="xs muted" style="margin-top:3px">' + z.pedidos + (z.pedidos === 1 ? ' pedido' : ' pedidos') + ' · ' + Number(z.clientes || 0) + (Number(z.clientes) === 1 ? ' cliente' : ' clientes') + '</div></div></div>';
       }).join('');
+      var topCities = d.topCities || [];
+      var topCityRows = topCities.slice(0, 10).map(function (c, i) {
+        var countTxt = c.pedidos + (c.pedidos === 1 ? ' pedido' : ' pedidos') + ' · ' + Number(c.clientes || 0) + (Number(c.clientes) === 1 ? ' cliente' : ' clientes');
+        return '<div class="list-row">' +
+          '<span class="mono xs" style="color:var(--primary);width:20px">#' + (i + 1) + '</span>' +
+          '<div class="grow" style="min-width:0"><div class="flex between" style="margin-bottom:4px">' +
+            '<span class="small strong">' + App.esc(c.ciudad) + ', ' + App.esc(c.estado) + '</span>' +
+            '<span class="mono xs">' + App.money(c.valor) + ' · ' + App.pct(c.pct, 1) + '</span></div>' +
+            '<div class="progress thin"><span style="width:' + Math.min(100, c.pct) + '%"></span></div>' +
+            '<div class="xs muted" style="margin-top:3px">' + countTxt + '</div></div></div>';
+      }).join('');
+      var locationsBlock = (topCityRows
+        ? '<div class="xs strong muted" style="margin:2px 0 6px;text-transform:uppercase;letter-spacing:.04em">Ciudades con venta</div>' + topCityRows +
+          '<div class="xs strong muted" style="margin:12px 0 6px;text-transform:uppercase;letter-spacing:.04em">Estados</div>'
+        : '') + zones;
 
       var channels = d.channels.map(function (c) {
         return '<div style="margin-bottom:12px">' +
@@ -15298,16 +15456,18 @@ var qrcode = function() {
             '<button class="btn btn-primary btn-sm" data-act="adjust-quotas">' + App.icon('tune') + 'Cuotas</button>' +
           '</div>' +
           panel('tl', 'Metas', 'Q4',
-            stat('Cerrado Q4', App.money(k.closed), App.pct(k.achievedPct, 1) + ' de la meta', true) +
+            stat('Ventas registradas', App.money(k.closed), k.pedidos + (k.pedidos === 1 ? ' pedido' : ' pedidos') + ' · ticket prom. ' + App.money(k.ticketPromedio || 0), true) +
+            stat('Clientes en cartera', k.clientes || 0, (k.clientesConCompras || 0) + ' con compras registradas') +
             stat('Meta grupal', App.money(k.meta), sellersList.filter(function (s) { return s.meta > 0; }).length + ' ejecutivos con meta') +
-            stat('Proyección cierre IA', App.pct(k.projectionPct, 1), App.money(k.projectionAmount) + ' estimados') +
-            stat('Velocidad media', k.velocity + ' días', 'ciclo de venta cerrado') +
+            stat('Proyección cierre IA', k.meta > 0 ? App.pct(k.projectionPct, 1) : '—', App.money(k.projectionAmount || 0) + ' en ventas acumuladas') +
+            stat('Ubicaciones con venta', k.ubicaciones || 0, (k.ubicaciones === 1 ? 'ciudad' : 'ciudades') + ' de clientes') +
+            stat('Velocidad media', k.velocity ? k.velocity + ' días' : '—', 'ciclo de venta cerrado') +
             stat('Tasa de respuesta', App.pct(k.responseRate, 1), 'cuentas que respondieron') +
-            '<div class="xs muted" style="margin-top:8px">Calculado con los envíos y pedidos registrados</div>') +
-          panel('tr', 'Equipo', sellersList.length + ' vendedores',
+            '<div class="xs muted" style="margin-top:8px">Calculado con los clientes, pedidos y envíos registrados</div>') +
+          panel('tr', 'Equipo', sellersList.length + ' en el equipo',
             sellers + '<button class="vp-foot-btn" data-act="team-all">' + App.icon('groups') + 'Ver todo el equipo</button>') +
-          panel('bl', 'Zonas', d.zones.length + ' estados',
-            (zones || '<div class="empty">Sin envíos registrados todavía.<div class="xs muted" style="margin-top:4px">Crea un pedido en Pedidos y su orden de envío para verlo en el mapa.</div></div>') + materialsBanner) +
+          panel('bl', 'Zonas', d.zones.length + ' estados · ' + topCities.length + ' ciudades',
+            (locationsBlock || '<div class="empty">Sin ventas ubicadas todavía.<div class="xs muted" style="margin-top:4px">Crea un pedido en Pedidos o registra la ciudad del cliente para verlo en el mapa.</div></div>') + materialsBanner) +
           panel('br', 'Canales e IA', 'Meta',
             channels + '<div class="vp-sep"></div>' + coaching) +
           '<div class="visor-legend">' +
@@ -15330,9 +15490,9 @@ var qrcode = function() {
                 App.icon('close') + '</button>' +
             '</div>' +
             '<div class="vm-list">' +
-              menuItem('tl', 'flag', 'Metas', 'Q4, proyección y velocidad') +
-              menuItem('tr', 'groups', 'Equipo', sellersList.length + ' vendedores y avance') +
-              menuItem('bl', 'map', 'Zonas', d.zones.length + ' estados y materiales') +
+              menuItem('tl', 'flag', 'Metas', 'Ventas, clientes, proyección y velocidad') +
+              menuItem('tr', 'groups', 'Equipo', sellersList.length + ' en el equipo, clientes y avance') +
+              menuItem('bl', 'map', 'Zonas', d.zones.length + ' estados · ' + topCities.length + ' ciudades') +
               menuItem('br', 'hub', 'Canales e IA', 'Meta y coaching') +
             '</div>' +
             '<div class="vm-foot">' +

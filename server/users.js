@@ -566,6 +566,7 @@ const METHOD_RULES = {
   aiPriorityPanel: { any: ['ia', 'analytics', 'pipeline'] },
   aiSaveScoring: { any: ['ia', 'edit'] },
   aiClientSummary: { any: ['ia', 'account', 'analytics'] },
+  aiAccountAnalysis: { any: ['ia', 'account', 'analytics'] },
   aiDailyBrief: { any: ['ia', 'analytics', 'dashboard'] },
   aiExtractDocument: ['ia'],
   aiUsageData: { any: ['ia', 'settings', 'analytics'] },
@@ -598,6 +599,7 @@ const METHOD_RULES = {
   accountsStudy: ['account'],
   assignableUsers: { any: ['account', 'analytics'] },
   updateAccountOwner: ['account', 'edit'],
+  updateAccountLocation: ['account', 'edit'],
 
   realDashboardData: ['dashboard'],
   realTeamData: ['analytics'],
