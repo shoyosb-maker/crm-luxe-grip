@@ -288,6 +288,23 @@ ensureColumn('shipments', 'tracking_estado', "tracking_estado TEXT NOT NULL DEFA
 ensureColumn('shipments', 'tracking_actualizado', "tracking_actualizado TEXT NOT NULL DEFAULT ''");
 ensureColumn('shipments', 'tracking_error', "tracking_error TEXT NOT NULL DEFAULT ''");
 
+/* Control financiero y de producción de los pedidos (Control General Luxe). */
+ensureColumn('custom_orders', 'precio_total', 'precio_total REAL NOT NULL DEFAULT 0');
+ensureColumn('custom_orders', 'codigo_excel', "codigo_excel TEXT NOT NULL DEFAULT ''");
+ensureColumn('custom_orders', 'fecha_venta', "fecha_venta TEXT NOT NULL DEFAULT ''");
+ensureColumn('custom_orders', 'costo_productos', 'costo_productos REAL NOT NULL DEFAULT 0');
+ensureColumn('custom_orders', 'costo_envio', 'costo_envio REAL NOT NULL DEFAULT 0');
+ensureColumn('custom_orders', 'otros_costos', 'otros_costos REAL NOT NULL DEFAULT 0');
+ensureColumn('custom_orders', 'proveedor', "proveedor TEXT NOT NULL DEFAULT ''");
+ensureColumn('custom_orders', 'fecha_enviada_fabricar', "fecha_enviada_fabricar TEXT NOT NULL DEFAULT ''");
+ensureColumn('custom_orders', 'fecha_estimada', "fecha_estimada TEXT NOT NULL DEFAULT ''");
+ensureColumn('custom_orders', 'fecha_listo', "fecha_listo TEXT NOT NULL DEFAULT ''");
+ensureColumn('custom_orders', 'fecha_envio', "fecha_envio TEXT NOT NULL DEFAULT ''");
+ensureColumn('custom_orders', 'fecha_entrega', "fecha_entrega TEXT NOT NULL DEFAULT ''");
+ensureColumn('custom_orders', 'estado_produccion', "estado_produccion TEXT NOT NULL DEFAULT ''");
+ensureColumn('custom_orders', 'tracking_ups', "tracking_ups TEXT NOT NULL DEFAULT ''");
+ensureColumn('custom_orders', 'observaciones_produccion', "observaciones_produccion TEXT NOT NULL DEFAULT ''");
+
 db.exec(`
 -- Sede(s) de bodega. La operación de Luxe Grip usa una sola sede.
 CREATE TABLE IF NOT EXISTS warehouses (
@@ -492,6 +509,38 @@ CREATE TABLE IF NOT EXISTS wa_outbox (
   ts        TEXT NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_wa_outbox_key ON wa_outbox(idem_key);
+
+-- Abonos recibidos por pedido (hoja ABONOS del Control General).
+CREATE TABLE IF NOT EXISTS order_payments (
+  id             TEXT PRIMARY KEY,
+  order_id       TEXT NOT NULL DEFAULT '',
+  fecha_pago     TEXT NOT NULL DEFAULT '',
+  monto          REAL NOT NULL DEFAULT 0,
+  metodo         TEXT NOT NULL DEFAULT '',
+  referencia     TEXT NOT NULL DEFAULT '',
+  registrado_por TEXT NOT NULL DEFAULT '',
+  nota           TEXT NOT NULL DEFAULT '',
+  is_demo        INTEGER NOT NULL DEFAULT 0,
+  created_at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_payments_order ON order_payments(order_id);
+CREATE INDEX IF NOT EXISTS idx_payments_demo ON order_payments(is_demo);
+
+-- Gastos operativos (hoja GASTOS del Control General).
+CREATE TABLE IF NOT EXISTS expenses (
+  id            TEXT PRIMARY KEY,
+  fecha         TEXT NOT NULL DEFAULT '',
+  categoria     TEXT NOT NULL DEFAULT '',
+  concepto      TEXT NOT NULL DEFAULT '',
+  valor         REAL NOT NULL DEFAULT 0,
+  metodo        TEXT NOT NULL DEFAULT '',
+  proveedor     TEXT NOT NULL DEFAULT '',
+  order_id      TEXT NOT NULL DEFAULT '',
+  observaciones TEXT NOT NULL DEFAULT '',
+  is_demo       INTEGER NOT NULL DEFAULT 0,
+  created_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_expenses_demo_fecha ON expenses(is_demo, fecha);
 
 -- Fase 4: trazabilidad y límites de uso de la IA.
 CREATE TABLE IF NOT EXISTS ai_audit (

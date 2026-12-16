@@ -4067,19 +4067,29 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
     if (compact && Math.abs(v) >= 1000) return '$' + Math.round(v / 1000) + 'k';
     return '$' + Math.round(v).toLocaleString('en-US');
   }
+  function moneyExact(n) {
+    var v = Number(n) || 0;
+    return '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
   function pct(n, digits) {
     var v = Number(n) || 0;
     return (digits ? v.toFixed(digits) : Math.round(v)) + '%';
   }
+  /* Las fechas sin hora (AAAA-MM-DD) se interpretan al mediodía local para que no salten de día. */
+  function parseDateSafe(iso) {
+    var s = String(iso || '');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) s += 'T12:00:00';
+    return new Date(s);
+  }
   function dateShort(iso) {
     if (!iso) return '—';
-    var d = new Date(iso);
+    var d = parseDateSafe(iso);
     if (isNaN(d.getTime())) return '—';
     return d.toLocaleDateString('es-MX', { day: '2-digit', month: 'short' });
   }
   function dateLong(iso) {
     if (!iso) return '—';
-    var d = new Date(iso);
+    var d = parseDateSafe(iso);
     if (isNaN(d.getTime())) return '—';
     return d.toLocaleDateString('es-MX', { day: '2-digit', month: 'long', year: 'numeric' });
   }
@@ -4091,7 +4101,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
   }
   function rel(iso) {
     if (!iso) return '—';
-    var d = new Date(iso);
+    var d = parseDateSafe(iso);
     if (isNaN(d.getTime())) return '—';
     var diff = Math.round((d.getTime() - Date.now()) / 86400000);
     if (diff === 0) return 'hoy';
@@ -4130,7 +4140,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
       '<div class="skeleton" style="height:320px"></div>';
   }
 
-  App.esc = esc; App.money = money; App.pct = pct; App.dateShort = dateShort;
+  App.esc = esc; App.money = money; App.moneyExact = moneyExact; App.pct = pct; App.dateShort = dateShort;
   App.dateLong = dateLong; App.timeShort = timeShort; App.rel = rel; App.initials = initials;
   App.icon = icon; App.badge = badge; App.scoreClass = scoreClass; App.avatar = avatar;
   App.options = optionList;
@@ -11994,6 +12004,28 @@ var qrcode = function() {
             : '<div class="empty">' + App.icon('event_available') + 'Sin entregas programadas en los próximos 21 días.</div>') +
         '</div>';
 
+      var fin = d.finance || null;
+      var financeBlock = '';
+      if (fin && (fin.pagosRegistrados || fin.gastosRegistrados)) {
+        var finKpi = function (label, value, foot) {
+          return '<div class="card kpi"><div class="kicker">' + label + '</div>' +
+            '<div class="kpi-value">' + App.moneyExact(value) + '</div>' +
+            '<div class="kpi-foot"><span>' + foot + '</span></div></div>';
+        };
+        financeBlock = '<div class="card" style="margin-bottom:16px;padding:16px">' +
+          '<div class="card-head" style="margin-bottom:10px"><div><h3 class="card-title">Balance financiero</h3>' +
+            '<p class="card-sub">Ventas, cobros, saldo, costos y gastos registrados</p></div>' +
+            '<button class="btn btn-ghost btn-sm" data-act="go-reports">' + App.icon('summarize') + 'Ver informes</button></div>' +
+          '<div class="grid grid-3">' +
+            finKpi(App.icon('payments') + ' Ventas registradas', fin.ventasRegistradas, fin.pedidosRegistrados + ' pedidos registrados') +
+            finKpi(App.icon('savings') + ' Cobros recibidos', fin.cobrosRecibidos, fin.pagosRegistrados + ' pagos registrados') +
+            finKpi(App.icon('schedule') + ' Saldo por cobrar', fin.saldoPorCobrar, fin.pedidosListosParaCobrar + ' listos para cobrar') +
+            finKpi(App.icon('shopping_cart') + ' Costos directos', fin.costosDirectos, 'materiales y costos de pedidos') +
+            finKpi(App.icon('campaign') + ' Gastos operativos', fin.gastosOperativos, fin.gastosRegistrados + ' gastos registrados') +
+            finKpi(App.icon('trending_up') + ' Utilidad estimada', fin.utilidadEstimada, 'antes de impuestos') +
+          '</div></div>';
+      }
+
       return '' +
         '<div class="page-head">' +
           '<div><h2>Centro de mando con IA</h2>' +
@@ -12007,6 +12039,7 @@ var qrcode = function() {
           '</div>' +
         '</div>' +
         '<div class="grid grid-4" style="margin-bottom:16px">' + kpis + '</div>' +
+        financeBlock +
         deliveriesCard +
         '<div class="grid grid-2-1" style="margin-top:16px;margin-bottom:16px">' +
           '<div class="card">' +
@@ -12063,6 +12096,7 @@ var qrcode = function() {
   App.on('go-pipeline', function () { App.go('pipeline'); });
   App.on('go-inventory', function () { App.go('inventory'); });
   App.on('go-timeline', function () { App.go('timeline'); });
+  App.on('go-reports', function () { App.go('reports'); });
   App.on('dash-file-preview', function (el) {
     var file = dashFiles[el.getAttribute('data-id')];
     if (file) App.openFilePreview(file);
@@ -12698,6 +12732,65 @@ var qrcode = function() {
           '<button class="btn btn-ghost btn-sm" data-act="addr-save">' + App.icon('add') + 'Agregar</button></form>' : '') +
         '</div>';
 
+      var accOrders = data.orders || [];
+      var accFin = data.finance || null;
+      var kpiBlock = '';
+      var pedidosCard = '';
+      if (accOrders.length && accFin) {
+        var estadoBadge = function (e) {
+          if (e === 'Enviado') return 'success';
+          if (e === 'Cancelado') return 'neutral';
+          if (e === 'Listo') return 'secondary';
+          if (e === 'Recibido') return 'warn';
+          return 'neutral';
+        };
+        kpiBlock = '<div class="grid grid-4" style="margin-bottom:16px">' +
+          '<div class="card kpi"><div class="kicker">' + App.icon('payments') + ' Ventas totales</div>' +
+            '<div class="kpi-value">' + App.moneyExact(accFin.ventas) + '</div>' +
+            '<div class="kpi-foot"><span>' + accFin.pedidos + ' pedido' + (accFin.pedidos === 1 ? '' : 's') + ' registrado' + (accFin.pedidos === 1 ? '' : 's') + '</span></div></div>' +
+          '<div class="card kpi"><div class="kicker">' + App.icon('savings') + ' Cobrado</div>' +
+            '<div class="kpi-value">' + App.moneyExact(accFin.cobrado) + '</div>' +
+            '<div class="kpi-foot"><span>abonos recibidos</span></div></div>' +
+          '<div class="card kpi"><div class="kicker">' + App.icon('schedule') + ' Saldo por cobrar</div>' +
+            '<div class="kpi-value">' + App.moneyExact(accFin.saldo) + '</div>' +
+            '<div class="kpi-foot"><span>' + (accFin.saldo > 0 ? 'pendiente de cobro' : 'al día') + '</span></div></div>' +
+          '<div class="card kpi"><div class="kicker">' + App.icon('trending_up') + ' Utilidad bruta est.</div>' +
+            '<div class="kpi-value">' + App.moneyExact(accFin.utilidad) + '</div>' +
+            '<div class="kpi-foot"><span>costos directos ' + App.moneyExact(accFin.costos) + '</span></div></div>' +
+        '</div>';
+        pedidosCard = '<div class="card" style="margin-bottom:16px">' +
+          '<div class="card-head" style="margin-bottom:8px"><div><h3 class="card-title">Pedidos del cliente</h3>' +
+            '<p class="card-sub">' + accOrders.length + ' pedido' + (accOrders.length === 1 ? '' : 's') + ' · ' + App.moneyExact(accFin.ventas) + ' en ventas</p></div>' +
+            '<div class="flex wrap" style="gap:8px;align-items:center">' +
+              (App.can('edit')
+                ? '<span class="flex" style="gap:6px;align-items:center"><span class="xs muted">Comercial</span>' +
+                    '<select style="width:auto;max-width:170px" data-act="assign-owner" data-id="' + App.esc(a.id) + '">' +
+                    '<option value="">Sin asignar</option>' +
+                    owners.map(function (u) {
+                      return '<option value="' + App.esc(u.id) + '"' + (u.id === a.ownerId ? ' selected' : '') + '>' + App.esc(u.nombre) + '</option>';
+                    }).join('') +
+                  '</select></span>'
+                : (a.owner ? App.badge('Comercial: ' + a.owner, 'neutral', 'person') : '')) +
+              App.badge(accFin.saldo > 0 ? 'Saldo ' + App.moneyExact(accFin.saldo) : 'Al día', accFin.saldo > 0 ? 'warn' : 'success', 'payments') +
+            '</div></div>' +
+          '<div class="table-wrap"><table class="data"><thead><tr>' +
+            '<th>Pedido</th><th>Fecha</th><th>Producto</th><th class="right">Cant.</th><th class="right">Total</th>' +
+            '<th class="right">Cobrado</th><th class="right">Saldo</th><th>Estado</th>' +
+          '</tr></thead><tbody>' +
+          accOrders.map(function (o) {
+            return '<tr data-act="custom-order-open" data-id="' + App.esc(o.id) + '" title="Abrir ficha del pedido">' +
+              '<td class="mono xs">' + App.esc(o.numero) + '</td>' +
+              '<td class="xs nowrap">' + App.dateShort(o.fecha) + '</td>' +
+              '<td><div class="small strong truncate">' + App.esc(o.producto) + '</div>' +
+                (o.detalle ? '<div class="xs muted truncate">' + App.esc(o.detalle) + '</div>' : '') + '</td>' +
+              '<td class="mono right">' + o.cantidad + '</td>' +
+              '<td class="mono right">' + App.moneyExact(o.total) + '</td>' +
+              '<td class="mono right xs">' + App.moneyExact(o.cobrado) + '</td>' +
+              '<td class="mono right xs">' + App.moneyExact(o.saldo) + '</td>' +
+              '<td>' + App.badge(o.estado, estadoBadge(o.estado)) + '</td></tr>';
+          }).join('') + '</tbody></table></div></div>';
+      }
+
       return '' +
         '<div class="page-head">' +
           '<div>' +
@@ -12727,7 +12820,7 @@ var qrcode = function() {
 
         addrCard +
 
-        '<div class="grid grid-4" style="margin-bottom:16px">' +
+        (kpiBlock ? kpiBlock + pedidosCard : '<div class="grid grid-4" style="margin-bottom:16px">' +
           '<div class="card kpi"><div class="kicker">' + App.icon('payments') + 'ARR contratado</div>' +
             '<div class="kpi-value">' + App.money(st.arr) + '</div>' +
             '<div class="kpi-foot">' +
@@ -12749,7 +12842,7 @@ var qrcode = function() {
           '<div class="card kpi"><div class="kicker">' + App.icon('event_available') + 'Firma estimada</div>' +
             '<div class="kpi-value" style="font-size:24px">' + App.dateShort(st.signatureDate) + '</div>' +
             '<div class="kpi-foot"><span>' + App.dateLong(st.signatureDate) + '</span></div></div>' +
-        '</div>' +
+        '</div>') +
 
         '<div class="grid grid-2-1">' +
           '<div class="card">' +
@@ -12804,20 +12897,20 @@ var qrcode = function() {
         if (!wanted || list[i].id === wanted) { target = list[i]; break; }
       }
       if (!target) target = list[0];
-      return App.api('accountData', target.id).then(function (detail) {
-        return App.api('accountDetail', { id: target.id }).then(function (full) {
-          if (detail && full) {
+      return App.api('accountDetail', { id: target.id }).then(function (full) {
+        if (!full || !full.account) return App.api('accountData', target.id);
+        return App.api('accountData', target.id).then(function (detail) {
+          if (detail && detail.account) {
             detail.direcciones = full.direcciones || (full.account && full.account.direcciones) || [];
-            if (detail.account && full.account) {
-              detail.account.taxId = detail.account.taxId || full.account.taxId || '';
-              detail.account.email = detail.account.email || full.account.email || '';
-              detail.account.tipo = detail.account.tipo || full.account.tipo || 'empresa';
-            }
+            detail.account.taxId = detail.account.taxId || full.account.taxId || '';
+            detail.account.email = detail.account.email || full.account.email || '';
+            detail.account.tipo = detail.account.tipo || full.account.tipo || 'empresa';
+            return detail;
           }
-          return detail;
-        }).catch(function () { return detail; });
+          return full;
+        }).catch(function () { return full; });
       }).catch(function () {
-        return App.api('accountDetail', { id: target.id });
+        return App.api('accountData', target.id);
       });
     });
   }
@@ -15765,7 +15858,7 @@ var qrcode = function() {
             '</div>' +
             '<div class="small strong truncate">' + App.esc(o.producto) + '</div>' +
             '<div class="xs muted truncate">' + App.esc(o.cuenta || 'Cliente sin cuenta') +
-              (o.contacto ? ' · ' + App.esc(o.contacto) : '') + '</div>' +
+              (o.contacto && o.contacto !== o.cuenta ? ' · ' + App.esc(o.contacto) : '') + '</div>' +
             '<div class="flex wrap" style="gap:4px;margin-top:6px">' +
               App.badge(o.material || 'Sin material', o.material ? 'neutral' : 'warn', 'texture') +
             '</div>' +
@@ -15773,7 +15866,8 @@ var qrcode = function() {
         '</div>' +
         '<div class="flex between wrap" style="margin-top:10px;gap:8px">' +
           '<span class="xs muted">' + o.cantidad + (o.cantidad === 1 ? ' pieza' : ' piezas') +
-            ' · ' + App.money(o.total) + '</span>' +
+            ' · ' + App.money(o.total) +
+            (o.cobrado > 0 ? (o.saldo > 0 ? ' · Saldo ' + App.money(o.saldo) : ' · Pagado') : '') + '</span>' +
           App.badge(o.prioridad, prioridadVariant, 'flag') +
         '</div>' +
         '<div class="progress order-progress ' + (o.progreso >= 90 ? 'good' : '') + '">' +
@@ -15920,7 +16014,7 @@ var qrcode = function() {
             '</div>' +
             '<div class="small strong truncate">' + App.esc(o.producto) + '</div>' +
             '<div class="xs muted truncate">' + App.esc(o.cuenta || 'Cliente sin cuenta') +
-              (o.contacto ? ' · ' + App.esc(o.contacto) : '') + '</div>' +
+              (o.contacto && o.contacto !== o.cuenta ? ' · ' + App.esc(o.contacto) : '') + '</div>' +
           '</div>' +
           '<div class="order-row-side">' +
             '<span class="mono small">' + App.money(o.total) + '</span>' +
@@ -17025,13 +17119,52 @@ var qrcode = function() {
       line('Contacto', App.esc(o.contacto || '—')) +
       line('Teléfono', App.esc(o.telefono || '—')) +
       line('Origen', App.esc(o.origen || 'Manual')) +
+      (o.fechaVenta ? line('Fecha de venta', App.dateShort(o.fechaVenta)) : '') +
+      (o.codigoExcel ? line('Código en el control', '#' + App.esc(o.codigoExcel)) : '') +
       line('Registrado', App.dateLong(o.created_at)) +
       line('Última actualización', o.updated_at ? App.dateLong(o.updated_at) : '—');
 
-    var dinero = line('Precio unitario', App.money(o.precio)) +
-      line('Total (' + o.cantidad + ')', App.money(o.total)) +
-      line('Anticipo', App.money(o.anticipo)) +
-      line('Saldo', App.money(o.saldo), true);
+    var abonos = o.abonos || [];
+    var esControl = Boolean(o.codigoExcel || abonos.length);
+    var dinero = line('Precio unitario', App.moneyExact(o.precio)) +
+      line('Total (' + o.cantidad + ')', App.moneyExact(o.total)) +
+      line(abonos.length ? 'Cobrado' : 'Anticipo', App.moneyExact(o.cobrado)) +
+      line('Saldo', App.moneyExact(o.saldo), true);
+    if (esControl) {
+      dinero += line('Costo de productos', o.costoProductos ? App.moneyExact(o.costoProductos) : '—') +
+        (o.costoEnvio ? line('Costo de envío', App.moneyExact(o.costoEnvio)) : '') +
+        (o.otrosCostos ? line('Otros costos', App.moneyExact(o.otrosCostos)) : '') +
+        line('Utilidad bruta est.', App.moneyExact(o.utilidad), true) +
+        line('Situación de cobro', App.esc(o.situacionCobro || '—'));
+    }
+
+    var tieneProduccion = Boolean(o.proveedor || o.fechaEnviadaFabricar || o.fechaEstimada || o.fechaListo ||
+      o.fechaEnvio || o.fechaEntrega || o.estadoProduccion || o.trackingUps || o.observacionesProduccion);
+    var produccionCard = !tieneProduccion ? '' :
+      '<div class="card flat" style="padding:12px;margin-top:12px">' +
+        '<div class="xs muted" style="margin-bottom:4px">' + App.icon('precision_manufacturing') + ' Producción</div>' +
+        (o.proveedor ? line('Proveedor / taller', App.esc(o.proveedor)) : '') +
+        (o.estadoProduccion ? line('Estado de producción', App.esc(o.estadoProduccion)) : '') +
+        (o.fechaEnviadaFabricar ? line('Enviado a fabricar', App.dateLong(o.fechaEnviadaFabricar)) : '') +
+        (o.fechaEstimada ? line('Fecha estimada', App.dateLong(o.fechaEstimada)) : '') +
+        (o.fechaListo ? line('Fecha listo', App.dateLong(o.fechaListo)) : '') +
+        (o.trackingUps ? line('Tracking UPS', App.esc(o.trackingUps)) : '') +
+        (o.fechaEnvio ? line('Fecha de envío', App.dateLong(o.fechaEnvio)) : '') +
+        (o.fechaEntrega ? line('Fecha de entrega', App.dateLong(o.fechaEntrega)) : '') +
+        (o.observacionesProduccion ? '<div class="small muted" style="margin-top:6px">' + App.esc(o.observacionesProduccion) + '</div>' : '') +
+      '</div>';
+
+    var abonosCard = !abonos.length ? '' :
+      '<div class="card flat" style="padding:12px;margin-top:12px">' +
+        '<div class="xs muted" style="margin-bottom:4px">' + App.icon('receipt_long') + ' Abonos (' + abonos.length + ')</div>' +
+        abonos.map(function (p) {
+          return '<div class="list-row"><span class="grow" style="min-width:0">' +
+              '<span class="xs strong" style="display:block">' + App.moneyExact(p.monto) + ' · ' + App.esc(p.metodo || 'Sin método') + '</span>' +
+              '<span class="xs muted">' + App.dateShort(p.fechaPago) + (p.referencia ? ' · ' + App.esc(p.referencia) : '') +
+                (p.registradoPor ? ' · ' + App.esc(p.registradoPor) : '') + '</span></span>' +
+            '<span class="mono xs muted">' + App.esc(p.id) + '</span></div>';
+        }).join('') +
+      '</div>';
 
     var filesCard =
       '<div class="card flat" style="padding:12px;margin-top:12px">' +
@@ -17075,7 +17208,7 @@ var qrcode = function() {
             '<div class="xs muted" style="margin-top:8px">' + App.icon('event') + ' Entrega: ' +
               App.esc(entrega) + ' ' + entregaBadge + '</div>' +
             '<div class="xs muted" style="margin-top:6px">' + App.icon('person') + ' ' + App.esc(o.cuenta || 'Cliente sin cuenta') +
-              (o.contacto ? ' · ' + App.esc(o.contacto) : '') +
+              (o.contacto && o.contacto !== o.cuenta ? ' · ' + App.esc(o.contacto) : '') +
               (o.telefono ? ' · ' + App.esc(o.telefono) : '') + '</div>' +
             (o.detalle
               ? '<p class="small muted" style="line-height:1.55;margin:10px 0 0">' + App.esc(o.detalle) + '</p>'
@@ -17087,6 +17220,8 @@ var qrcode = function() {
             '<div class="card flat" style="padding:12px;margin-top:12px">' +
               '<div class="xs muted" style="margin-bottom:4px">' + App.icon('payments') + ' Dinero</div>' + dinero +
             '</div>' +
+            produccionCard +
+            abonosCard +
             (o.boceto
               ? '<div class="card flat" style="padding:12px;margin-top:12px">' +
                 '<div class="xs muted" style="margin-bottom:4px">' + App.icon('draw') + ' Boceto</div>' +
@@ -17313,6 +17448,74 @@ var qrcode = function() {
     var estados = Object.keys(r.porEstado || {}).map(function (k) {
       return '<div class="list-row"><span class="grow small">' + App.esc(k) + '</span><span class="mono xs">' + r.porEstado[k] + '</span></div>';
     }).join('');
+
+    var f = d.finance || null;
+    var finHtml = '';
+    if (f && (f.pagosRegistrados || f.gastosRegistrados)) {
+      var chip = function (label, value, foot) {
+        return '<div class="card kpi"><div class="kicker">' + label + '</div>' +
+          '<div class="kpi-value">' + value + '</div>' +
+          '<div class="kpi-foot"><span>' + foot + '</span></div></div>';
+      };
+      var desglose = function (list, unit) {
+        if (!list || !list.length) return '<div class="muted small">Sin datos</div>';
+        return '<div class="list">' + list.map(function (x) {
+          var etiqueta = x.cantidad === 1 && unit.slice(-1) === 's' ? unit.slice(0, -1) : unit;
+          return '<div class="list-row"><span class="grow small">' + App.esc(x.nombre) + '</span>' +
+            '<span class="xs muted">' + x.cantidad + ' ' + etiqueta + '</span>' +
+            '<span class="mono xs">' + App.moneyExact(x.total) + '</span></div>';
+        }).join('') + '</div>';
+      };
+      var gastosRows = (f.gastos || []).map(function (g) {
+        return '<tr><td class="mono xs">' + App.esc(g.id) + '</td>' +
+          '<td class="xs nowrap">' + App.dateLong(g.fecha) + '</td>' +
+          '<td class="xs">' + App.esc(g.categoria || '') + '</td>' +
+          '<td class="small">' + App.esc(g.concepto || '') + '</td>' +
+          '<td class="xs">' + App.esc(g.metodo || '') + '</td>' +
+          '<td class="xs">' + App.esc(g.proveedor || '') + '</td>' +
+          '<td class="xs">' + App.esc(g.observaciones || '') + '</td>' +
+          '<td class="mono right xs">' + App.moneyExact(g.valor) + '</td></tr>';
+      }).join('');
+      var abonosRows = (f.abonos || []).map(function (p) {
+        return '<tr><td class="mono xs">' + App.esc(p.id) + '</td>' +
+          '<td class="mono xs">' + App.esc(p.orderId) + '</td>' +
+          '<td class="xs">' + App.esc(p.cuenta || '') + '</td>' +
+          '<td class="xs nowrap">' + App.dateLong(p.fechaPago) + '</td>' +
+          '<td class="xs">' + App.esc(p.metodo || '') + '</td>' +
+          '<td class="xs">' + App.esc(p.referencia || '') + '</td>' +
+          '<td class="xs">' + App.esc(p.registradoPor || '') + '</td>' +
+          '<td class="mono right xs">' + App.moneyExact(p.monto) + '</td></tr>';
+      }).join('');
+      finHtml = '<div style="margin-top:28px">' +
+        '<div class="card-head" style="margin-bottom:10px"><div><h3 class="card-title">Balance financiero</h3>' +
+          '<p class="card-sub">Pedidos, abonos y gastos del control general · ' + f.pedidosRegistrados + ' pedidos · ' +
+          f.pagosRegistrados + ' abonos · ' + f.gastosRegistrados + ' gastos</p></div>' +
+          App.badge('USD', 'secondary', 'payments') + '</div>' +
+        '<div class="grid grid-3" style="margin-bottom:14px">' +
+          chip('Ventas registradas', App.moneyExact(f.ventasRegistradas), f.pedidosRegistrados + ' pedidos · ' + f.pedidosEnFabricacion + ' en fabricación') +
+          chip('Cobros recibidos', App.moneyExact(f.cobrosRecibidos), f.pagosRegistrados + ' pagos registrados') +
+          chip('Saldo por cobrar', App.moneyExact(f.saldoPorCobrar), f.pedidosListosParaCobrar + ' listos para cobrar') +
+          chip('Costos directos', App.moneyExact(f.costosDirectos), 'productos, envíos y otros costos de pedidos') +
+          chip('Gastos operativos', App.moneyExact(f.gastosOperativos), f.gastosRegistrados + ' gastos registrados') +
+          chip('Utilidad estimada', App.moneyExact(f.utilidadEstimada), 'resultado antes de impuestos') +
+        '</div>' +
+        '<div class="grid grid-2" style="gap:14px;margin-bottom:14px">' +
+          '<div class="card"><div class="card-title" style="margin-bottom:8px">Abonos por método</div>' +
+            desglose(f.abonosPorMetodo, 'pagos') + '</div>' +
+          '<div class="card"><div class="card-title" style="margin-bottom:8px">Gastos por categoría</div>' +
+            desglose(f.gastosPorCategoria, 'gastos') + '</div>' +
+        '</div>' +
+        '<div class="card" style="margin-bottom:14px"><div class="card-title" style="margin-bottom:8px">Gastos operativos registrados</div>' +
+          '<div class="table-wrap"><table class="data"><thead><tr><th>ID</th><th>Fecha</th><th>Categoría</th><th>Concepto</th>' +
+          '<th>Método</th><th>Proveedor / responsable</th><th>Observaciones</th><th class="right">Valor</th></tr></thead><tbody>' +
+          (gastosRows || '<tr><td colspan="8" class="xs muted">Sin gastos registrados</td></tr>') + '</tbody></table></div></div>' +
+        '<div class="card"><div class="card-title" style="margin-bottom:8px">Abonos recibidos (' + (f.abonos || []).length + ')</div>' +
+          '<div class="table-wrap" style="max-height:420px;overflow:auto"><table class="data"><thead><tr><th>ID pago</th><th>Pedido</th>' +
+          '<th>Cliente</th><th>Fecha</th><th>Método</th><th>Referencia / comprobante</th><th>Registrado por</th><th class="right">Monto</th></tr></thead><tbody>' +
+          (abonosRows || '<tr><td colspan="8" class="xs muted">Sin abonos registrados</td></tr>') + '</tbody></table></div></div>' +
+        '</div>';
+    }
+
     return '<div class="grid grid-4" style="margin-bottom:14px">' +
         '<div class="card kpi"><div class="kicker">Emitidas</div><div class="kpi-value">' + (r.emitidas || 0) + '</div></div>' +
         '<div class="card kpi"><div class="kicker">Pendientes</div><div class="kpi-value">' + (r.pendientes || 0) + '</div></div>' +
@@ -17343,7 +17546,7 @@ var qrcode = function() {
           '<td class="mono right xs">' + App.money(i.valor) + '</td>' +
           '<td class="mono right xs">' + App.money(i.costo) + '</td>' +
           '<td class="mono right xs">' + App.money(i.margen) + '</td></tr>';
-      }).join('') + '</tbody></table></div>';
+      }).join('') + '</tbody></table></div>' + finHtml;
   }
 
   function lgImportResultHtml() {

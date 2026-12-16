@@ -612,7 +612,8 @@ Archivos: `GET /api/files/<id>` sirve el archivo; `?inline=1` para verlo en el n
 ### Base de datos y respaldos
 
 SQLite en modo WAL, con estas tablas: `accounts`, `custom_orders`, `shipments`,
-`shipment_events`, `quotes`, `quote_items`, `settings`, `order_files` y `app_state`.
+`shipment_events`, `quotes`, `quote_items`, `settings`, `order_files`, `app_state`,
+`order_payments` (abonos por pedido) y `expenses` (gastos operativos).
 
 Los archivos de diseño se guardan en `/var/lib/luxe-grip/files/` (metadatos en
 `order_files`). El binario nunca va dentro de la base: así la base no crece de más
@@ -633,6 +634,22 @@ gunzip -c /var/backups/luxe-grip/crm-AAAAMMDD-HHMM.db.gz > /var/lib/luxe-grip/cr
 chown luxegrip:luxegrip /var/lib/luxe-grip/crm.db
 systemctl start luxe-grip-api
 ```
+
+### Control general de clientes, pedidos, abonos y gastos
+
+El libro `CONTROL_GENERAL_LUXE_2026` se carga en el CRM con dos utilidades:
+
+```powershell
+python tools\control_luxe_export.py "ruta\al\CONTROL_GENERAL_LUXE_2026.xlsm" "$env:TEMP\control_luxe_payload.json"
+$env:DB_PATH = "ruta\al\crm.db"
+node --experimental-sqlite tools\control_luxe_import.mjs "$env:TEMP\control_luxe_payload.json"
+```
+
+- `control_luxe_export.py` lee `PEDIDOS`, `ABONOS`, `GASTOS` y `PRODUCCION ENVIOS`, normaliza clientes, teléfonos, fechas y montos, y valida los totales contra la hoja `RESUMEN` antes de generar el JSON.
+- `control_luxe_import.mjs` escribe de forma idempotente cuentas `CTE-LG-*`, pedidos `PED-*`, abonos `ABO-*` y gastos `GAS-*` con `is_demo = 0`, y verifica los totales contra la base. Volver a ejecutarlo refresca esos registros desde el Excel.
+- El JSON intermedio contiene datos personales de clientes: no debe subirse al repositorio. La base local tampoco se publica (ver `server/data/` en `.gitignore`).
+
+En el CRM, los clientes aparecen en **Cuentas 360°** con sus ventas, cobros, saldo y pedidos; la ficha de cada pedido muestra costos, utilidad estimada, producción y abonos; **Centro de mando** e **Informes** incluyen el balance financiero (ventas, cobros, saldo, costos, gastos y utilidad).
 
 ### Respaldo externo (fuera del servidor)
 

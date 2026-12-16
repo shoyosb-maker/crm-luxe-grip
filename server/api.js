@@ -812,6 +812,19 @@ function accountDetail(payload) {
       return { id: view.id, numero: view.numero, estado: view.estado, total: view.total };
     });
 
+  const payTotals = paymentsTotals();
+  const orderRows = db.prepare("SELECT * FROM custom_orders WHERE is_demo = ? AND (account_id = ? OR (account_id = '' AND lower(cuenta) = lower(?))) ORDER BY COALESCE(NULLIF(fecha_venta, ''), substr(created_at, 1, 10)) DESC, id DESC")
+    .all(envFlag(), row.id, row.nombre);
+  const orders = orderRows.map((o) => orderView(o, payTotals));
+  const finance = {
+    pedidos: orders.length,
+    ventas: round2(orders.reduce((sum, o) => sum + o.total, 0)),
+    cobrado: round2(orders.reduce((sum, o) => sum + o.cobrado, 0)),
+    saldo: round2(orders.reduce((sum, o) => sum + o.saldo, 0)),
+    costos: round2(orders.reduce((sum, o) => sum + o.costoTotal, 0)),
+    utilidad: round2(orders.reduce((sum, o) => sum + o.utilidad, 0))
+  };
+
   return {
     ok: true,
     account: {
@@ -838,12 +851,28 @@ function accountDetail(payload) {
     },
     direcciones: addressesFor(row.id),
     stats: {
-      arr: Number(row.arr) || 0,
+      arr: Number(row.arr) || finance.ventas,
       probability: 0,
       sentiment: 'Sin datos',
       signatureDate: '',
       score: Number(row.salud) || 0
     },
+    orders: orders.map((o) => ({
+      id: o.id,
+      numero: o.numero,
+      fecha: o.fechaVenta || o.created_at,
+      producto: o.producto,
+      detalle: o.detalle,
+      cantidad: o.cantidad,
+      precio: o.precio,
+      total: o.total,
+      cobrado: o.cobrado,
+      saldo: o.saldo,
+      estado: o.estado,
+      estadoProduccion: o.estadoProduccion,
+      situacionCobro: o.situacionCobro
+    })),
+    finance,
     deals: [],
     contacts: row.contacto
       ? [{ nombre: row.contacto, cargo: '', rol_comite: 'Principal', email: '', postura: 'Neutral' }]
@@ -1075,18 +1104,60 @@ function deleteAccountAddress(payload, session) {
 /* Pedidos personalizados                                              */
 /* ------------------------------------------------------------------ */
 
-function orderView(row) {
+function paymentView(row) {
+  return {
+    id: row.id,
+    orderId: row.order_id || '',
+    fechaPago: row.fecha_pago || '',
+    monto: round2(num(row.monto)),
+    metodo: row.metodo || '',
+    referencia: row.referencia || '',
+    registradoPor: row.registrado_por || '',
+    nota: row.nota || ''
+  };
+}
+
+/** Total abonado por pedido en el entorno activo. */
+function paymentsTotals() {
+  const rows = db.prepare('SELECT order_id, COALESCE(SUM(monto), 0) AS total FROM order_payments WHERE is_demo = ? GROUP BY order_id').all(envFlag());
+  const map = {};
+  for (const r of rows) map[r.order_id] = round2(num(r.total));
+  return map;
+}
+
+function paymentsFor(orderId) {
+  return db.prepare('SELECT * FROM order_payments WHERE order_id = ? AND is_demo = ? ORDER BY fecha_pago, id')
+    .all(String(orderId || ''), envFlag()).map(paymentView);
+}
+
+function orderView(row, payTotals) {
   const cantidad = Math.max(1, num(row.cantidad) || 1);
   const precio = Math.max(0, num(row.precio));
   const anticipo = Math.max(0, num(row.anticipo));
-  const total = round2(precio * cantidad);
+  const total = round2(num(row.precio_total) > 0 ? num(row.precio_total) : precio * cantidad);
   const fecha = row.fecha_compromiso || '';
   const dias = fecha ? daysBetween(nowIso(), fecha) : null;
   const cerrado = row.estado === 'Enviado' || row.estado === 'Cancelado';
   const files = filesForOrder(row.id);
+  const abonado = payTotals
+    ? num(payTotals[row.id])
+    : round2(num(db.prepare('SELECT COALESCE(SUM(monto), 0) AS total FROM order_payments WHERE order_id = ? AND is_demo = ?')
+      .get(row.id, envFlag()).total));
+  const cobrado = round2(abonado > 0 ? abonado : anticipo);
+  const saldo = round2(total - cobrado);
+  const costoProductos = round2(num(row.costo_productos));
+  const costoEnvio = round2(num(row.costo_envio));
+  const otrosCostos = round2(num(row.otros_costos));
+  const costoTotal = round2(costoProductos + costoEnvio + otrosCostos);
+  const estado = row.estado || 'Recibido';
+  const estadoProduccion = row.estado_produccion || '';
+  const situacionCobro = saldo <= 0 ? 'Pagado'
+    : (estado === 'Enviado' ? 'Revisar cobro'
+      : (estado === 'Listo' ? 'Listo para cobrar' : 'Saldo normal / proceso'));
   return {
     id: row.id,
     numero: row.numero || `#${row.id}`,
+    codigoExcel: row.codigo_excel || '',
     accountId: row.account_id || '',
     cuenta: row.cuenta || '',
     contacto: row.contacto || '',
@@ -1097,11 +1168,19 @@ function orderView(row) {
     cantidad,
     precio,
     anticipo,
+    cobrado,
     total,
-    saldo: round2(total - anticipo),
-    estado: row.estado || 'Recibido',
+    saldo,
+    situacionCobro,
+    costoProductos,
+    costoEnvio,
+    otrosCostos,
+    costoTotal,
+    utilidad: round2(total - costoTotal),
+    estado,
     prioridad: row.prioridad || 'Normal',
     fecha_compromiso: fecha,
+    fechaVenta: row.fecha_venta || '',
     dias_para_entrega: dias,
     atrasado: !cerrado && dias !== null && dias < 0,
     progreso: cerrado
@@ -1111,6 +1190,15 @@ function orderView(row) {
     boceto: row.boceto || '',
     notas: row.notas || '',
     origen: row.origen || 'Manual',
+    proveedor: row.proveedor || '',
+    fechaEnviadaFabricar: row.fecha_enviada_fabricar || '',
+    fechaEstimada: row.fecha_estimada || '',
+    fechaListo: row.fecha_listo || '',
+    fechaEnvio: row.fecha_envio || '',
+    fechaEntrega: row.fecha_entrega || '',
+    estadoProduccion,
+    trackingUps: row.tracking_ups || '',
+    observacionesProduccion: row.observaciones_produccion || '',
     files,
     archivos: files.length,
     created_at: row.created_at || '',
@@ -1129,7 +1217,9 @@ function orderSort(a, b) {
 }
 
 function allOrders() {
-  return db.prepare('SELECT * FROM custom_orders' + realOnly()).all().map(orderView).sort(orderSort);
+  const payTotals = paymentsTotals();
+  return db.prepare('SELECT * FROM custom_orders' + realOnly()).all()
+    .map((row) => orderView(row, payTotals)).sort(orderSort);
 }
 
 function materialsFrom(orders) {
@@ -1226,7 +1316,9 @@ function findOrder(id) {
 function customOrderDetail(payload) {
   const row = findOrder(payload && payload.id);
   if (!row) throw new Error('Pedido no encontrado');
-  return { order: orderView(row) };
+  const order = orderView(row);
+  order.abonos = paymentsFor(row.id);
+  return { order };
 }
 
 function customOrderOptions(payload) {
@@ -1322,8 +1414,13 @@ function updateCustomOrder(payload) {
   if (p.detalle !== undefined) put('detalle', text(p.detalle, 2000));
   if (p.boceto !== undefined) put('boceto', text(p.boceto, 2000));
   if (p.notas !== undefined) put('notas', text(p.notas, 2000));
-  if (p.cantidad !== undefined) put('cantidad', Math.max(1, num(p.cantidad) || 1));
-  if (p.precio !== undefined) put('precio', Math.max(0, num(p.precio)));
+  const prevCantidad = Math.max(1, num(row.cantidad) || 1);
+  const prevPrecio = num(row.precio);
+  const nextCantidad = p.cantidad !== undefined ? Math.max(1, num(p.cantidad) || 1) : prevCantidad;
+  const nextPrecio = p.precio !== undefined ? Math.max(0, num(p.precio)) : prevPrecio;
+  if (p.cantidad !== undefined) put('cantidad', nextCantidad);
+  if (p.precio !== undefined) put('precio', nextPrecio);
+  if (nextCantidad !== prevCantidad || nextPrecio !== prevPrecio) put('precio_total', round2(nextPrecio * nextCantidad));
   if (p.anticipo !== undefined) put('anticipo', Math.max(0, num(p.anticipo)));
   if (p.imagenData) put('imagen', validImage(p.imagenData));
   else if (p.quitarImagen) put('imagen', '');
@@ -2588,6 +2685,7 @@ function realDashboardData() {
   return {
     ok: true,
     source: 'inventario+pipeline',
+    finance: financeSummary(),
     kpis: {
       closedQ4,
       closedMetaPct,
@@ -7903,6 +8001,7 @@ function clearData() {
   db.exec('DELETE FROM quotes');
   db.exec('DELETE FROM shipment_events');
   db.exec('DELETE FROM shipments');
+  db.exec('DELETE FROM order_payments');
   db.exec('DELETE FROM custom_orders');
   return { ok: true };
 }
@@ -7953,8 +8052,75 @@ function deleteLocation(payload, session) {
   return { ok: true, warehouses: ops.warehouseList() };
 }
 
+/** Resumen financiero del entorno activo: pedidos, abonos y gastos. */
+function financeSummary() {
+  const demo = envFlag();
+  const orders = allOrders();
+  const payments = db.prepare('SELECT * FROM order_payments WHERE is_demo = ? ORDER BY fecha_pago DESC, id DESC').all(demo);
+  const expenses = db.prepare('SELECT * FROM expenses WHERE is_demo = ? ORDER BY fecha DESC, id DESC').all(demo);
+  const ordersById = {};
+  orders.forEach((o) => { ordersById[o.id] = o; });
+
+  const ventas = round2(orders.reduce((sum, o) => sum + o.total, 0));
+  const cobros = round2(orders.reduce((sum, o) => sum + o.cobrado, 0));
+  const saldo = round2(orders.reduce((sum, o) => sum + o.saldo, 0));
+  const costos = round2(orders.reduce((sum, o) => sum + o.costoTotal, 0));
+  const gastos = round2(expenses.reduce((sum, e) => sum + num(e.valor), 0));
+  const utilidad = round2(ventas - costos - gastos);
+
+  const agrupar = (rows, keyFn, valueFn) => {
+    const map = {};
+    rows.forEach((r) => {
+      const key = String(keyFn(r) || '').trim() || 'Sin categoría';
+      const item = map[key] || (map[key] = { nombre: key, total: 0, cantidad: 0 });
+      item.total = round2(item.total + num(valueFn(r)));
+      item.cantidad += 1;
+    });
+    return Object.values(map).sort((a, b) => b.total - a.total);
+  };
+
+  const enFabricacion = (o) => o.estadoProduccion
+    ? /fabricaci[oó]n|producci[oó]n/i.test(o.estadoProduccion)
+    : o.estado === 'En producción';
+  const listo = (o) => (o.estadoProduccion ? /^listo$/i.test(o.estadoProduccion) : o.estado === 'Listo');
+
+  return {
+    moneda: 'USD',
+    ventasRegistradas: ventas,
+    cobrosRecibidos: cobros,
+    saldoPorCobrar: saldo,
+    costosDirectos: costos,
+    gastosOperativos: gastos,
+    utilidadBruta: round2(ventas - costos),
+    utilidadEstimada: utilidad,
+    pedidosRegistrados: orders.length,
+    pedidosEnFabricacion: orders.filter(enFabricacion).length,
+    pedidosListosParaCobrar: orders.filter((o) => listo(o) && o.saldo > 0).length,
+    pagosRegistrados: payments.filter((p) => num(p.monto) > 0).length,
+    gastosRegistrados: expenses.length,
+    abonosPorMetodo: agrupar(payments, (p) => p.metodo || 'Sin método', (p) => p.monto),
+    gastosPorCategoria: agrupar(expenses, (e) => e.categoria, (e) => e.valor),
+    abonos: payments.map((p) => Object.assign(paymentView(p), {
+      cuenta: ordersById[p.order_id] ? ordersById[p.order_id].cuenta : ''
+    })),
+    gastos: expenses.map((e) => ({
+      id: e.id,
+      fecha: e.fecha || '',
+      categoria: e.categoria || '',
+      concepto: e.concepto || '',
+      valor: round2(num(e.valor)),
+      metodo: e.metodo || '',
+      proveedor: e.proveedor || '',
+      orderId: e.order_id || '',
+      observaciones: e.observaciones || ''
+    }))
+  };
+}
+
 function reportsData(payload) {
-  return ops.logisticsReport(payload, realMode());
+  const report = ops.logisticsReport(payload, realMode());
+  report.finance = financeSummary();
+  return report;
 }
 
 function auditData(payload) {
