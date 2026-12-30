@@ -15729,10 +15729,10 @@ var qrcode = function() {
             '</div>' +
           '</div>' +
           '<div class="flex" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">' +
-            (a.canales && a.canales.email ? App.badge('Correo con gu?a PDF', 'info', 'mail') : '') +
+            (a.canales && a.canales.email ? App.badge('Correo con guía PDF', 'info', 'mail') : '') +
             (a.canales && a.canales.whatsapp ? App.badge('WhatsApp / canal del cliente', 'info', 'forum') : '') +
             (a.canales && a.canales.sms ? App.badge('SMS Twilio', 'info', 'sms') : '') +
-            (a.ultima_ejecucion ? '<span class="xs muted" style="margin-left:auto">?ltima ejecuci?n: ' + App.esc(String(a.ultima_ejecucion).slice(0,16).replace('T', ' ')) + '</span>' : '') +
+            (a.ultima_ejecucion ? '<span class="xs muted" style="margin-left:auto">Última ejecución: ' + App.esc(String(a.ultima_ejecucion).slice(0,16).replace('T', ' ')) + '</span>' : '') +
           '</div>' +
           '<div class="grid grid-3" style="gap:8px">' +
             step('1', 'Disparador', a.disparador) +
@@ -15757,20 +15757,20 @@ var qrcode = function() {
       var events = data.events || [];
       var eventsHtml = events.length ? ('<div class="card" style="margin-top:16px">' +
         '<div class="card-head" style="margin-bottom:10px"><div><h3 class="card-title" style="font-size:15px">Actividad reciente</h3>' +
-        '<p class="card-sub">?ltimos avisos autom?ticos enviados desde pedidos y gu?as</p></div></div>' +
+        '<p class="card-sub">Últimos avisos automáticos enviados desde pedidos y guías</p></div></div>' +
         '<div class="flex-col" style="gap:8px">' +
         events.slice(0, 20).map(function (ev) {
           var okState = ['enviado', 'simulado', 'duplicado'].indexOf(String(ev.estado || '').toLowerCase()) >= 0;
           return '<div class="flex between" style="gap:10px;padding:8px 10px;background:var(--container);border:1px solid var(--outline-variant);border-radius:8px">' +
-            '<div style="min-width:0"><div class="small"><b>' + App.esc(ev.flujo === 'guia_generada' ? 'Gu?a generada' : 'Pedido generado') + '</b> ? ' + App.esc(ev.canal || '') + (ev.destinatario ? ' ? ' + App.esc(ev.destinatario) : '') + '</div>' +
+            '<div style="min-width:0"><div class="small"><b>' + App.esc(ev.flujo === 'guia_generada' ? 'Guía generada' : 'Pedido generado') + '</b> · ' + App.esc(ev.canal || '') + (ev.destinatario ? ' · ' + App.esc(ev.destinatario) : '') + '</div>' +
             (ev.detalle ? '<div class="xs muted" style="margin-top:3px;overflow-wrap:anywhere">' + App.esc(ev.detalle) + '</div>' : '') + '</div>' +
-            '<div style="text-align:right;flex-shrink:0">' + App.badge(ev.estado || '?', okState ? 'success' : (ev.estado === 'error' || ev.estado === 'sin configurar' ? 'warn' : 'neutral')) +
+            '<div style="text-align:right;flex-shrink:0">' + App.badge(ev.estado || '—', okState ? 'success' : (ev.estado === 'error' || ev.estado === 'sin configurar' ? 'warn' : 'neutral')) +
             '<div class="xs muted" style="margin-top:4px">' + App.esc(String(ev.ts || '').slice(0, 16).replace('T', ' ')) + '</div></div></div>';
         }).join('') +
         '</div></div>') : '';
       var twilioNote = (data.twilio && data.twilio.ready)
-        ? '<div class="banner info" style="margin-bottom:14px">' + App.icon('sms') + '<span>Twilio SMS est? configurado y listo para enviar los avisos de pedidos y gu?as.</span></div>'
-        : '<div class="banner warn" style="margin-bottom:14px">' + App.icon('sms') + '<span>Twilio SMS a?n no tiene credenciales. Config?ralas en <b>Ajustes ? Integraciones</b> para que los SMS salgan autom?ticamente; mientras tanto los env?os quedan registrados como pendientes.</span></div>';
+        ? '<div class="banner info" style="margin-bottom:14px">' + App.icon('sms') + '<span>Twilio SMS está configurado y listo para enviar los avisos de pedidos y guías.</span></div>'
+        : '<div class="banner warn" style="margin-bottom:14px">' + App.icon('sms') + '<span>Twilio SMS aún no tiene credenciales. Configúralas en <b>Ajustes → Integraciones</b> para que los SMS salgan automáticamente; mientras tanto los envíos quedan registrados como pendientes.</span></div>';
 
       return '' +
         '<div class="page-head">' +
@@ -15835,7 +15835,7 @@ var qrcode = function() {
     var id = el.getAttribute('data-id');
     return App.api('automationsData').then(function (data) {
       var a = (data.automations || []).filter(function (x) { return x.id === id; })[0];
-      if (!a) { App.toast('Automatizaci?n no encontrada', 'err'); return; }
+      if (!a) { App.toast('Automatización no encontrada', 'err'); return; }
       if (a.builtin) {
         var isGuide = a.id === 'AUT-GUIA';
         var ch = a.canales || {};
@@ -15854,19 +15854,19 @@ var qrcode = function() {
               '<div class="banner info">' + App.icon('auto_awesome') + '<span>' + App.esc(a.descripcion || '') + '</span></div>' +
               '<label class="field" style="flex-direction:row;align-items:center;gap:8px">' +
                 '<input type="checkbox" name="activa"' + (a.activa ? ' checked' : '') + ' style="width:auto">' +
-                '<span style="font-size:13px;color:var(--on-surface)">Automatizaci?n activa</span></label>' +
-              '<div><div class="xs muted" style="text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Canales de env?o</div>' +
+                '<span style="font-size:13px;color:var(--on-surface)">Automatización activa</span></label>' +
+              '<div><div class="xs muted" style="text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Canales de envío</div>' +
               '<div class="flex-col" style="gap:8px">' +
-                (isGuide ? chk('email', 'Correo electr?nico con la gu?a en PDF adjunta', ch.email !== false, 'Se env?a al correo registrado del cliente.') : '') +
-                (isGuide ? chk('whatsapp', 'WhatsApp / Messenger / Instagram', ch.whatsapp !== false, 'Usa el ?ltimo canal por donde el cliente escribi?. Si Meta a?n no est? aprobado, el env?o queda registrado como pendiente.') : '') +
-                chk('sms', 'SMS con Twilio', ch.sms !== false, isGuide ? 'Incluye el n?mero de gu?a y el enlace de rastreo.' : 'Confirma al cliente que su pedido fue recibido.') +
+                (isGuide ? chk('email', 'Correo electrónico con la guía en PDF adjunta', ch.email !== false, 'Se envía al correo registrado del cliente.') : '') +
+                (isGuide ? chk('whatsapp', 'WhatsApp / Messenger / Instagram', ch.whatsapp !== false, 'Usa el último canal por donde el cliente escribió. Si Meta aún no está aprobado, el envío queda registrado como pendiente.') : '') +
+                chk('sms', 'SMS con Twilio', ch.sms !== false, isGuide ? 'Incluye el número de guía y el enlace de rastreo.' : 'Confirma al cliente que su pedido fue recibido.') +
               '</div></div>' +
               '<label class="field"><span>Plantilla del SMS</span>' +
                 '<textarea name="plantilla_sms" rows="4" maxlength="1000">' + App.esc(a.plantilla_sms || '') + '</textarea>' +
                 '<span class="xs muted">Variables disponibles: {{contacto}}, {{cliente}}, {{numero}}, {{guia}}, {{serie}}, {{transportista}}, {{tracking}}, {{marca}}' + (isGuide ? '' : ', {{producto}}, {{total}}') + '</span></label>' +
             '</form>',
           footer: '<button class="btn btn-ghost" data-act="close-modal">Cancelar</button>' +
-            '<button class="btn btn-primary" data-act="auto-builtin-save">Guardar automatizaci?n</button>'
+            '<button class="btn btn-primary" data-act="auto-builtin-save">Guardar automatización</button>'
         });
         return;
       }
@@ -15879,9 +15879,9 @@ var qrcode = function() {
             '<label class="field"><span>Nombre de la secuencia</span>' +
               '<input type="text" name="nombre" value="' + App.esc(a.nombre || '') + '" required></label>' +
             '<label class="field"><span>Flujo comercial</span><select name="flujo">' + App.options(boot.flows || [], a.flujo) + '</select></label>' +
-            '<label class="field"><span>Paso 1 ? Disparador</span><select name="disparador">' + App.options((data.options && data.options.triggers) || [], a.disparador) + '</select></label>' +
-            '<label class="field"><span>Paso 2 ? Condici?n y tono IA</span><select name="condicion">' + App.options((data.options && data.options.tones) || [], a.condicion) + '</select></label>' +
-            '<label class="field"><span>Paso 3 ? Acci?n final</span><select name="accion">' + App.options((data.options && data.options.actions) || [], a.accion) + '</select></label>' +
+            '<label class="field"><span>Paso 1 · Disparador</span><select name="disparador">' + App.options((data.options && data.options.triggers) || [], a.disparador) + '</select></label>' +
+            '<label class="field"><span>Paso 2 · Condición y tono IA</span><select name="condicion">' + App.options((data.options && data.options.tones) || [], a.condicion) + '</select></label>' +
+            '<label class="field"><span>Paso 3 · Acción final</span><select name="accion">' + App.options((data.options && data.options.actions) || [], a.accion) + '</select></label>' +
             '<label class="field" style="flex-direction:row;align-items:center;gap:8px">' +
               '<input type="checkbox" name="activa"' + (a.activa ? ' checked' : '') + ' style="width:auto">' +
               '<span style="font-size:13px;color:var(--on-surface)">Activar al guardar</span></label>' +
@@ -15905,7 +15905,7 @@ var qrcode = function() {
     el.disabled = true;
     return App.api('saveAutomation', payload).then(function () {
       App.closeModal();
-      App.toast('Automatizaci?n guardada', 'ok');
+      App.toast('Automatización guardada', 'ok');
       App.render();
     }).catch(function (err) { el.disabled = false; App.toast(err.message, 'err'); });
   });
@@ -19468,7 +19468,7 @@ var qrcode = function() {
     el.disabled = true;
     return App.api('twilioSaveConfig', values).then(function (res) {
       var cfg = (res && res.config) || {};
-      App.toast(cfg.ready ? 'Twilio guardado ? SMS listos para enviar' : 'Twilio guardado ? faltan credenciales por completar', cfg.ready ? 'ok' : 'warn');
+      App.toast(cfg.ready ? 'Twilio guardado · SMS listos para enviar' : 'Twilio guardado · faltan credenciales por completar', cfg.ready ? 'ok' : 'warn');
       App.render();
     }).catch(function (err) { el.disabled = false; App.toast(err.message, 'err'); });
   });
@@ -19476,7 +19476,7 @@ var qrcode = function() {
   App.on('twilio-test', function (el) {
     var input = document.getElementById('twilio-test-to');
     var to = input ? String(input.value || '').trim() : '';
-    if (!to) { App.toast('Escribe el n?mero de destino para el SMS de prueba', 'warn'); return; }
+    if (!to) { App.toast('Escribe el número de destino para el SMS de prueba', 'warn'); return; }
     el.disabled = true;
     return App.api('twilioTest', { to: to }).then(function (res) {
       var result = (res && res.result) || res || {};
