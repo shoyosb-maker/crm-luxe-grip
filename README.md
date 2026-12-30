@@ -123,10 +123,10 @@ sesión al momento.
 útil para monitoreo (público). La app compara ese `build` cada 90 s y, si cambió, muestra
 un aviso **"Hay una versión nueva del CRM · Recargar"** para no quedarse con una pestaña vieja.
 
-`GET /api/roadmap` entrega el roadmap de ejecución y cobro (`server/roadmap.html`) y exige
+`GET /api/roadmap` entrega el roadmap de ejecución y cobro (`rust-server/resources/roadmap.html`) y exige
 sesión con rol **administrador** o **super usuario**; a cualquier otro rol le responde `403`.
 En la app se abre con el botón **Roadmap del CRM** de Integraciones, que solo se dibuja para
-esos dos roles. `server/roadmap.html` es una copia de `Roadmap-CRM-Luxe-Grip.html` del
+esos dos roles. `rust-server/resources/roadmap.html` es una copia de `Roadmap-CRM-Luxe-Grip.html` del
 repositorio de la propuesta; cuando cambie allá, sincronízala con:
 
 ```powershell
@@ -137,7 +137,7 @@ El script copia el archivo y reescribe los enlaces a la propuesta original por a
 internas, porque ese HTML no se publica dentro del CRM.
 
 El mismo roadmap se entrega en PDF con `GET /api/roadmap/pdf` (mismos permisos; `?download=1`
-lo envía como adjunto). El PDF es `server/roadmap.pdf` y corresponde a la versión impresa del
+lo envía como adjunto). El PDF es `rust-server/resources/roadmap.pdf` y corresponde a la versión impresa del
 documento: usa el bloque `@media print` de `roadmap.html`, que oculta la navegación y el
 módulo de pago en línea, así que entrega el balance de ejecución y cobro sin el botón de pago.
 En la página, el botón **Ver el roadmap en PDF** abre un visor dentro del CRM con su propio
@@ -148,7 +148,7 @@ powershell -ExecutionPolicy Bypass -File tools\build-roadmap-pdf.ps1
 ```
 
 El script imprime `roadmap.html` con Microsoft Edge o Google Chrome en modo headless y guarda
-`server/roadmap.pdf`; luego publica ambos archivos con el resto del proyecto.
+`rust-server/resources/roadmap.pdf`; luego publica ambos archivos con el resto del proyecto.
 
 Webhook de Meta (público, sin sesión):
 
@@ -242,7 +242,7 @@ implementados de verdad.
 
 ### Fondo animado y tarjetas de vidrio
 
-- El CRM usa un **video de fondo en bucle** (`server/media/fondo-loop.mp4`) que se ve a
+- El CRM usa un **video de fondo en bucle** (`rust-server/resources/media/fondo-loop.mp4`) que se ve a
   través de las tarjetas translúcidas (`backdrop-filter`).
 - El bucle es *ping-pong*: primero el video original y luego el mismo video en reversa, sin
   repetir el primer ni el último fotograma. Así el salto del final al principio es invisible.
@@ -252,18 +252,18 @@ implementados de verdad.
   ```bash
   ffmpeg -i "video-original.mp4" -filter_complex \
     "[0:v]scale=1280:-2,split[a][b];[b]reverse,trim=start_frame=1,setpts=PTS-STARTPTS[r];[a][r]concat=n=2:v=1:a=0[out]" \
-    -map "[out]" -an -c:v libx264 -crf 26 -preset slow -pix_fmt yuv420p -movflags +faststart server/media/fondo-loop.mp4
-  ffmpeg -i server/media/fondo-loop.mp4 -frames:v 1 -vf scale=1280:-2 -q:v 4 server/media/fondo-poster.jpg
+    -map "[out]" -an -c:v libx264 -crf 26 -preset slow -pix_fmt yuv420p -movflags +faststart rust-server/resources/media/fondo-loop.mp4
+  ffmpeg -i rust-server/resources/media/fondo-loop.mp4 -frames:v 1 -vf scale=1280:-2 -q:v 4 rust-server/resources/media/fondo-poster.jpg
   ```
 
 - El servidor publica los medios en `GET /api/media/<archivo>` (solo imágenes y videos de
-  `server/media`, con caché de 1 día) porque nginx entrega `index.html` en rutas
+  `rust-server/resources/media`, con caché de 1 día) porque nginx entrega `index.html` en rutas
   desconocidas y no copia la carpeta `assets` en el despliegue.
 - El video se pausa cuando la pestaña no está visible y se desactiva con
   `prefers-reduced-motion: reduce`. Los colores del velo salen del tema del usuario
   (`--bg-rgb`, `--card-rgb`), así que el fondo combina con la apariencia elegida.
 - En pantallas de hasta 900 px se usa un **bucle vertical propio**
-  (`server/media/fondo-loop-movil.mp4`, 720×1280, ~1.2 MB) con su póster
+  (`rust-server/resources/media/fondo-loop-movil.mp4`, 720×1280, ~1.2 MB) con su póster
   (`fondo-poster-movil.jpg`). El front elige la fuente con `matchMedia('(max-width: 900px)')`
   y la cambia al girar el teléfono o redimensionar, de modo que cada dispositivo descarga
   solo el video que va a mostrar:
@@ -271,15 +271,15 @@ implementados de verdad.
   ```bash
   ffmpeg -i "fondo%20crm%20luxe%20grip%20mobil.mp4" -filter_complex \
     "[0:v]scale=720:1280,fps=24,split[a][b];[b]reverse,trim=start_frame=1,setpts=PTS-STARTPTS[r];[a][r]concat=n=2:v=1[v]" \
-    -map "[v]" -an -c:v libx264 -crf 30 -preset slow -pix_fmt yuv420p -movflags +faststart server/media/fondo-loop-movil.mp4
-  ffmpeg -ss 1 -i server/media/fondo-loop-movil.mp4 -frames:v 1 -q:v 4 server/media/fondo-poster-movil.jpg
+    -map "[v]" -an -c:v libx264 -crf 30 -preset slow -pix_fmt yuv420p -movflags +faststart rust-server/resources/media/fondo-loop-movil.mp4
+  ffmpeg -ss 1 -i rust-server/resources/media/fondo-loop-movil.mp4 -frames:v 1 -q:v 4 rust-server/resources/media/fondo-poster-movil.jpg
   ```
 
 ### Pantalla de acceso
 
 - La pantalla de login es el **diseño de la marca** (`Login – Luxe Grip and Cattle Brand`):
   la escena gótica con el pergamino, el escudo y las velas. La ilustración vive en
-  `server/media/login-escena.jpg` (829×1248, ~180 KB) y se muestra como una **tarjeta
+  `rust-server/resources/media/login-escena.jpg` (829×1248, ~180 KB) y se muestra como una **tarjeta
   vertical alineada a la derecha** de la pantalla (`place-items: center` + `justify-items:
   end`), con el ancho limitado por la altura disponible:
   `width: min(100%, (100dvh - 2 * --lg-pad) * .6643)`.
@@ -298,20 +298,20 @@ implementados de verdad.
   formulario queda en otra capa, así el texto se mantiene nítido.
 - Los dos bucles del acceso son **directos, sin reversa**: se oscurecen al final y vuelven
   desde negro para disimular el salto. El video de escritorio va en
-  `server/media/fondo-login.mp4` (1280×720); el de móvil en
-  `server/media/fondo-login-movil.mp4` (720×1280, ~650 KB), sin recorte y optimizado para
+  `rust-server/resources/media/fondo-login.mp4` (1280×720); el de móvil en
+  `rust-server/resources/media/fondo-login-movil.mp4` (720×1280, ~650 KB), sin recorte y optimizado para
   pantallas de hasta 900 px. Cada uno tiene su póster (`fondo-login.jpg` y
   `fondo-login-movil.jpg`); el móvil también usa su póster si se reduce el movimiento:
 
   ```bash
   ffmpeg -i "pantalla de login crm luxe grip.mp4" -filter_complex \
     "[0:v]scale=1280:720,fps=24,fade=t=in:st=0:d=0.8,fade=t=out:st=9.2:d=0.8[v]" \
-    -map "[v]" -an -c:v libx264 -crf 26 -preset slow -pix_fmt yuv420p -movflags +faststart server/media/fondo-login.mp4
+    -map "[v]" -an -c:v libx264 -crf 26 -preset slow -pix_fmt yuv420p -movflags +faststart rust-server/resources/media/fondo-login.mp4
   ffmpeg -i "login mobile crm.mp4" -filter_complex \
     "[0:v]scale=720:1280,fps=24,fade=t=in:st=0:d=0.7,fade=t=out:st=5.25:d=0.7[v]" \
-    -map "[v]" -an -c:v libx264 -crf 28 -preset slow -pix_fmt yuv420p -movflags +faststart server/media/fondo-login-movil.mp4
-  ffmpeg -ss 1.6 -i server/media/fondo-login.mp4 -frames:v 1 -q:v 4 server/media/fondo-login.jpg
-  ffmpeg -ss 1.4 -i server/media/fondo-login-movil.mp4 -vf scale=720:1280:flags=lanczos -frames:v 1 -q:v 3 server/media/fondo-login-movil.jpg
+    -map "[v]" -an -c:v libx264 -crf 28 -preset slow -pix_fmt yuv420p -movflags +faststart rust-server/resources/media/fondo-login-movil.mp4
+  ffmpeg -ss 1.6 -i rust-server/resources/media/fondo-login.mp4 -frames:v 1 -q:v 4 rust-server/resources/media/fondo-login.jpg
+  ffmpeg -ss 1.4 -i rust-server/resources/media/fondo-login-movil.mp4 -vf scale=720:1280:flags=lanczos -frames:v 1 -q:v 3 rust-server/resources/media/fondo-login-movil.jpg
   ```
 
 - En móvil, la tarjeta se centra dentro del área segura del teléfono y el cálculo de su
@@ -547,7 +547,7 @@ dorado, **logo de Luxe Grip a la izquierda y logo del transportista a la derecha
 otro, una etiqueta con su nombre), origen/destino, número de guía, **Code128-B vectorial**,
 **QR** del rastreo, datos del envío, firmas y pie.
 
-Los logos viven en `server/assets/` (`logo-luxe-grip.png`, `logo-usps.png`) y se incrustan en el
+Los logos viven en `rust-server/resources/assets/` (`logo-luxe-grip.png`, `logo-usps.png`) y se incrustan en el
 PDF con `server/png.js`, un lector de PNG propio que separa RGB y transparencia (sin librerías).
 
 | Paso | Qué hace |
@@ -713,9 +713,9 @@ rclone config          # crea un remoto, por ejemplo "b2"
 ```bash
 mkdir -p /etc/luxe-grip
 printf 'RCLONE_REMOTE=b2:luxe-grip-backups\nRCLONE_FLAGS=--bwlimit 8M\n' > /etc/luxe-grip/offsite.env
-install -m 755 /opt/luxe-grip/repo/server/ops/luxe-grip-backup-offsite.sh /usr/local/bin/luxe-grip-backup-offsite
-install -m 644 /opt/luxe-grip/repo/server/ops/luxe-grip-backup-offsite.service /etc/systemd/system/
-install -m 644 /opt/luxe-grip/repo/server/ops/luxe-grip-backup-offsite.timer /etc/systemd/system/
+install -m 755 /opt/luxe-grip/repo/rust-server/ops/luxe-grip-backup-offsite.sh /usr/local/bin/luxe-grip-backup-offsite
+install -m 644 /opt/luxe-grip/repo/rust-server/ops/luxe-grip-backup-offsite.service /etc/systemd/system/
+install -m 644 /opt/luxe-grip/repo/rust-server/ops/luxe-grip-backup-offsite.timer /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now luxe-grip-backup-offsite.timer
 ```
@@ -835,7 +835,7 @@ Para probar sin gastar cuota: `certbot renew --dry-run --no-random-sleep-on-rene
 
 `src/` conserva el proyecto original de Google Apps Script. Ya no se despliega ni
 se usa desde el CRM; queda como referencia de la lógica de negocio que se portó a
-`server/`.
+`rust-server/`.
 
 - **Apps Script**: servía la aplicación web (`doGet`), exponía la API interna (`App.api`) y procesaba el webhook de Meta (`doPost`).
 - **Google Sheets**: guardaba todos los datos en una hoja creada automáticamente la primera vez.
@@ -879,7 +879,7 @@ curl http://127.0.0.1:8787/api/health
 ## Despliegue
 
 Cualquier push a `main` se publica solo en el servidor en menos de 2 minutos:
-`index.html` al webroot y `server/` a la API con reinicio del servicio.
+`index.html` al webroot y `rust-server/` a la API con reinicio del servicio.
 
 ## Estructura del proyecto
 
@@ -888,13 +888,13 @@ Cualquier push a `main` se publica solo en el servidor en menos de 2 minutos:
 ├── index.html            # CRM (UI + lógica) que se publica en el servidor
 ├── server/               # Legacy Node (referencia histórica)
 ├─ rust-server/          # API Rust + SQLite
-│   ├── server.js         # HTTP, sesión, /api/rpc, /api/files, /api/health
-│   ├── auth.js           # sesiones firmadas, cookie y límite de intentos
-│   ├── users.js          # usuarios, contraseñas (scrypt), roles y permisos
+?   ??? main.rs           # HTTP, sesi?n, /api/rpc, /api/files, /api/health
+?   ??? auth.rs           # sesiones firmadas, cookie y l?mite de intentos
+?   ??? users.rs          # usuarios, contrase?as (scrypt), roles y permisos
 │   ├── api.js            # lógica de negocio (pedidos, cotizaciones, envíos, archivos)
-│   ├── db.js             # esquema, migraciones y datos iniciales
-│   ├── seed/             # cuentas, ajustes y marca iniciales
-│   └── ops/              # respaldo local y respaldo externo
+?   ??? db.rs             # esquema, migraciones y datos iniciales
+?   ??? resources/        # esquema, seed, medios, gu?a y p?ginas legales
+?   ??? ops/              # respaldo local y respaldo externo
 ├── src/                  # Apps Script original (histórico, no se despliega)
 ├── docs/                 # instalación, manual, notas y vista previa
 ├── assets/               # imágenes y logo
@@ -911,9 +911,9 @@ Los archivos de `src/` se mantienen planos a propósito: Apps Script usa nombres
 ### Asistente 3D (soldador)
 
 El lanzador del asistente es un modelo GLB animado que se renderiza con `three.js`
-(vendorizado en `server/media`, sin CDN) y se carga sólo después de iniciar sesión:
+(vendorizado en `rust-server/resources/media`, sin CDN) y se carga sólo después de iniciar sesión:
 
-- `server/media/soldador.glb` — 20 800 triángulos, 20 huesos y los clips `Idle`, `Saludo`
+- `rust-server/resources/media/soldador.glb` — 20 800 triángulos, 20 huesos y los clips `Idle`, `Saludo`
   y `Pensando` (~1.4 MB). El clic reproduce `Saludo`; mientras el chat está abierto el
   soldador se queda con los brazos cruzados y el puño bajo el mentón, y al cerrar vuelve
   a `Idle`. La pose `Pensando` se resuelve con **IK de dos huesos** sobre objetivos medidos
