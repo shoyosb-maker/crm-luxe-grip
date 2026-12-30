@@ -1,0 +1,32 @@
+[package]
+name = "luxe-grip-api"
+version = "1.0.0"
+edition = "2021"
+
+[dependencies]
+axum = { version = "0.8.9", features = ["http1", "json", "query", "tokio"] }
+tokio = { version = "1.55.0", features = ["full"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+rusqlite = { version = "0.37.0", features = ["bundled"] }
+chrono = { version = "0.4.46", features = ["clock"] }
+sha2 = "0.10.9"
+hmac = "0.12.1"
+scrypt = "0.11.0"
+rand = "0.8.8"
+base64 = "0.22.1"
+hex = "0.4.3"
+reqwest = { version = "0.12.28", default-features = false, features = ["json", "rustls-tls", "multipart"] }
+percent-encoding = "2.3.2"
+parking_lot = "0.12.5"
+tokio-rustls = "0.26.6"
+rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "0.26.11"
+tokio-util = { version = "0.7.20", features = ["compat"] }
+futures-util = "0.3.34"
+mime = "0.3.18"
+regex = "1"
+lettre = { version = "0.11", default-features = false, features = ["tokio1", "tokio1-rustls-tls", "builder", "smtp-transport", "hostname"] }
+
+[profile.release]
+opt-level = 2

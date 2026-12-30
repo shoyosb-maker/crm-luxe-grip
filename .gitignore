@@ -19,3 +19,6 @@ docs/preview.html
 # Sistema operativo
 .DS_Store
 Thumbs.db
+# Build de Rust
+rust-server/target/
+rust-server/*.log

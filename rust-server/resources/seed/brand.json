@@ -1,0 +1,44 @@
+{
+  "brand": {
+    "name": "Luxe Grip",
+    "monogram": "LG",
+    "tagline": "CRM IA",
+    "version": "1.0.0"
+  },
+  "stages": [
+    {
+      "id": "calificacion",
+      "name": "Calificación IA",
+      "conv": 62,
+      "color": "#5DE6FF"
+    },
+    {
+      "id": "descubrimiento",
+      "name": "Descubrimiento",
+      "conv": 54,
+      "color": "#56E5A9"
+    },
+    {
+      "id": "propuesta",
+      "name": "Propuesta",
+      "conv": 71,
+      "color": "#FFC174"
+    },
+    {
+      "id": "negociacion",
+      "name": "Negociación",
+      "conv": 88,
+      "color": "#C4B5FD"
+    }
+  ],
+  "flows": [
+    "B2B Ciclo Largo",
+    "Alto Volumen"
+  ],
+  "channels": [
+    "WhatsApp Business",
+    "Instagram DM & Reels",
+    "Facebook Lead Ads",
+    "Cotizador Web Directo"
+  ]
+}

@@ -61,7 +61,7 @@ Cada persona puede personalizar su propia plataforma sin afectar a las demás:
 ### Arquitectura actual
 
 - **nginx**: sirve `index.html` y el manual en `/manual/` sobre HTTPS con HTTP/2, y publica la API en `/api/`.
-- **Node.js 22 + SQLite** (`server/`): API JSON en `127.0.0.1:8787`, servicio `luxe-grip-api`. La base vive en `/var/lib/luxe-grip/crm.db` e incluye la tabla `users` con roles y permisos.
+- **Rust + SQLite** (`rust-server/`): API JSON en `127.0.0.1:8787`, binario `luxe-grip-api`. La base vive en `/var/lib/luxe-grip/crm.db` e incluye la tabla `users` con roles y permisos. El frontend `index.html` se mantiene igual y lo sirve nginx.
 - **Navegador**: `index.html` llama a `/api/rpc/<método>`. Para entrar necesita el servidor (valida la sesión); si la API deja de responder ya dentro de la app, cae al modo local con `localStorage` para no bloquear la interfaz.
 - **GitHub**: fuente de verdad del código. El servidor se sincroniza solo cada 2 minutos.
 
@@ -800,7 +800,7 @@ El servidor clona el repositorio en `/opt/luxe-grip/repo` y un timer de systemd
 1. `git fetch` + `git reset --hard origin/main`
 2. Copia `index.html` a `/var/www/luxe-grip/index.html`
 3. Copia `docs/manual-usuario/` a `/var/www/luxe-grip/manual/`
-4. Si cambió `server/`, sincroniza `/opt/luxe-grip/api` y reinicia `luxe-grip-api`
+4. Si cambió `rust-server/`, compila el binario Rust con Cargo, actualiza `/opt/luxe-grip/api` y reinicia `luxe-grip-api`
 
 No hay secretos en el servidor: el repositorio es público y solo se lee.
 
@@ -811,7 +811,7 @@ Comandos útiles (SSH como `root@5.222.54.191`):
 | `luxe-grip-deploy` | Fuerza la sincronización inmediata. |
 | `systemctl status luxe-grip-deploy.timer` | Estado del despliegue automático. |
 | `journalctl -u luxe-grip-deploy.service -n 20` | Historial de despliegues. |
-| `systemctl restart luxe-grip-api` | Reinicia la API (Node). |
+| `systemctl restart luxe-grip-api` | Reinicia la API (Rust). |
 | `journalctl -u luxe-grip-api -n 50` | Logs de la API. |
 | `luxe-grip-backup` | Respaldo inmediato de la base de datos. |
 | `nginx -t && systemctl reload nginx` | Valida y recarga la configuración web. |
@@ -843,7 +843,7 @@ se usa desde el CRM; queda como referencia de la lógica de negocio que se port�
 
 ## Requisitos para desarrollar
 
-- Node.js 22 o superior (el backend usa `node:sqlite`).
+- Rust estable (el backend vive en `rust-server/` y se compila con Cargo).
 - Opcional: `clasp` si vas a tocar `src/`.
 
 ## Desarrollo local
@@ -886,7 +886,8 @@ Cualquier push a `main` se publica solo en el servidor en menos de 2 minutos:
 ```text
 .
 ├── index.html            # CRM (UI + lógica) que se publica en el servidor
-├── server/               # API Node + SQLite
+├── server/               # Legacy Node (referencia histórica)
+├─ rust-server/          # API Rust + SQLite
 │   ├── server.js         # HTTP, sesión, /api/rpc, /api/files, /api/health
 │   ├── auth.js           # sesiones firmadas, cookie y límite de intentos
 │   ├── users.js          # usuarios, contraseñas (scrypt), roles y permisos
