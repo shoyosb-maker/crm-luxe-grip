@@ -7181,8 +7181,8 @@ function customersPipelineData() {
       siguiente_accion: String(saved.siguiente_accion || ''),
       fecha_seguimiento: String(saved.fecha_seguimiento || ''),
       notas: String(saved.notas || ''),
-      actualizado_at: String(saved.actualizado_at || ''),
-      actualizado_por: String(saved.actualizado_por || '')
+      actualizado_at: String(saved.updated_at || saved.actualizado_at || ''),
+      actualizado_por: String(saved.updated_by || saved.actualizado_por || '')
     };
     const bucket = stageMap[stage.id];
     bucket.clients.push(client);

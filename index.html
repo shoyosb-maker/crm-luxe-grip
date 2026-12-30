@@ -734,13 +734,46 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
 .cust-stage-count { font-family: var(--font-display); font-size: 27px; font-weight: 600; line-height: 1.05; margin-top: 2px; }
 .cust-stage-meta { font-size: 10.5px; color: var(--on-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cust-list-card { padding: 16px; }
-.cust-row-next { font-size: 12px; font-weight: 600; line-height: 1.35; }
-.cust-row-next.empty { font-weight: 400; color: var(--on-variant); }
-.cust-row-follow { font-size: 11px; margin-top: 3px; }
+.cust-list-card table.data th { padding: 7px 10px; }
+.cust-list-card table.data td { padding: 6px 10px; }
+.cust-row-next { font-size: 11.5px; font-weight: 600; line-height: 1.3; }
+.cust-row-next.none { font-weight: 400; color: var(--on-variant); }
+.cust-row-follow { font-size: 10.5px; margin-top: 2px; }
 .cust-row-follow .ms { font-size: 12px; vertical-align: -2px; }
 .cust-list-card .overdue { color: var(--error); }
 .cust-saldo-over { color: var(--error); font-weight: 600; }
 @media (max-width: 720px) { .cust-list-card { padding: 12px; } }
+
+/* Modal de gestión del cliente */
+.cust-modal-head { padding: 12px 14px; background: var(--low); border: 1px solid var(--outline-variant); border-radius: var(--radius-md); }
+.cust-modal-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.cust-kpi { background: var(--low); border: 1px solid var(--outline-variant); border-radius: var(--radius); padding: 9px 10px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cust-kpi .k { font-size: 9.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--on-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cust-kpi .v { font-family: var(--font-mono); font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cust-kpi .f { font-size: 10px; color: var(--on-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cust-modal-grid { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 12px; margin-top: 12px; align-items: start; }
+.cust-modal-section { background: var(--low); border: 1px solid var(--outline-variant); border-radius: var(--radius-md); padding: 13px 14px; min-width: 0; }
+.cust-modal-title { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; font-family: var(--font-display); font-size: 12.5px; font-weight: 600; color: var(--on-surface); }
+.cust-modal-title .ms { font-size: 16px; color: var(--primary); }
+.cust-info-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; }
+.cust-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.cust-info .k { font-size: 9.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--on-variant); }
+.cust-info .v { font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
+.cust-alerts { display: flex; flex-direction: column; gap: 5px; margin-top: 10px; }
+.cust-alert { display: flex; gap: 6px; align-items: flex-start; font-size: 11.5px; color: var(--primary); line-height: 1.4; }
+.cust-alert .ms { font-size: 15px; flex: none; margin-top: 1px; }
+.cust-mini-list { display: flex; flex-direction: column; gap: 6px; }
+.cust-mini-row { display: flex; justify-content: space-between; gap: 10px; font-size: 11.5px; border-bottom: 1px dashed var(--outline-variant); padding-bottom: 6px; }
+.cust-mini-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.cust-orders th, .cust-orders td { padding: 6px 8px !important; font-size: 11.5px; }
+.cust-activity { display: flex; flex-direction: column; gap: 8px; }
+.cust-act { display: flex; gap: 8px; align-items: flex-start; font-size: 11.5px; line-height: 1.4; }
+.cust-act .when { font-family: var(--font-mono); font-size: 10px; color: var(--on-variant); min-width: 64px; padding-top: 1px; }
+@media (max-width: 760px) {
+  .cust-modal-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cust-modal-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 480px) { .cust-info-grid { grid-template-columns: 1fr; } }
 
 /* Timeline */
 .timeline { position: relative; padding-left: 26px; }
@@ -5908,7 +5941,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
           'Abre la pestaña <b>Clientes existentes</b>: arriba verás las seis etapas del pipeline y abajo la lista de la etapa seleccionada (por defecto, <b>Por contactar</b>, la cola de trabajo).',
           'Pulsa cualquier etapa de arriba para ver sus clientes en la lista de abajo. Cada tarjeta muestra cuántos clientes tiene, sus ventas y su saldo.',
           'Filtra la lista por segmento (VIP, Recurrente, Nuevo, Activo, En pausa, Sin compras), busca por nombre, contacto o teléfono y ordena por prioridad de gestión, ventas, saldo, última compra o nombre.',
-          'Haz clic en un cliente de la lista para abrir su ficha: revisa la recomendación, cambia su etapa de gestión, escribe la siguiente acción, la fecha de seguimiento y las notas; luego pulsa <b>Guardar seguimiento</b>.',
+          'Haz clic en un cliente de la lista para abrir una ventana emergente con toda su ficha: recomendación, indicadores, datos, productos, pedidos, actividad y el formulario de gestión. Cambia su etapa, escribe la siguiente acción, la fecha de seguimiento y las notas; luego pulsa <b>Guardar seguimiento</b>.',
           'Al guardar, el cliente se mueve a la etapa elegida y la lista y los contadores de arriba se actualizan. Cada etapa conserva su siguiente acción, fecha y notas al recargar.'
         ] },
         { type: 'tip', text: 'En Clientes existentes, la fecha de seguimiento vencida se marca en rojo y el buscador no pierde el foco mientras escribes. Si una etapa no tiene clientes con el filtro actual, pulsa Limpiar filtros.' },
@@ -12823,7 +12856,7 @@ var qrcode = function() {
       : (c.saldo < -0.005 ? '<span class="cust-saldo-over">Sobrepago ' + App.money(-c.saldo) + '</span>' : '<span class="muted">$0</span>');
     var next = c.siguiente_accion
       ? '<div class="cust-row-next">' + App.esc(c.siguiente_accion) + '</div>'
-      : '<div class="cust-row-next empty">Sin siguiente acción</div>';
+      : '<div class="cust-row-next none">Sin siguiente acción</div>';
     var follow = c.fecha_seguimiento
       ? '<div class="cust-row-follow">' + custFollowUpHtml(c) + '</div>'
       : '';
@@ -12982,52 +13015,211 @@ var qrcode = function() {
     App.render();
   });
 
-  App.on('cust-open', function (el) {
-    var id = el.getAttribute('data-id');
-    var c = custFindClient(id);
-    if (!c) return;
+  function custInfoHtml(k, v) {
+    return '<div class="cust-info"><span class="k">' + App.esc(k) + '</span><span class="v">' + App.esc(v || '—') + '</span></div>';
+  }
+
+  function custModalBody(c, detail) {
+    var a = (detail && detail.account) || {};
+    var study = (detail && detail.study) || {};
+    var orders = (detail && detail.orders) || [];
+    var quotes = (detail && detail.quotes) || [];
+    var activities = (detail && detail.activities) || study.actividades || [];
     var editable = App.can('edit');
     var dis = editable ? '' : ' disabled';
     var stages = (custCache && custCache.stages) || [];
     var stageOpts = stages.map(function (s) {
       return '<option value="' + App.esc(s.id) + '"' + (s.id === c.etapa ? ' selected' : '') + '>' + App.esc(s.name) + '</option>';
     }).join('');
-    var lastPurchase = c.pedidos
-      ? (c.ultimaCompra
-        ? App.dateLong(c.ultimaCompra) + (c.diasDesdeUltima !== null && c.diasDesdeUltima !== undefined ? ' · hace ' + c.diasDesdeUltima + ' d' : '')
-        : '—')
+
+    var contacto = a.contacto || c.contacto || '';
+    var telefono = a.telefono || c.telefono || '';
+    var email = a.email || c.email || '';
+    var owner = a.owner || c.owner || '';
+    var ciudad = a.ciudad || c.ciudad || '';
+    var estadoGeo = a.estado || c.estado || '';
+    var tipo = a.tipo || c.tipo || '';
+    var segmento = study.segmento || c.segmento;
+    var score = study.score !== undefined ? study.score : c.score;
+    var riesgo = study.riesgo || c.riesgo || 'sin historial';
+    var pedidos = study.pedidos !== undefined ? study.pedidos : c.pedidos;
+    var piezas = study.piezas !== undefined ? study.piezas : c.piezas;
+    var ventas = study.ventas !== undefined ? study.ventas : c.ventas;
+    var cobrado = study.cobrado !== undefined ? study.cobrado : c.cobrado;
+    var saldo = study.saldo !== undefined ? study.saldo : c.saldo;
+    var utilidad = study.utilidad !== undefined ? study.utilidad : c.utilidad;
+    var margenPct = study.margenPct !== undefined && study.margenPct !== null ? study.margenPct : null;
+    var ticket = study.ticketPromedio !== undefined ? study.ticketPromedio : c.ticketPromedio;
+    var pctCobrado = study.pctCobrado !== undefined ? study.pctCobrado : c.pctCobrado;
+    var estadoCobro = study.estadoCobro || c.estadoCobro || '';
+    var primeraCompra = study.primeraCompra || c.primeraCompra || '';
+    var ultimaCompra = study.ultimaCompra || c.ultimaCompra || '';
+    var diasDesdeUltima = study.diasDesdeUltima !== undefined ? study.diasDesdeUltima : c.diasDesdeUltima;
+    var diasComoCliente = study.diasComoCliente;
+    var frecuencia = study.frecuenciaDias !== undefined ? study.frecuenciaDias : c.frecuenciaDias;
+    var productoFav = study.productoFavorito || c.productoFavorito || '';
+    var metodoFav = study.metodoFavorito || c.metodoFavorito || '';
+    var resumen = study.resumen || c.resumen || '';
+    var recomendacion = study.recomendacion || c.recomendacion || '';
+    var alertas = study.alertas || [];
+    var productos = study.productos || [];
+    var metodos = study.metodos || [];
+
+    var ubicacion = [ciudad, estadoGeo].filter(Boolean).join(', ') || 'Sin ubicación';
+    var ultimaTxt = ultimaCompra
+      ? App.dateLong(ultimaCompra) + (diasDesdeUltima !== null && diasDesdeUltima !== undefined ? ' · hace ' + diasDesdeUltima + ' d' : '')
       : 'Sin compras';
-    var body =
-      '<div class="flex wrap" style="gap:14px">' +
-        '<div class="stat-mini"><span class="k">Segmento</span><span class="v">' + App.badge(c.segmento, custSegmentVariant(c.segmento), custSegmentIcon(c.segmento)) + '</span></div>' +
-        '<div class="stat-mini"><span class="k">Salud</span><span class="v">' + c.score + '%</span></div>' +
-        '<div class="stat-mini"><span class="k">Pedidos</span><span class="v">' + c.pedidos + '</span></div>' +
-        '<div class="stat-mini"><span class="k">Ventas</span><span class="v">' + App.money(c.ventas) + '</span></div>' +
-        '<div class="stat-mini"><span class="k">Saldo</span><span class="v">' + App.money(c.saldo) + '</span></div>' +
+    var primeraTxt = primeraCompra
+      ? App.dateLong(primeraCompra) + (diasComoCliente !== null && diasComoCliente !== undefined ? ' · ' + diasComoCliente + ' d como cliente' : '')
+      : '—';
+    var frecuenciaTxt = frecuencia ? 'cada ' + frecuencia + ' días' : '—';
+    var riskBadge = /alto/i.test(riesgo) ? 'danger' : (/medio/i.test(riesgo) ? 'warn' : (/bajo/i.test(riesgo) ? 'success' : 'neutral'));
+
+    var hero = '<div class="cust-modal-head">' +
+      '<div class="flex wrap" style="gap:7px;align-items:center">' +
+        App.badge(segmento, custSegmentVariant(segmento), custSegmentIcon(segmento)) +
+        '<span class="score ' + App.scoreClass(score) + '" title="Salud del cliente">Salud ' + score + '%</span>' +
+        '<span class="badge neutral">' + App.esc(owner || 'Sin responsable') + '</span>' +
+        '<span class="badge neutral">' + App.esc(ubicacion) + '</span>' +
+        '<span class="badge ' + riskBadge + '">Riesgo ' + App.esc(riesgo) + '</span>' +
       '</div>' +
-      '<div class="banner info">' + App.icon('auto_awesome') +
-        '<div><div class="xs strong">Siguiente mejor acción sugerida</div>' +
-        '<div class="small" style="margin-top:3px">' + App.esc(c.recomendacion || 'Sin recomendación') + '</div></div></div>' +
-      (c.resumen ? '<div class="small muted" style="line-height:1.55">' + App.esc(c.resumen) + '</div>' : '') +
-      '<div class="list-row"><span class="muted small grow">Contacto</span><span class="small">' + App.esc(c.contacto || '—') + '</span></div>' +
-      (c.telefono ? '<div class="list-row"><span class="muted small grow">Teléfono</span><span class="small">' + App.esc(c.telefono) + '</span></div>' : '') +
-      '<div class="list-row"><span class="muted small grow">Responsable</span><span class="small">' + App.esc(c.owner || '—') + '</span></div>' +
-      '<div class="list-row"><span class="muted small grow">Ubicación</span><span class="small">' + App.esc([c.ciudad, c.estado].filter(Boolean).join(', ') || '—') + '</span></div>' +
-      '<div class="list-row"><span class="muted small grow">Última compra</span><span class="small">' + App.esc(lastPurchase) + '</span></div>' +
-      '<div class="list-row"><span class="muted small grow">Producto favorito</span><span class="small">' + App.esc(c.productoFavorito || '—') + '</span></div>' +
-      '<div class="list-row"><span class="muted small grow">Estado de cobro</span><span class="small">' + App.esc(c.estadoCobro || '—') + '</span></div>' +
-      '<form id="cust-form" class="flex-col" style="gap:12px">' +
+      (resumen ? '<div class="small muted" style="margin-top:8px;line-height:1.5">' + App.esc(resumen) + '</div>' : '') +
+    '</div>';
+
+    function kpi(k, v, f) {
+      return '<div class="cust-kpi"><span class="k">' + k + '</span><span class="v">' + v + '</span><span class="f">' + App.esc(f || '') + '</span></div>';
+    }
+    var kpis = '<div class="cust-modal-kpis">' +
+      kpi('Ventas totales', App.moneyExact(ventas || 0), pedidos + ' pedido' + (pedidos === 1 ? '' : 's') + ' · ' + piezas + ' piezas') +
+      kpi('Cobrado', App.moneyExact(cobrado || 0), App.pct(pctCobrado || 0, 1) + ' del total') +
+      kpi('Saldo por cobrar', App.moneyExact(saldo || 0), estadoCobro) +
+      kpi('Ticket promedio', App.moneyExact(ticket || 0), 'por pedido') +
+      kpi('Utilidad est.', App.moneyExact(utilidad || 0), margenPct !== null ? App.pct(margenPct, 1) + ' margen' : '') +
+      kpi('Salud del cliente', score + '%', 'Riesgo ' + riesgo) +
+    '</div>';
+
+    var recHtml = '<div class="banner info" style="margin-top:12px">' + App.icon('auto_awesome') +
+      '<div><div class="xs strong">Siguiente mejor acción sugerida</div>' +
+      '<div class="small" style="margin-top:3px">' + App.esc(recomendacion || 'Sin recomendación') + '</div></div></div>';
+
+    var alertsHtml = '';
+    if (alertas.length) {
+      alertsHtml = '<div class="cust-alerts">' + alertas.map(function (al) {
+        return '<div class="cust-alert">' + App.icon('warning') + '<span>' + App.esc(al) + '</span></div>';
+      }).join('') + '</div>';
+    }
+
+    var datosSection = '<div class="cust-modal-section">' +
+      '<h4 class="cust-modal-title">' + App.icon('person') + ' Datos del cliente</h4>' +
+      '<div class="cust-info-grid">' +
+        custInfoHtml('Contacto', contacto) +
+        custInfoHtml('Teléfono', telefono) +
+        custInfoHtml('Correo', email) +
+        custInfoHtml('Responsable', owner) +
+        custInfoHtml('Ubicación', ubicacion) +
+        custInfoHtml('Tipo', tipo === 'persona' ? 'Persona' : (tipo || 'Empresa')) +
+        custInfoHtml('Cliente desde', primeraTxt) +
+        custInfoHtml('Última compra', ultimaTxt) +
+        custInfoHtml('Frecuencia de compra', frecuenciaTxt) +
+        custInfoHtml('Producto favorito', productoFav) +
+        custInfoHtml('Método de pago favorito', metodoFav) +
+        custInfoHtml('Estado de cobro', estadoCobro) +
+      '</div>' + alertsHtml +
+    '</div>';
+
+    var formSection = '<div class="cust-modal-section">' +
+      '<h4 class="cust-modal-title">' + App.icon('edit_note') + ' Gestión del cliente</h4>' +
+      '<form id="cust-form" class="flex-col" style="gap:10px">' +
         '<label class="field"><span>Etapa de gestión</span><select name="etapa"' + dis + '>' + stageOpts + '</select></label>' +
         '<label class="field"><span>Siguiente acción</span><input type="text" name="siguiente_accion" maxlength="400" placeholder="Ej. Llamar para ofrecer recompra" value="' + App.esc(c.siguiente_accion || '') + '"' + dis + '></label>' +
         '<label class="field"><span>Fecha de seguimiento</span><input type="date" name="fecha_seguimiento" value="' + App.esc(c.fecha_seguimiento || '') + '"' + dis + '></label>' +
-        '<label class="field"><span>Notas de gestión</span><textarea name="notas" maxlength="500" style="min-height:72px" placeholder="Contexto, acuerdos o próximos pasos"' + dis + '>' + App.esc(c.notas || '') + '</textarea></label>' +
-      '</form>';
-    var footer = editable
-      ? '<button class="btn btn-ghost" data-act="go-account" data-id="' + App.esc(c.id) + '">' + App.icon('domain') + 'Abrir cuenta 360°</button>' +
-        '<button class="btn btn-primary" data-act="cust-save" data-id="' + App.esc(c.id) + '">' + App.icon('save') + 'Guardar seguimiento</button>'
-      : '<button class="btn btn-ghost" data-act="close-drawer">Cerrar</button>' +
-        '<button class="btn btn-primary" data-act="go-account" data-id="' + App.esc(c.id) + '">' + App.icon('domain') + 'Abrir cuenta 360°</button>';
-    App.drawer({ title: c.nombre, body: body, footer: footer });
+        '<label class="field"><span>Notas de gestión</span><textarea name="notas" maxlength="500" style="min-height:76px" placeholder="Contexto, acuerdos o próximos pasos"' + dis + '>' + App.esc(c.notas || '') + '</textarea></label>' +
+      '</form>' +
+      (c.actualizado_at ? '<div class="xs muted" style="margin-top:10px">Última actualización: ' + App.esc(App.dateShort(c.actualizado_at) + ' ' + App.timeShort(c.actualizado_at)) + (c.actualizado_por ? ' · ' + App.esc(c.actualizado_por) : '') + '</div>' : '') +
+    '</div>';
+
+    var mixHtml = '';
+    if (productos.length || metodos.length) {
+      mixHtml = '<div class="cust-modal-grid" style="margin-top:12px">' +
+        (productos.length
+          ? '<div class="cust-modal-section"><h4 class="cust-modal-title">' + App.icon('inventory_2') + ' Productos comprados</h4><div class="cust-mini-list">' +
+              productos.slice(0, 6).map(function (p) {
+                return '<div class="cust-mini-row"><span>' + App.esc(p.nombre) + '</span><span class="mono muted">' + p.pedidos + ' ped. · ' + App.money(p.ventas) + '</span></div>';
+              }).join('') + '</div></div>'
+          : '') +
+        (metodos.length
+          ? '<div class="cust-modal-section"><h4 class="cust-modal-title">' + App.icon('payments') + ' Métodos de pago</h4><div class="cust-mini-list">' +
+              metodos.slice(0, 6).map(function (m) {
+                return '<div class="cust-mini-row"><span>' + App.esc(m.nombre) + '</span><span class="mono muted">' + m.pagos + ' pago' + (m.pagos === 1 ? '' : 's') + ' · ' + App.money(m.total) + '</span></div>';
+              }).join('') + '</div></div>'
+          : '') +
+      '</div>';
+    }
+
+    var ordersHtml = '<div class="cust-modal-section" style="margin-top:12px">' +
+      '<h4 class="cust-modal-title">' + App.icon('inventory_2') + ' Pedidos del cliente (' + orders.length + ')</h4>' +
+      (orders.length
+        ? '<div class="table-wrap"><table class="data cust-orders"><thead><tr><th>Pedido</th><th>Fecha</th><th>Producto</th><th class="right">Total</th><th class="right">Cobrado</th><th class="right">Saldo</th><th>Estado</th></tr></thead><tbody>' +
+            orders.map(function (o) {
+              var saldoO = Number(o.saldo) || 0;
+              return '<tr><td class="mono xs">' + App.esc(o.numero || o.id) + '</td>' +
+                '<td class="small nowrap">' + App.esc(App.dateShort(o.fecha)) + '</td>' +
+                '<td class="small">' + App.esc(o.producto || '—') + (o.detalle ? '<div class="xs muted">' + App.esc(o.detalle) + '</div>' : '') + '</td>' +
+                '<td class="right mono small">' + App.money(o.total) + '</td>' +
+                '<td class="right mono small">' + App.money(o.cobrado) + '</td>' +
+                '<td class="right mono small' + (saldoO > 0.005 ? ' strong' : '') + '">' + App.money(o.saldo) + '</td>' +
+                '<td class="small">' + App.esc(o.estado || '—') + (o.estadoProduccion ? '<div class="xs muted">' + App.esc(o.estadoProduccion) + '</div>' : '') + '</td></tr>';
+            }).join('') + '</tbody></table></div>'
+        : '<div class="small muted">Sin pedidos registrados todavía.</div>') +
+    '</div>';
+
+    var extras = [];
+    if (activities.length) {
+      extras.push('<div class="cust-modal-section"><h4 class="cust-modal-title">' + App.icon('history') + ' Actividad reciente</h4><div class="cust-activity">' +
+        activities.slice(0, 8).map(function (ac) {
+          var when = ac.soloFecha ? App.dateShort(ac.fecha) : (App.dateShort(ac.fecha) + ' ' + App.timeShort(ac.fecha));
+          return '<div class="cust-act"><span class="when">' + App.esc(when) + '</span><div class="grow"><div class="strong">' + App.esc(ac.titulo || '') + '</div>' +
+            (ac.detalle ? '<div class="xs muted">' + App.esc(ac.detalle) + '</div>' : '') + '</div></div>';
+        }).join('') + '</div></div>');
+    }
+    if (quotes.length) {
+      extras.push('<div class="cust-modal-section"><h4 class="cust-modal-title">' + App.icon('receipt_long') + ' Cotizaciones</h4><div class="cust-mini-list">' +
+        quotes.slice(0, 8).map(function (q) {
+          return '<div class="cust-mini-row"><span>' + App.esc(q.numero || q.id) + '</span><span class="mono muted">' + App.esc(q.estado || '') + ' · ' + App.money(q.total) + '</span></div>';
+        }).join('') + '</div></div>');
+    }
+    var extraHtml = extras.length
+      ? (extras.length > 1 ? '<div class="cust-modal-grid" style="margin-top:12px">' + extras.join('') + '</div>' : '<div style="margin-top:12px">' + extras[0] + '</div>')
+      : '';
+
+    return hero + kpis + recHtml +
+      '<div class="cust-modal-grid">' + datosSection + formSection + '</div>' +
+      mixHtml + ordersHtml + extraHtml;
+  }
+
+  function openCustomerModal(c, detail) {
+    var editable = App.can('edit');
+    var footer = '<button class="btn btn-ghost" data-act="close-modal">Cerrar</button>' +
+      '<button class="btn btn-ghost" data-act="cust-go-account" data-id="' + App.esc(c.id) + '">' + App.icon('domain') + 'Abrir cuenta 360°</button>' +
+      (editable ? '<button class="btn btn-primary" data-act="cust-save" data-id="' + App.esc(c.id) + '">' + App.icon('save') + 'Guardar seguimiento</button>' : '');
+    App.modal({ title: c.nombre, size: 'lg', body: custModalBody(c, detail), footer: footer });
+  }
+
+  App.on('cust-open', function (el) {
+    var id = el.getAttribute('data-id');
+    var c = custFindClient(id);
+    if (!c) return;
+    return App.api('accountDetail', { id: id }).then(function (detail) {
+      openCustomerModal(c, detail);
+    }).catch(function () {
+      openCustomerModal(c, null);
+    });
+  });
+
+  App.on('cust-go-account', function (el) {
+    var id = el.getAttribute('data-id');
+    App.closeModal();
+    App.go('account', id);
   });
 
   App.on('cust-save', function (el) {
@@ -13044,7 +13236,7 @@ var qrcode = function() {
       fecha_seguimiento: values.fecha_seguimiento,
       notas: values.notas
     }).then(function () {
-      App.closeDrawer();
+      App.closeModal();
       App.toast(client ? 'Seguimiento guardado para ' + client.nombre : 'Seguimiento guardado', 'ok');
       App.render();
     }).catch(function (err) {
