@@ -556,6 +556,9 @@ const METHOD_RULES = {
 
   convertProspect: ['pipeline', 'edit'],
   loseProspect: ['pipeline', 'edit'],
+  customersPipelineData: ['pipeline'],
+  moveCustomerPipeline: ['pipeline', 'edit'],
+  updateCustomerPipeline: ['pipeline', 'edit'],
 
   metaData: { any: ['integrations', 'chats', 'pipeline'] },
   metaSaveConfig: { any: ['integrations', 'settings', 'edit'] },

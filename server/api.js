@@ -7075,6 +7075,198 @@ function pipelineToolDelete(args) {
   return { ok: true, eliminada: found.deal.id, cuenta: found.deal.cuenta, valor_total: saved.total };
 }
 
+/* --- Pipeline de clientes existentes ------------------------------- */
+
+const CUSTOMER_PIPELINE_KEY = 'customersPipeline';
+const CUSTOMER_PIPELINE_STAGES = [
+  { id: 'por_contactar', name: 'Por contactar', color: '#5DE6FF' },
+  { id: 'contactado', name: 'Contactado', color: '#7FB3FF' },
+  { id: 'en_conversacion', name: 'En conversación', color: '#FFC174' },
+  { id: 'cotizacion', name: 'Cotización enviada', color: '#C4B5FD' },
+  { id: 'ganado', name: 'Recompra ganada', color: '#56E5A9' },
+  { id: 'sin_interes', name: 'Sin interés', color: '#FFB4AB' }
+];
+
+function customerPipelineState() {
+  const saved = readStateSection(CUSTOMER_PIPELINE_KEY);
+  const clients = saved && saved.clients && typeof saved.clients === 'object' && !Array.isArray(saved.clients)
+    ? saved.clients : {};
+  return { clients };
+}
+
+function customerPipelineStateSave(state) {
+  writeStateSection(CUSTOMER_PIPELINE_KEY, { clients: state.clients || {}, updated_at: nowIso() });
+}
+
+function customerPipelineStageFind(value) {
+  const key = normKey(value);
+  if (!key) return null;
+  return CUSTOMER_PIPELINE_STAGES.find((s) => normKey(s.id) === key)
+    || CUSTOMER_PIPELINE_STAGES.find((s) => normKey(s.name) === key)
+    || null;
+}
+
+function customerPriority(study) {
+  let value = num(study.score);
+  if (study.segmento === 'En pausa') value += 25;
+  else if (study.segmento === 'VIP') value += 15;
+  else if (study.segmento === 'Recurrente') value += 10;
+  else if (study.segmento === 'Sin compras') value = Math.max(value, 20);
+  if (study.saldo > 0.005 || study.saldo < -0.005) value += 10;
+  return Math.max(0, Math.min(100, Math.round(value)));
+}
+
+function customerPipelineAccount(id) {
+  const row = db.prepare('SELECT * FROM accounts WHERE id = ?').get(String(id || ''));
+  if (!row) throw new Error('Cuenta no encontrada');
+  if (Boolean(row.is_demo) !== !realMode()) {
+    throw new Error('Cuenta pertenece al otro entorno (' + (row.is_demo ? 'simulación' : 'real') + ')');
+  }
+  return row;
+}
+
+function customersPipelineData() {
+  const portfolio = accountsStudyData();
+  const { clients: savedClients } = customerPipelineState();
+  const stageMap = {};
+  const stages = CUSTOMER_PIPELINE_STAGES.map((stage) => {
+    const row = { id: stage.id, name: stage.name, color: stage.color, clients: [], count: 0, ventas: 0, saldo: 0 };
+    stageMap[stage.id] = row;
+    return row;
+  });
+  const totals = {
+    clientes: 0, conCompras: 0, sinCompras: 0, pedidos: 0, ventas: 0, cobrado: 0, saldo: 0,
+    enPausa: 0, conSaldo: 0, enSeguimiento: 0, porContactar: 0
+  };
+  portfolio.rows.forEach(({ account, study }) => {
+    const saved = savedClients[account.id] && typeof savedClients[account.id] === 'object' ? savedClients[account.id] : {};
+    const stage = customerPipelineStageFind(saved.etapa) || CUSTOMER_PIPELINE_STAGES[0];
+    const enSeguimiento = stage.id !== 'por_contactar' ||
+      Boolean(saved.siguiente_accion || saved.fecha_seguimiento || saved.notas);
+    const client = {
+      id: account.id,
+      nombre: account.nombre,
+      contacto: account.contacto || '',
+      telefono: account.telefono || '',
+      email: account.email || '',
+      ciudad: account.ciudad || '',
+      estado: account.estado || '',
+      owner: account.owner || '',
+      tipo: account.tipo || '',
+      segmento: study.segmento,
+      score: study.score,
+      prioridad: customerPriority(study),
+      riesgo: study.riesgo,
+      pedidos: study.pedidos,
+      piezas: study.piezas,
+      ventas: study.ventas,
+      cobrado: study.cobrado,
+      saldo: study.saldo,
+      utilidad: study.utilidad,
+      ticketPromedio: study.ticketPromedio,
+      pctCobrado: study.pctCobrado,
+      estadoCobro: study.estadoCobro,
+      primeraCompra: study.primeraCompra,
+      ultimaCompra: study.ultimaCompra,
+      diasDesdeUltima: study.diasDesdeUltima,
+      frecuenciaDias: study.frecuenciaDias,
+      enPausa: study.enPausa,
+      productoFavorito: study.productoFavorito,
+      metodoFavorito: study.metodoFavorito,
+      recomendacion: study.recomendacion,
+      resumen: study.resumen,
+      etapa: stage.id,
+      etapaNombre: stage.name,
+      enSeguimiento,
+      siguiente_accion: String(saved.siguiente_accion || ''),
+      fecha_seguimiento: String(saved.fecha_seguimiento || ''),
+      notas: String(saved.notas || ''),
+      actualizado_at: String(saved.actualizado_at || ''),
+      actualizado_por: String(saved.actualizado_por || '')
+    };
+    const bucket = stageMap[stage.id];
+    bucket.clients.push(client);
+    bucket.count += 1;
+    bucket.ventas = round2(bucket.ventas + client.ventas);
+    bucket.saldo = round2(bucket.saldo + client.saldo);
+    totals.clientes += 1;
+    if (client.pedidos > 0) totals.conCompras += 1; else totals.sinCompras += 1;
+    totals.pedidos += client.pedidos;
+    totals.ventas = round2(totals.ventas + client.ventas);
+    totals.cobrado = round2(totals.cobrado + client.cobrado);
+    totals.saldo = round2(totals.saldo + client.saldo);
+    if (client.enPausa) totals.enPausa += 1;
+    if (client.saldo > 0.005) totals.conSaldo += 1;
+    if (enSeguimiento) totals.enSeguimiento += 1;
+  });
+  stages.forEach((stage) => {
+    stage.clients.sort((a, b) => b.prioridad - a.prioridad || b.ventas - a.ventas || a.nombre.localeCompare(b.nombre));
+  });
+  totals.porContactar = totals.clientes - totals.enSeguimiento;
+  return { ok: true, fechaCorte: portfolio.fechaCorte, stages, totals, segments: portfolio.segments };
+}
+
+function moveCustomerPipeline(payload, session) {
+  const p = payload || {};
+  const account = customerPipelineAccount(p.accountId || p.id);
+  const target = customerPipelineStageFind(p.etapa);
+  if (!target) throw new Error('Etapa no válida para el pipeline de clientes');
+  const state = customerPipelineState();
+  const prev = state.clients[account.id] && typeof state.clients[account.id] === 'object' ? state.clients[account.id] : {};
+  const before = customerPipelineStageFind(prev.etapa) || CUSTOMER_PIPELINE_STAGES[0];
+  state.clients[account.id] = Object.assign({}, prev, {
+    etapa: target.id,
+    updated_at: nowIso(),
+    updated_by: session && session.user ? (session.user.nombre || session.user.usuario || '') : ''
+  });
+  customerPipelineStateSave(state);
+  if (before.id !== target.id) {
+    ops.logAudit(session && session.user, 'mover', 'cliente_pipeline', account.id,
+      `${account.nombre}: ${before.name} → ${target.name}`);
+  }
+  return { ok: true, accountId: account.id, etapa: target.id, etapaNombre: target.name };
+}
+
+function updateCustomerPipeline(payload, session) {
+  const p = payload || {};
+  const account = customerPipelineAccount(p.accountId || p.id);
+  const state = customerPipelineState();
+  const prev = state.clients[account.id] && typeof state.clients[account.id] === 'object' ? state.clients[account.id] : {};
+  const prevStage = customerPipelineStageFind(prev.etapa) || CUSTOMER_PIPELINE_STAGES[0];
+  let targetStage = prevStage;
+  if (p.etapa !== undefined && p.etapa !== null && p.etapa !== '') {
+    targetStage = customerPipelineStageFind(p.etapa);
+    if (!targetStage) throw new Error('Etapa no válida para el pipeline de clientes');
+  }
+  const next = Object.assign({}, prev, {
+    etapa: targetStage.id,
+    siguiente_accion: p.siguiente_accion !== undefined ? text(p.siguiente_accion, 400) : String(prev.siguiente_accion || ''),
+    fecha_seguimiento: p.fecha_seguimiento !== undefined ? dateOnly(p.fecha_seguimiento) : String(prev.fecha_seguimiento || ''),
+    notas: p.notas !== undefined ? text(p.notas, 500) : String(prev.notas || ''),
+    updated_at: nowIso(),
+    updated_by: session && session.user ? (session.user.nombre || session.user.usuario || '') : ''
+  });
+  state.clients[account.id] = next;
+  customerPipelineStateSave(state);
+  const changes = [];
+  if (prevStage.id !== targetStage.id) changes.push(`etapa ${prevStage.name} → ${targetStage.name}`);
+  if (next.siguiente_accion !== String(prev.siguiente_accion || '')) changes.push('siguiente acción');
+  if (next.fecha_seguimiento !== String(prev.fecha_seguimiento || '')) changes.push('fecha de seguimiento');
+  if (next.notas !== String(prev.notas || '')) changes.push('notas');
+  ops.logAudit(session && session.user, 'editar', 'cliente_pipeline', account.id,
+    `${account.nombre}: ${changes.join(', ') || 'sin cambios'}`);
+  return {
+    ok: true,
+    accountId: account.id,
+    etapa: targetStage.id,
+    etapaNombre: targetStage.name,
+    siguiente_accion: next.siguiente_accion,
+    fecha_seguimiento: next.fecha_seguimiento,
+    notas: next.notas,
+    actualizado_at: next.updated_at
+  };
+}
+
 /* --- Cuentas 360° -------------------------------------------------- */
 
 function accountFind(args) {
@@ -9230,6 +9422,9 @@ module.exports = {
   resetPassword,
   convertProspect,
   loseProspect,
+  customersPipelineData,
+  moveCustomerPipeline,
+  updateCustomerPipeline,
   metaData: metaDataRpc,
   metaSaveConfig,
   metaSendTemplate,

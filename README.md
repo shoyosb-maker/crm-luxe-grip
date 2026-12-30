@@ -104,6 +104,8 @@ Todas las llamadas son `POST /api/rpc/<método>` con JSON en el cuerpo y respond
 | `changePassword` | Cualquier usuario cambia su propia contraseña (pide la actual). |
 | `assignableUsers` | Usuarios activos para asignar cuentas y ventas. |
 | `updateAccountOwner` | Cambia el comercial asignado a una cuenta. |
+| `customersPipelineData` | Pipeline de clientes existentes: cartera con pedidos, abonos, segmento, salud, prioridad y gestión guardada. |
+| `moveCustomerPipeline`, `updateCustomerPipeline` | Mueve un cliente entre etapas del pipeline de clientes y guarda siguiente acción, fecha de seguimiento y notas. |
 | `realDashboardData` | Centro de mando calculado con pedidos, cotizaciones y pipeline reales. |
 | `realTeamData`, `realMemberProfile` | Equipo y perfiles calculados desde Usuarios y ventas reales. |
 | `realAudienceData` | Audiencias para exportar construidas con cuentas y envíos reales. |
@@ -665,6 +667,17 @@ En el CRM, los clientes aparecen en **Cuentas 360°** con sus ventas, cobros, sa
 La ficha del cliente incluye el **Estudio de la cuenta**: ticket promedio, piezas, última compra, antigüedad, frecuencia, porcentaje cobrado, margen bruto, método de pago y producto favoritos, mezcla de productos y métodos de pago, alertas y una recomendación calculada con su historial. La **salud (0-100)** combina recencia, frecuencia, valor y porcentaje cobrado; el riesgo resulta de esa salud (bajo, medio, alto o sin historial). La actividad muestra los pedidos, abonos y envíos a fabricar del cliente.
 
 Todo se recalcula en cada consulta (`accountsStudy` y `accountDetail`), así que los clientes y pedidos que se registren desde el CRM aparecen y actualizan su estudio automáticamente.
+
+### Pipeline de clientes existentes
+
+**Pipeline** tiene dos pestañas: **Oportunidades** (el tablero de prospectos que entran por Meta/WhatsApp/Instagram o se crean a mano) y **Clientes existentes** (la cartera para seguimiento, recompra y reactivación).
+
+- Los clientes entran solos desde la cartera del entorno activo (reales en modo real; de prueba en simulación), con sus pedidos, abonos, saldo, segmento, salud y recomendación calculados por el estudio de Cuentas 360°.
+- Etapas de gestión: **Por contactar** (inicial), **Contactado**, **En conversación**, **Cotización enviada**, **Recompra ganada** y **Sin interés**.
+- Cada tarjeta muestra segmento, salud, ventas, saldo, última compra, siguiente acción, fecha de seguimiento y responsable. Se arrastra entre etapas o se abre la ficha para guardar etapa, siguiente acción, fecha de seguimiento y notas.
+- Filtros por segmento (VIP, Recurrente, Nuevo, Activo, En pausa, Sin compras), búsqueda por nombre/contacto/teléfono y orden por prioridad de gestión, ventas, saldo, última compra o nombre. La fecha de seguimiento vencida se marca en rojo.
+- La gestión vive en `app_state` (`customersPipeline`, aislada por cuenta y entorno); el cálculo de la cartera se recalcula en cada consulta con `customersPipelineData`. Editar requiere permiso de Pipeline + Crear y editar.
+- La tarjeta y la ficha abren **Cuentas 360°** para revisar el detalle completo del cliente.
 
 ### Equipo y metas, ubicaciones de clientes y análisis IA
 
