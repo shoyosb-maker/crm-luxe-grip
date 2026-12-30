@@ -674,8 +674,9 @@ Todo se recalcula en cada consulta (`accountsStudy` y `accountDetail`), así que
 
 - Los clientes entran solos desde la cartera del entorno activo (reales en modo real; de prueba en simulación), con sus pedidos, abonos, saldo, segmento, salud y recomendación calculados por el estudio de Cuentas 360°.
 - Etapas de gestión: **Por contactar** (inicial), **Contactado**, **En conversación**, **Cotización enviada**, **Recompra ganada** y **Sin interés**.
-- Cada tarjeta muestra segmento, salud, ventas, saldo, última compra, siguiente acción, fecha de seguimiento y responsable. Se arrastra entre etapas o se abre la ficha para guardar etapa, siguiente acción, fecha de seguimiento y notas.
-- Filtros por segmento (VIP, Recurrente, Nuevo, Activo, En pausa, Sin compras), búsqueda por nombre/contacto/teléfono y orden por prioridad de gestión, ventas, saldo, última compra o nombre. La fecha de seguimiento vencida se marca en rojo.
+- Vista de gestión: arriba hay un embudo compacto con las seis etapas (conteo de clientes, ventas y saldo) y abajo la lista de la etapa seleccionada, que por defecto es **Por contactar** (la cola de trabajo).
+- Cada fila de la lista muestra cliente, segmento, salud, ventas, saldo, última compra, siguiente acción/fecha de seguimiento y responsable. Al hacer clic en un cliente se abre su ficha para cambiar la etapa, guardar la siguiente acción, la fecha de seguimiento y las notas.
+- Filtros por segmento dentro de la etapa seleccionada, búsqueda por nombre/contacto/teléfono y orden por prioridad de gestión, ventas, saldo, última compra o nombre. La fecha de seguimiento vencida se marca en rojo.
 - La gestión vive en `app_state` (`customersPipeline`, aislada por cuenta y entorno); el cálculo de la cartera se recalcula en cada consulta con `customersPipelineData`. Editar requiere permiso de Pipeline + Crear y editar.
 - La tarjeta y la ficha abren **Cuentas 360°** para revisar el detalle completo del cliente.
 
