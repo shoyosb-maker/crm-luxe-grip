@@ -803,6 +803,34 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
 .mail-editor { background: var(--low); border: 1px solid var(--outline-variant); border-radius: var(--radius-lg); padding: 18px; }
 .mail-editor .mail-head { border-bottom: 1px solid var(--outline-variant); padding-bottom: 12px; margin-bottom: 14px; }
 
+/* Compositor de correo: varios destinatarios y adjuntos */
+.compose-section { background: var(--low); border: 1px solid var(--outline-variant); border-radius: var(--radius-md); padding: 12px 14px; }
+.compose-chips { display: flex; flex-wrap: wrap; gap: 6px; min-height: 24px; }
+.compose-chip { display: inline-flex; align-items: center; gap: 6px; background: var(--high); border: 1px solid var(--outline-variant); border-radius: 999px; padding: 4px 5px 4px 10px; font-size: 11.5px; max-width: 100%; }
+.compose-chip .compose-chip-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
+.compose-chip .xs { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.compose-chip button { border: 0; background: transparent; color: var(--on-variant); cursor: pointer; display: grid; place-items: center; padding: 2px; border-radius: 50%; }
+.compose-chip button:hover { background: rgba(255, 255, 255, .1); color: var(--on-surface); }
+.compose-chip button .ms { font-size: 14px; }
+.compose-clients-head { margin-top: 10px; }
+.compose-contact-suggest { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.compose-clients { max-height: 150px; overflow-y: auto; border: 1px solid var(--outline-variant); border-radius: var(--radius); background: var(--lowest); padding: 4px; margin-top: 6px; }
+.compose-client { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; border: 0; background: transparent; color: var(--on-surface); padding: 6px 8px; border-radius: 10px; cursor: pointer; }
+.compose-client:hover { background: var(--container); }
+.compose-client.on { background: rgba(var(--primary-rgb), .08); }
+.compose-client.disabled { opacity: .55; cursor: default; }
+.compose-client.disabled:hover { background: transparent; }
+.compose-client > .ms { font-size: 18px; color: var(--on-variant); flex: none; }
+.compose-client.on > .ms { color: var(--primary); }
+.compose-client .grow { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.compose-client .strong, .compose-client .xs { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.compose-attachments { display: flex; flex-direction: column; gap: 6px; }
+.compose-attach { display: flex; align-items: center; gap: 8px; background: var(--lowest); border: 1px solid var(--outline-variant); border-radius: var(--radius); padding: 5px 8px; }
+.compose-attach img { width: 34px; height: 34px; object-fit: cover; border-radius: 6px; flex: none; }
+.compose-attach > .ms { font-size: 22px; color: var(--primary); flex: none; }
+.compose-attach .btn-icon { width: 26px; height: 26px; padding: 0; flex: none; }
+.compose-attach .btn-icon .ms { font-size: 15px; }
+
 /* Drawer / modal */
 .scrim { position: fixed; inset: 0; background: rgba(5, 7, 10, .5); -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%); z-index: 60; opacity: 0; transition: opacity .26s ease; }
 .scrim.show { opacity: 1; }
@@ -3988,6 +4016,7 @@ var SERVER_METHODS = {
   setOperationMode: 1, createAccount: 1, updateAccountLocation: 1, accountDetail: 1, accountsStudy: 1,
   aiConfig: 1, aiAgent: 1, aiTest: 1, aiSaveConfig: 1,
   emailData: 1, emailConfig: 1, emailSaveConfig: 1, emailTest: 1, emailSend: 1, emailDraft: 1,
+  emailBulkDraft: 1, emailBulkQueue: 1,
   inboxData: 1, saveDraft: 1, sendDraft: 1, discardDraft: 1, approveAllDrafts: 1, processEmailQueue: 1,
   usersData: 1, createUser: 1, updateUser: 1, deleteUser: 1, resetUserPassword: 1, changePassword: 1,
   userTheme: 1, saveUserTheme: 1, saveUserAvatar: 1
@@ -4364,11 +4393,11 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
     accept: ATTACH_ACCEPT,
 
     /** Abre el selector de archivos y devuelve la lista elegida. */
-    pick: function (multiple) {
+    pick: function (multiple, accept) {
       return new Promise(function (resolve) {
         var input = document.createElement('input');
         input.type = 'file';
-        input.accept = ATTACH_ACCEPT;
+        input.accept = accept || ATTACH_ACCEPT;
         if (multiple) input.multiple = true;
         input.style.position = 'fixed';
         input.style.left = '-9999px';
@@ -6111,6 +6140,13 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
           'Ajusta <b>Asunto</b>, <b>Tono</b> y <b>Cuerpo</b> si hace falta.',
           'Pulsa <b>Guardar</b> si lo vas a revisar después, o <b>Enviar / Simular envío</b> para procesarlo.',
           'Si no aplica, pulsa <b>Descartar</b>.'
+        ] },
+        { type: 'steps', title: 'Redactar a varios clientes o con adjuntos', items: [
+          'Pulsa <b>Redactar</b> para abrir el compositor.',
+          'Elige destinatarios: escribe correos específicos (separa varios con coma) o selecciona clientes de la cartera con el buscador. Los clientes sin correo aparecen deshabilitados: cárgalo en <b>Cuentas 360°</b> para poder seleccionarlos.',
+          'Escribe el asunto y el mensaje. Usa <code>{{contacto}}</code> y <code>{{cliente}}</code> para personalizar cada correo; el CRM los reemplaza por destinatario.',
+          'Pulsa <b>Adjuntar archivos o imágenes</b> para agregar promociones, avisos o recordatorios (imágenes, PDF, Word, Excel, PowerPoint, ZIP o texto; hasta 12 MB por archivo y 20 MB en total).',
+          'Guarda como borrador o pulsa <b>Enviar correo</b>. Con varios destinatarios cada cliente recibe un correo individual, se procesa por lotes con barra de progreso y lo que exceda la cuota diaria queda en cola.'
         ] },
         { type: 'terms', title: 'Estados de un correo', items: [
           ['Borrador IA', 'Redactado, esperando tu revisión.'],
@@ -14268,51 +14304,287 @@ var qrcode = function() {
 
   /* ---------------------- Redactar correo --------------------------- */
 
-  var compose = { accountId: '', cuenta: '', contactos: [] };
+  var compose = { accountId: '', cuenta: '', contacts: [], recipients: [], attachments: [], clients: [], guideReady: false, clientQuery: '', loadingClients: true };
+  var COMPOSE_ACCEPT = 'image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.txt,.csv,.tsv,.json,.md,.log,.xml,.html';
+  var COMPOSE_ATTACH_MAX = 20 * 1024 * 1024;
+
+  function composeEmailValid(value) {
+    return /^[^\s@,;<>()[\]\\:"]+@[^\s@,;<>()[\]\\:"]+\.[A-Za-z]{2,}$/.test(String(value || '').trim());
+  }
+  function composeSize(bytes) {
+    var n = Number(bytes) || 0;
+    if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
+    if (n >= 1024) return Math.round(n / 1024) + ' KB';
+    return n + ' B';
+  }
+  function composeNorm(value) {
+    var s = String(value === undefined || value === null ? '' : value).toLowerCase();
+    try { return s.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); } catch (e) { return s; }
+  }
+  function composeHas(email) {
+    var key = String(email || '').trim().toLowerCase();
+    for (var i = 0; i < compose.recipients.length; i++) {
+      if (compose.recipients[i].email.toLowerCase() === key) return true;
+    }
+    return false;
+  }
+  function composeAdd(r) {
+    var email = String((r && r.email) || '').trim().toLowerCase();
+    if (!composeEmailValid(email) || composeHas(email)) return false;
+    compose.recipients.push({
+      email: email,
+      contacto: String((r && (r.contacto || r.nombre)) || '').trim() || email,
+      cuenta: String((r && r.cuenta) || '').trim(),
+      accountId: String((r && (r.accountId || r.account_id)) || '')
+    });
+    return true;
+  }
+  function composeRemove(email) {
+    var key = String(email || '').trim().toLowerCase();
+    compose.recipients = compose.recipients.filter(function (r) { return r.email.toLowerCase() !== key; });
+  }
+  function composeFindClient(email) {
+    var key = String(email || '').trim().toLowerCase();
+    for (var i = 0; i < compose.clients.length; i++) {
+      if (String(compose.clients[i].email || '').toLowerCase() === key) return compose.clients[i];
+    }
+    return null;
+  }
+  function composePersonalize(value, r) {
+    var contacto = r.contacto && r.contacto.toLowerCase() !== r.email.toLowerCase() ? r.contacto : '';
+    var cuenta = r.cuenta || '';
+    var nombre = contacto || cuenta || 'cliente';
+    return String(value || '')
+      .replace(/\{\{\s*(contacto|nombre)\s*\}\}/gi, nombre)
+      .replace(/\{\{\s*(cliente|cuenta|empresa)\s*\}\}/gi, cuenta || contacto || 'cliente')
+      .replace(/\{\{\s*email\s*\}\}/gi, r.email);
+  }
+  function composeRefreshRecipients() {
+    renderComposeRecipients();
+    renderComposeClients();
+  }
+  function renderComposeRecipients() {
+    var host = document.getElementById('compose-selected');
+    if (host) {
+      host.innerHTML = compose.recipients.length
+        ? compose.recipients.map(function (r) {
+            return '<span class="compose-chip" title="' + App.esc(r.email) + '">' +
+              '<span class="compose-chip-name">' + App.esc(r.cuenta || r.contacto || r.email) + '</span>' +
+              '<span class="xs muted">' + App.esc(r.email) + '</span>' +
+              '<button type="button" data-act="compose-remove-recipient" data-email="' + App.esc(r.email) + '" aria-label="Quitar destinatario">' + App.icon('close') + '</button>' +
+            '</span>';
+          }).join('')
+        : '<div class="xs muted">Aún no has agregado destinatarios.</div>';
+    }
+    var count = document.getElementById('compose-count');
+    if (count) count.textContent = compose.recipients.length ? '· ' + compose.recipients.length + ' destinatario' + (compose.recipients.length === 1 ? '' : 's') : '';
+    var multi = document.getElementById('compose-multi-note');
+    if (multi) multi.style.display = compose.recipients.length > 1 ? '' : 'none';
+    var guia = document.getElementById('compose-guia');
+    if (guia) {
+      if (compose.recipients.length > 1) { guia.value = ''; guia.disabled = true; }
+      else if (compose.guideReady) guia.disabled = false;
+    }
+  }
+  function renderComposeClients() {
+    var host = document.getElementById('compose-clients');
+    if (!host) return;
+    var q = composeNorm(compose.clientQuery).trim();
+    var html = '';
+    if (compose.contacts.length) {
+      html += '<div class="compose-contact-suggest">' + compose.contacts.map(function (c) {
+        var email = String(c.email || '').trim();
+        if (!composeEmailValid(email)) return '';
+        var on = composeHas(email);
+        return '<button type="button" class="btn btn-ghost btn-sm" data-act="compose-toggle-contact" data-email="' + App.esc(email) + '" data-nombre="' + App.esc(c.nombre || '') + '">' +
+          App.icon(on ? 'check_circle' : 'person_add') + App.esc(c.nombre || email) + '</button>';
+      }).join('') + '</div>';
+    }
+    if (!compose.clients.length) {
+      html += '<div class="xs muted" style="padding:8px">' + (compose.loadingClients ? 'Cargando clientes…' : 'No hay clientes con correo registrado en la cartera.') + '</div>';
+      host.innerHTML = html;
+      return;
+    }
+    var list = compose.clients.filter(function (a) {
+      if (!q) return true;
+      return composeNorm([a.nombre, a.contacto, a.email, a.ciudad, a.estado].join(' ')).indexOf(q) !== -1;
+    });
+    var withEmail = compose.clients.filter(function (a) { return a.hasEmail; }).length;
+    html += '<div class="xs muted" style="padding:4px 8px">' + withEmail + ' de ' + compose.clients.length + ' clientes tienen correo registrado</div>';
+    if (!list.length) {
+      html += '<div class="xs muted" style="padding:8px">Sin clientes que coincidan con la búsqueda.</div>';
+    } else {
+      html += list.map(function (a) {
+        if (!a.hasEmail) {
+          return '<div class="compose-client disabled" title="Agrega el correo en Cuentas 360° para poder seleccionarlo">' +
+            '<span class="ms" aria-hidden="true">mail_off</span>' +
+            '<span class="grow"><span class="strong small">' + App.esc(a.nombre) + '</span>' +
+              '<span class="xs muted">Sin correo registrado · agrégalo en Cuentas 360°</span></span>' +
+          '</div>';
+        }
+        var on = composeHas(a.email);
+        return '<button type="button" class="compose-client' + (on ? ' on' : '') + '" data-act="compose-toggle-client" data-email="' + App.esc(a.email) + '">' +
+          '<span class="ms" aria-hidden="true">' + (on ? 'check_box' : 'check_box_outline_blank') + '</span>' +
+          '<span class="grow"><span class="strong small">' + App.esc(a.nombre) + '</span>' +
+            '<span class="xs muted">' + App.esc(a.email) + (a.contacto && a.contacto !== a.nombre ? ' · ' + App.esc(a.contacto) : '') + '</span></span>' +
+        '</button>';
+      }).join('');
+    }
+    host.innerHTML = html;
+  }
+  function renderComposeAttachments() {
+    var host = document.getElementById('compose-attachments');
+    var count = document.getElementById('compose-attach-count');
+    var total = 0;
+    compose.attachments.forEach(function (a) { total += Number(a.bytes) || 0; });
+    if (host) {
+      host.innerHTML = compose.attachments.length
+        ? compose.attachments.map(function (a) {
+            var icon = a.mime === 'application/pdf' ? 'picture_as_pdf' : (a.kind === 'imagen' ? 'image' : 'description');
+            return '<div class="compose-attach">' +
+              (a.kind === 'imagen' && a.inlineUrl ? '<img src="' + App.esc(a.inlineUrl) + '" alt="">' : '<span class="ms" aria-hidden="true">' + icon + '</span>') +
+              '<div class="grow" style="min-width:0"><div class="xs strong truncate">' + App.esc(a.nombre) + '</div>' +
+                '<div class="xs muted">' + App.esc(composeSize(a.bytes)) + '</div></div>' +
+              '<button type="button" class="btn btn-ghost btn-icon" data-act="compose-remove-attachment" data-id="' + App.esc(a.id) + '" aria-label="Quitar adjunto">' + App.icon('close') + '</button>' +
+            '</div>';
+          }).join('')
+        : '<div class="xs muted">Sin archivos adjuntos.</div>';
+    }
+    if (count) count.textContent = compose.attachments.length ? '· ' + compose.attachments.length + ' archivo' + (compose.attachments.length === 1 ? '' : 's') + ' · ' + composeSize(total) : '';
+  }
+  function composeAddEmailsFromInput() {
+    var input = document.getElementById('compose-email-input');
+    if (!input) return;
+    var raw = String(input.value || '').trim();
+    if (!raw) { App.toast('Escribe un correo para agregar.', 'err'); return; }
+    var parts = raw.split(/[,;\s]+/).map(function (x) { return x.trim(); }).filter(Boolean);
+    var bad = [];
+    var added = 0;
+    parts.forEach(function (p) {
+      if (!composeEmailValid(p)) { bad.push(p); return; }
+      if (composeAdd({ email: p, contacto: p })) added += 1;
+    });
+    if (bad.length) App.toast('Correo no válido: ' + bad.join(', '), 'err');
+    if (added) {
+      input.value = '';
+      composeRefreshRecipients();
+    }
+  }
+  function setComposeBulkProgress(html, canClose) {
+    var box = document.getElementById('compose-bulk-progress');
+    if (box) box.innerHTML = html;
+    var btn = document.getElementById('compose-bulk-close');
+    if (btn && canClose) btn.style.display = '';
+  }
+  function composeBulkProcess(ids, total) {
+    var acc = { sent: 0, errors: 0, queued: 0, detalle: [] };
+    function next() {
+      return App.api('processEmailQueue', { ids: ids }).then(function (sum) {
+        acc.sent += (sum.sent || 0) + (sum.simulated || 0);
+        acc.errors += (sum.errors || 0);
+        acc.detalle = acc.detalle.concat(sum.detalle || []);
+        var done = acc.sent + acc.errors;
+        setComposeBulkProgress('<div class="small">Enviando ' + done + ' de ' + total + ' correos…</div>' +
+          '<div class="progress thin" style="margin-top:10px"><span style="width:' + Math.round((done / total) * 100) + '%"></span></div>', false);
+        if (!sum.processed) { acc.queued = sum.pendientes || 0; return acc; }
+        if (!sum.pendientes) return acc;
+        return next();
+      });
+    }
+    return next();
+  }
+  function showComposeBulkResult(summary, total) {
+    var fails = (summary.detalle || []).filter(function (d) { return d.estado === 'error'; });
+    var html = '<div class="banner ' + (summary.errors ? 'warn' : 'good') + '">' + App.icon(summary.errors ? 'warning' : 'check_circle') +
+      '<div><strong>' + summary.sent + ' de ' + total + ' correo' + (total === 1 ? '' : 's') + ' enviado' + (summary.sent === 1 ? '' : 's') + '</strong>' +
+        (summary.errors ? '<div class="xs" style="margin-top:3px">' + summary.errors + ' con error</div>' : '') +
+        (summary.queued ? '<div class="xs" style="margin-top:3px">' + summary.queued + ' quedaron en cola por el límite diario.</div>' : '') +
+      '</div></div>';
+    if (fails.length) {
+      html += '<div class="flex-col" style="gap:4px;margin-top:10px">' + fails.slice(0, 8).map(function (f) {
+        return '<div class="xs"><span class="strong">' + App.esc(f.id || '') + '</span> ' + App.esc(f.error || '') + '</div>';
+      }).join('') + '</div>';
+    }
+    setComposeBulkProgress(html, true);
+  }
 
   /** Ventana para escribir un correo nuevo (Bandeja IA y Cuentas 360). */
   App.composeEmail = function (opts) {
     var o = opts || {};
+    var contactList = Array.isArray(o.contacts) ? o.contacts : (Array.isArray(o.contactos) ? o.contactos : []);
     compose = {
       accountId: o.accountId || '',
       cuenta: o.cuenta || '',
-      contactos: Array.isArray(o.contactos) ? o.contactos.filter(function (c) { return c && c.email; }) : []
+      contacts: contactList.filter(function (c) { return c && c.email; }),
+      recipients: [], attachments: [], clients: [], guideReady: false, clientQuery: '', loadingClients: true
     };
-    var emails = compose.contactos.map(function (c) { return c.email; });
-    var datalist = emails.length
-      ? '<datalist id="compose-emails">' + emails.map(function (e) { return '<option value="' + App.esc(e) + '"></option>'; }).join('') + '</datalist>'
-      : '';
-    var chips = compose.contactos.length
-      ? '<div class="flex wrap" style="gap:6px;margin-top:-4px">' + compose.contactos.slice(0, 6).map(function (c) {
-          return '<button type="button" class="btn btn-ghost btn-sm" data-act="compose-to" data-email="' + App.esc(c.email) + '">' +
-            App.icon('person') + App.esc(c.nombre || c.email) + '</button>';
-        }).join('') + '</div>'
-      : '';
+    if (o.para && composeEmailValid(o.para)) {
+      var first = compose.contacts.filter(function (c) { return String(c.email || '').toLowerCase() === String(o.para).toLowerCase(); })[0];
+      composeAdd({
+        email: o.para,
+        contacto: (first && first.nombre) || o.contacto || o.cuenta || o.para,
+        cuenta: o.cuenta || '',
+        accountId: o.accountId || ''
+      });
+    }
+    var note = o.note || 'El correo sale desde la cuenta configurada en Ajustes → Correo.';
 
     App.modal({
       title: o.title || 'Nuevo correo',
-      size: 'sm',
+      size: 'lg',
       body:
-        '<form id="compose-form" class="flex-col" style="gap:12px">' +
-          '<label class="field"><span>Para</span>' +
-            '<input type="text" name="para" list="compose-emails" placeholder="cliente@dominio.com" value="' +
-              App.esc(o.para || '') + '">' + datalist + '</label>' +
-          chips +
+        '<form id="compose-form" class="flex-col" style="gap:14px">' +
+          '<div class="compose-section">' +
+            '<div class="flex between wrap" style="gap:8px;margin-bottom:8px">' +
+              '<span class="strong small">Destinatarios <span class="xs muted" id="compose-count"></span></span>' +
+              '<span class="xs muted">Cada cliente recibe un correo individual</span>' +
+            '</div>' +
+            '<div class="compose-chips" id="compose-selected"></div>' +
+            '<div class="flex wrap" style="gap:8px;margin-top:8px">' +
+              '<input type="text" id="compose-email-input" placeholder="Correo específico (varios separados por coma)" autocomplete="off" style="flex:1;min-width:220px">' +
+              '<button type="button" class="btn btn-ghost btn-sm" data-act="compose-add-email">' + App.icon('add') + 'Agregar correo</button>' +
+            '</div>' +
+            '<div class="xs muted" id="compose-multi-note" style="display:none;margin-top:6px">Se enviará un correo individual a cada destinatario; no verán las direcciones de los demás.</div>' +
+            '<div class="flex between wrap compose-clients-head" style="gap:8px">' +
+              '<span class="xs muted strong">O selecciona clientes de tu cartera</span>' +
+              '<input type="search" id="compose-client-search" placeholder="Buscar cliente, contacto o correo…" style="max-width:280px">' +
+            '</div>' +
+            '<div class="compose-clients" id="compose-clients"></div>' +
+          '</div>' +
+          '<label class="field"><span>Asunto</span>' +
+            '<input type="text" name="asunto" maxlength="200" placeholder="Ej. Aviso de descuento, nuevos artículos o recordatorio" value="' + App.esc(o.asunto || '') + '"></label>' +
+          '<label class="field"><span>Mensaje</span>' +
+            '<textarea name="cuerpo" rows="7" placeholder="Escribe el mensaje para tus clientes…">' + App.esc(o.cuerpo || '') + '</textarea>' +
+            '<span class="xs muted">Personaliza con {{contacto}} (nombre del contacto) y {{cliente}} (nombre de la cuenta).</span></label>' +
+          '<div class="compose-section">' +
+            '<div class="flex between wrap" style="gap:8px;margin-bottom:6px">' +
+              '<span class="strong small">Archivos adjuntos <span class="xs muted" id="compose-attach-count"></span></span>' +
+              '<button type="button" class="btn btn-ghost btn-sm" data-act="compose-attach">' + App.icon('attach_file') + 'Adjuntar archivos o imágenes</button>' +
+            '</div>' +
+            '<div class="compose-attachments" id="compose-attachments"></div>' +
+            '<div class="xs muted" style="margin-top:6px">Imágenes, PDF, Word, Excel, PowerPoint, ZIP o texto. Máximo 12 MB por archivo · 20 MB en total.</div>' +
+          '</div>' +
           '<label class="field"><span>Copia (opcional)</span>' +
             '<input type="text" name="cc" placeholder="otra@dominio.com" value="' + App.esc(o.cc || '') + '"></label>' +
-          '<label class="field"><span>Asunto</span>' +
-            '<input type="text" name="asunto" value="' + App.esc(o.asunto || '') + '"></label>' +
-          '<label class="field"><span>Mensaje</span>' +
-            '<textarea name="cuerpo" rows="9">' + App.esc(o.cuerpo || '') + '</textarea></label>' +
           '<label class="field"><span>Adjuntar guía PDF (opcional)</span>' +
             '<select name="envio_id" id="compose-guia"><option value="">Sin adjunto</option></select></label>' +
-          '<div class="xs muted" id="compose-note">' +
-            App.esc(o.note || 'El correo sale desde la cuenta configurada en Ajustes → Correo.') + '</div>' +
+          '<div class="xs muted" id="compose-note">' + App.esc(note) + '</div>' +
         '</form>',
       footer: '<button class="btn btn-ghost" data-act="close-modal">Cancelar</button>' +
         '<button class="btn btn-ghost" data-act="compose-draft">' + App.icon('save') + 'Guardar borrador</button>' +
-        '<button class="btn btn-primary" data-act="compose-send">' + App.icon('send') + 'Enviar correo</button>'
+        '<button class="btn btn-primary" data-act="compose-send">' + App.icon('send') + 'Enviar correo</button>',
+      onMount: function () {
+        var search = document.getElementById('compose-client-search');
+        if (search) search.addEventListener('input', function () { compose.clientQuery = search.value || ''; renderComposeClients(); });
+        var emailInput = document.getElementById('compose-email-input');
+        if (emailInput) emailInput.addEventListener('keydown', function (ev) {
+          if (ev.key === 'Enter') { ev.preventDefault(); composeAddEmailsFromInput(); }
+        });
+      }
     });
+    renderComposeRecipients();
+    renderComposeClients();
+    renderComposeAttachments();
 
     // Envíos de la cuenta para poder adjuntar su guía.
     App.api('inventoryData').then(function (inv) {
@@ -14324,21 +14596,89 @@ var qrcode = function() {
       }).slice(0, 40);
       if (!envios.length) {
         select.disabled = true;
-        var note = document.getElementById('compose-note');
-        if (note) note.textContent = compose.cuenta
+        var noteEl = document.getElementById('compose-note');
+        if (noteEl) noteEl.textContent = compose.cuenta
           ? 'Esta cuenta no tiene envíos con guía: el correo saldrá sin adjunto.'
           : 'No hay envíos con guía para adjuntar.';
         return;
       }
+      compose.guideReady = true;
       select.innerHTML = '<option value="">Sin adjunto</option>' + envios.map(function (s) {
         return '<option value="' + App.esc(s.id) + '">' + App.esc((s.numero || '') + ' · ' + (s.guia || '')) + '</option>';
       }).join('');
+      if (compose.recipients.length > 1) select.disabled = true;
     }).catch(function () { /* sin inventario se puede enviar sin adjunto */ });
+
+    // Clientes de la cartera actual: con correo se pueden seleccionar; sin correo se muestran como aviso.
+    App.api('accountsList').then(function (list) {
+      compose.clients = (list || []).filter(function (a) { return a && a.nombre; })
+        .map(function (a) {
+          var email = String(a.email || '').trim().toLowerCase();
+          return {
+            id: a.id || '', nombre: a.nombre || '', contacto: a.contacto || '',
+            email: email, hasEmail: composeEmailValid(email),
+            ciudad: a.ciudad || '', estado: a.estado || '', owner: a.owner || ''
+          };
+        }).sort(function (a, b) {
+          if (a.hasEmail !== b.hasEmail) return a.hasEmail ? -1 : 1;
+          return a.nombre.localeCompare(b.nombre);
+        });
+      compose.loadingClients = false;
+      renderComposeClients();
+    }).catch(function () { compose.loadingClients = false; renderComposeClients(); });
   };
 
-  App.on('compose-to', function (el) {
-    var input = document.querySelector('#compose-form input[name="para"]');
-    if (input) input.value = el.getAttribute('data-email') || '';
+  App.on('compose-toggle-client', function (el) {
+    var email = el.getAttribute('data-email');
+    if (composeHas(email)) composeRemove(email);
+    else {
+      var a = composeFindClient(email);
+      if (a) composeAdd({ email: a.email, contacto: a.contacto || a.nombre, cuenta: a.nombre, accountId: a.id });
+    }
+    composeRefreshRecipients();
+  });
+
+  App.on('compose-toggle-contact', function (el) {
+    var email = el.getAttribute('data-email');
+    if (composeHas(email)) composeRemove(email);
+    else composeAdd({ email: email, contacto: el.getAttribute('data-nombre') || email, cuenta: compose.cuenta || '', accountId: compose.accountId || '' });
+    composeRefreshRecipients();
+  });
+
+  App.on('compose-remove-recipient', function (el) {
+    composeRemove(el.getAttribute('data-email'));
+    composeRefreshRecipients();
+  });
+
+  App.on('compose-add-email', function () { composeAddEmailsFromInput(); });
+
+  App.on('compose-attach', function (el) {
+    el.disabled = true;
+    return App.attachments.pick(true, COMPOSE_ACCEPT).then(function (files) {
+      if (!files.length) { el.disabled = false; return; }
+      var chain = Promise.resolve();
+      files.forEach(function (file) {
+        chain = chain.then(function () {
+          return App.attachments.upload(file, { scope: 'email' }).then(function (att) {
+            compose.attachments.push(att);
+            renderComposeAttachments();
+          }).catch(function (err) {
+            App.toast((file.name || 'Archivo') + ': ' + (err.message || String(err)), 'err');
+          });
+        });
+      });
+      return chain.then(function () { el.disabled = false; });
+    }).catch(function (err) {
+      el.disabled = false;
+      App.toast(err.message || String(err), 'err');
+    });
+  });
+
+  App.on('compose-remove-attachment', function (el) {
+    var id = el.getAttribute('data-id');
+    compose.attachments = compose.attachments.filter(function (a) { return a.id !== id; });
+    App.api('deleteAttachment', { id: id }).catch(function () {});
+    renderComposeAttachments();
   });
 
   App.on('compose-email', function () { App.composeEmail({}); });
@@ -14347,30 +14687,114 @@ var qrcode = function() {
     var form = document.getElementById('compose-form');
     if (!form) return;
     var values = App.formValues(form);
-    var para = String(values.para || '').trim();
-    if (!/^[^\s@,;]+@[^\s@,;]+\.[A-Za-z]{2,}$/.test(para)) {
-      return App.toast('Escribe un correo válido en "Para"', 'err');
-    }
-    if (!String(values.asunto || '').trim()) return App.toast('Falta el asunto', 'err');
-    if (!String(values.cuerpo || '').trim()) return App.toast('Falta el mensaje', 'err');
+    if (!compose.recipients.length) return App.toast('Selecciona al menos un cliente o escribe un correo.', 'err');
+    var asunto = String(values.asunto || '').trim();
+    if (!asunto) return App.toast('Falta el asunto', 'err');
+    var cuerpo = String(values.cuerpo || '').trim();
+    if (!cuerpo) return App.toast('Falta el mensaje', 'err');
+    var cc = String(values.cc || '').trim();
+    var envioId = values.envio_id || '';
+    var multi = compose.recipients.length > 1;
+    if (multi && envioId) return App.toast('La guía PDF solo se puede adjuntar cuando envías a un solo destinatario.', 'err');
+    var totalBytes = 0;
+    compose.attachments.forEach(function (a) { totalBytes += Number(a.bytes) || 0; });
+    if (totalBytes > COMPOSE_ATTACH_MAX) return App.toast('Los adjuntos superan los 20 MB permitidos por correo.', 'err');
 
-    var payload = {
-      para: para,
-      cc: String(values.cc || '').trim(),
-      asunto: String(values.asunto || '').trim(),
-      cuerpo: values.cuerpo,
-      cuenta: compose.cuenta,
-      accountId: compose.accountId,
-      envio_id: values.envio_id || '',
-      adjuntar_guia: Boolean(values.envio_id)
-    };
+    var recipients = compose.recipients.slice();
+    var attachmentIds = compose.attachments.map(function (a) { return a.id; });
+    var total = recipients.length;
     var dry = App.state.boot.settings.dry_run;
+    var q = App.state.boot.quota || {};
+    var available = Math.max(0, (q.cap || 0) - (q.used || 0));
+    var adjTxt = attachmentIds.length
+      ? ' con ' + attachmentIds.length + ' archivo' + (attachmentIds.length === 1 ? '' : 's') + ' adjunto' + (attachmentIds.length === 1 ? '' : 's')
+      : '';
+    var message = multi
+      ? 'Se enviará un correo individual a ' + total + ' destinatarios' + adjTxt + '. Consumen ' + total + ' de la cuota diaria (' + available + ' disponibles hoy).' +
+        (total > available ? ' Solo se enviarán ' + available + ' ahora; el resto quedará en cola.' : '') +
+        (dry ? ' Estás en modo simulación: los correos salen de verdad igual.' : '')
+      : 'Saldrá ahora a ' + recipients[0].email + adjTxt + (envioId ? ' y la guía PDF' : '') + '.' +
+        (dry ? ' Estás en modo simulación: el correo sale de verdad igual.' : '');
 
-    function enviar() {
-      el.disabled = true;
-      return App.api('emailSend', payload).then(function (res) {
+    App.confirm('Enviar correo', message, multi ? 'Enviar ' + total : 'Enviar', function () {
+      if (!multi) {
+        el.disabled = true;
+        var payload = {
+          para: recipients[0].email,
+          cc: cc,
+          asunto: composePersonalize(asunto, recipients[0]),
+          cuerpo: composePersonalize(cuerpo, recipients[0]),
+          cuenta: recipients[0].cuenta || compose.cuenta || '',
+          contacto: recipients[0].contacto || '',
+          accountId: recipients[0].accountId || compose.accountId || '',
+          envio_id: envioId,
+          adjuntar_guia: Boolean(envioId),
+          attachmentIds: attachmentIds
+        };
+        return App.api('emailSend', payload).then(function (res) {
+          App.closeModal();
+          App.toast(res.aviso || (res.simulado ? 'Correo simulado' : 'Correo enviado'), 'ok');
+          if (App.state.route === 'inbox') App.render();
+          App.refresh();
+        }).catch(function (err) {
+          el.disabled = false;
+          App.toast(err.message || String(err), 'err');
+        });
+      }
+
+      // Envío múltiple: un correo por destinatario, procesado en lotes por la cola.
+      App.modal({
+        title: 'Enviando correos',
+        size: 'sm',
+        body: '<div id="compose-bulk-progress" class="small">Preparando envío…</div>',
+        footer: '<button class="btn btn-primary" data-act="close-modal" id="compose-bulk-close" style="display:none">Cerrar</button>'
+      });
+      return App.api('emailBulkQueue', {
+        destinatarios: recipients,
+        cc: cc,
+        asunto: asunto,
+        cuerpo: cuerpo,
+        attachmentIds: attachmentIds,
+        adjuntar_guia: false,
+        envio_id: ''
+      }).then(function (queued) {
+        setComposeBulkProgress('<div class="small">Enviando 0 de ' + queued.cantidad + ' correos…</div>' +
+          '<div class="progress thin" style="margin-top:10px"><span style="width:0%"></span></div>', false);
+        return composeBulkProcess(queued.ids, queued.cantidad);
+      }).then(function (summary) {
+        showComposeBulkResult(summary, total);
+        if (App.state.route === 'inbox') App.render();
+        App.refresh();
+      }).catch(function (err) {
+        setComposeBulkProgress('<div class="banner warn">' + App.icon('error') + '<span>' + App.esc(err.message || String(err)) + '</span></div>', true);
+      });
+    });
+  });
+
+  App.on('compose-draft', function (el) {
+    var form = document.getElementById('compose-form');
+    if (!form) return;
+    var values = App.formValues(form);
+    if (!compose.recipients.length) return App.toast('Selecciona al menos un cliente o escribe un correo.', 'err');
+    var cuerpo = String(values.cuerpo || '');
+    if (!cuerpo.trim()) return App.toast('Falta el mensaje', 'err');
+    var envioId = values.envio_id || '';
+    var multi = compose.recipients.length > 1;
+    if (multi && envioId) return App.toast('La guía PDF solo se puede adjuntar cuando envías a un solo destinatario.', 'err');
+    var attachmentIds = compose.attachments.map(function (a) { return a.id; });
+    el.disabled = true;
+    if (multi) {
+      return App.api('emailBulkDraft', {
+        destinatarios: compose.recipients.slice(),
+        cc: String(values.cc || '').trim(),
+        asunto: String(values.asunto || '').trim() || '(sin asunto)',
+        cuerpo: cuerpo,
+        attachmentIds: attachmentIds,
+        adjuntar_guia: false,
+        envio_id: ''
+      }).then(function (res) {
         App.closeModal();
-        App.toast(res.aviso || (res.simulado ? 'Correo simulado' : 'Correo enviado'), 'ok');
+        App.toast(res.aviso || 'Borradores guardados en la Bandeja IA', 'ok');
         if (App.state.route === 'inbox') App.render();
         App.refresh();
       }).catch(function (err) {
@@ -14378,37 +14802,23 @@ var qrcode = function() {
         App.toast(err.message || String(err), 'err');
       });
     }
-
-    App.confirm(
-      'Enviar correo',
-      'Saldrá ahora a ' + para + (payload.adjuntar_guia ? ' con la guía adjunta' : '') + '.' +
-        (dry ? ' Estás en modo simulación: el correo sale de verdad igual.' : ''),
-      'Enviar',
-      enviar
-    );
-  });
-
-  App.on('compose-draft', function (el) {
-    var form = document.getElementById('compose-form');
-    if (!form) return;
-    var values = App.formValues(form);
-    var para = String(values.para || '').trim();
-    if (!/^[^\s@,;]+@[^\s@,;]+\.[A-Za-z]{2,}$/.test(para)) {
-      return App.toast('Escribe un correo válido en "Para"', 'err');
-    }
-    el.disabled = true;
+    var r = compose.recipients[0];
     return App.api('emailDraft', {
-      para: para,
+      para: r.email,
       cc: String(values.cc || '').trim(),
-      asunto: String(values.asunto || '').trim() || '(sin asunto)',
-      cuerpo: String(values.cuerpo || ''),
-      cuenta: compose.cuenta,
-      accountId: compose.accountId,
-      envio_id: values.envio_id || '',
-      adjuntar_guia: Boolean(values.envio_id)
+      asunto: composePersonalize(String(values.asunto || '').trim() || '(sin asunto)', r),
+      cuerpo: composePersonalize(cuerpo, r),
+      cuenta: r.cuenta || compose.cuenta || '',
+      contacto: r.contacto || '',
+      accountId: r.accountId || compose.accountId || '',
+      envio_id: envioId,
+      adjuntar_guia: Boolean(envioId),
+      attachmentIds: attachmentIds
     }).then(function (res) {
       App.closeModal();
       App.toast(res.aviso || 'Borrador guardado en la Bandeja IA', 'ok');
+      if (App.state.route === 'inbox') App.render();
+      App.refresh();
     }).catch(function (err) {
       el.disabled = false;
       App.toast(err.message || String(err), 'err');

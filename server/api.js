@@ -286,6 +286,14 @@ const ATTACH_MIME = {
   json: 'application/json', log: 'text/plain', xml: 'application/xml', html: 'text/html',
   // documentos que se envían completos al modelo
   pdf: 'application/pdf',
+  // documentos para promociones y avisos por correo (no se extraen como texto)
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ppt: 'application/vnd.ms-powerpoint',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  zip: 'application/zip',
   // imágenes
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif',
   // audio
@@ -296,10 +304,18 @@ const ATTACH_EXT_BY_MIME = {
   'text/plain': 'txt', 'text/markdown': 'md', 'text/csv': 'csv', 'text/tab-separated-values': 'tsv',
   'application/json': 'json', 'application/xml': 'xml', 'text/xml': 'xml', 'text/html': 'html',
   'application/pdf': 'pdf',
+  'application/msword': 'doc',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'application/vnd.ms-excel': 'xls',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  'application/vnd.ms-powerpoint': 'ppt',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+  'application/zip': 'zip', 'application/x-zip-compressed': 'zip',
   'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif',
   'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/ogg': 'ogg', 'audio/opus': 'opus',
   'audio/wav': 'wav', 'audio/webm': 'webm', 'audio/aac': 'aac', 'audio/amr': 'amr'
 };
+const ATTACH_TEXT_EXT = new Set(['txt', 'md', 'csv', 'tsv', 'json', 'log', 'xml', 'html']);
 const ATTACH_TEXT_MAX = 400000;
 const ATTACH_PROMPT_MAX = 14000;
 
@@ -335,7 +351,7 @@ function attachmentRow(id) {
 function attachmentText(row) {
   if (!row) return '';
   if (row.extracted) return String(row.extracted);
-  if (row.ext === 'pdf') return '';
+  if (!ATTACH_TEXT_EXT.has(String(row.ext || '').toLowerCase())) return '';
   try {
     return fs.readFileSync(path.join(FILES_DIR, row.id + '.' + row.ext), 'utf8').slice(0, ATTACH_TEXT_MAX);
   } catch (err) {
@@ -350,7 +366,7 @@ function createAttachment(payload) {
   if (!ATTACH_MIME[ext]) {
     const guessed = ATTACH_EXT_BY_MIME[String(p.mime || '').toLowerCase().split(';')[0]];
     if (!guessed) {
-      throw new Error('Formato no permitido. Usa imágenes, audio, PDF o texto (txt, csv, json, md).');
+      throw new Error('Formato no permitido. Usa imágenes, audio, PDF, texto o archivos de Office/ZIP.');
     }
     ext = guessed;
   }
@@ -363,13 +379,15 @@ function createAttachment(payload) {
 
   const kind = attachmentKind(mime);
   // Los documentos de texto se guardan ya extraídos: el agente los lee al vuelo.
-  const extracted = (kind === 'documento' && ext !== 'pdf')
+  const extracted = (kind === 'documento' && ATTACH_TEXT_EXT.has(ext))
     ? buffer.toString('utf8').slice(0, ATTACH_TEXT_MAX)
     : '';
+  const scopeRaw = String(p.scope || 'ai');
+  const scope = scopeRaw === 'chat' || scopeRaw === 'email' ? scopeRaw : 'ai';
 
   const row = {
     id,
-    scope: String(p.scope || 'ai') === 'chat' ? 'chat' : 'ai',
+    scope,
     ref_id: text(p.refId || p.ref_id, 80),
     nombre,
     mime,
@@ -6519,12 +6537,12 @@ async function enviarCorreo(args) {
   const html = String(a.html || '').trim();
   if (!cuerpo && !html) throw new Error('Falta el mensaje del correo.');
 
+  const existente = a.id ? emailRow(a.id) : null;
   const adjuntos = a.id
-    ? { partes: emailStoredAttachments(emailRow(a.id) ? emailRow(a.id).adjuntos : '[]'), refs: [] }
+    ? { partes: emailStoredAttachments(existente ? existente.adjuntos : '[]'), refs: existente ? emailJson(existente.adjuntos) : [] }
     : emailAttachments(a);
 
   const id = a.id || nextEmailId();
-  const existente = a.id ? emailRow(a.id) : null;
   const record = {
     id,
     para: destinos.join(', '),
@@ -6666,6 +6684,108 @@ function emailDraft(payload) {
     emailInsert(record);
   }
   return { ok: true, id, correo: emailView(emailRow(id)), aviso: 'Guardado como borrador en la Bandeja IA.' };
+}
+
+/* --- Envíos a varios destinatarios (campañas, promociones y avisos) --- */
+
+const EMAIL_BULK_MAX = 300;
+
+function emailBulkRecipients(list) {
+  const out = [];
+  const seen = new Set();
+  (Array.isArray(list) ? list : []).forEach((item) => {
+    let email = '';
+    let contacto = '';
+    let cuenta = '';
+    let accountId = '';
+    if (typeof item === 'string') email = item;
+    else if (item && typeof item === 'object') {
+      email = String(item.email || item.para || item.correo || item.destinatario || '');
+      contacto = text(item.contacto || item.nombre || '', 120);
+      cuenta = text(item.cuenta || '', 120);
+      accountId = String(item.accountId || item.account_id || '');
+    }
+    email = email.trim().toLowerCase();
+    if (!email) return;
+    if (!emailer.isEmail(email)) throw new Error('El destinatario no es un correo válido: ' + email);
+    if (seen.has(email)) return;
+    seen.add(email);
+    out.push({ email, contacto: contacto || email, cuenta, accountId });
+  });
+  return out;
+}
+
+function personalizeEmailText(value, r) {
+  const contacto = r.contacto && r.contacto.toLowerCase() !== r.email.toLowerCase() ? r.contacto : '';
+  const cuenta = r.cuenta || '';
+  const nombre = contacto || cuenta || 'cliente';
+  return String(value || '')
+    .replace(/\{\{\s*(contacto|nombre)\s*\}\}/gi, nombre)
+    .replace(/\{\{\s*(cliente|cuenta|empresa)\s*\}\}/gi, cuenta || contacto || 'cliente')
+    .replace(/\{\{\s*email\s*\}\}/gi, r.email);
+}
+
+function nextUniqueEmailId() {
+  let id = nextEmailId();
+  while (emailRow(id)) id = nextEmailId();
+  return id;
+}
+
+function emailBulkCreate(payload, estado) {
+  const p = payload || {};
+  const recipients = emailBulkRecipients(p.destinatarios);
+  if (!recipients.length) throw new Error('Selecciona al menos un destinatario o escribe un correo.');
+  if (recipients.length > EMAIL_BULK_MAX) throw new Error('Máximo ' + EMAIL_BULK_MAX + ' destinatarios por envío.');
+  const asunto = text(p.asunto, 200);
+  if (!asunto) throw new Error('Falta el asunto del correo.');
+  const cuerpo = String(p.cuerpo || '').trim();
+  if (!cuerpo) throw new Error('Falta el mensaje del correo.');
+  const cc = emailer.emailsOf(p.cc).join(', ');
+  const maloCC = emailer.emailsOf(p.cc).find((d) => !emailer.isEmail(d));
+  if (maloCC) throw new Error('El destinatario en copia no es válido: ' + maloCC);
+
+  // Valida guía y adjuntos una sola vez antes de crear los registros.
+  const adj = emailAttachments({ attachmentIds: p.attachmentIds, adjuntar_guia: p.adjuntar_guia, envio_id: p.envio_id });
+  const refs = adj.refs || [];
+  const secuencia = text(p.secuencia, 60) || 'Envío múltiple';
+  const ids = recipients.map((r) => {
+    const id = nextUniqueEmailId();
+    emailInsert({
+      id,
+      para: r.email,
+      cc,
+      contacto: r.contacto,
+      cuenta: r.cuenta,
+      account_id: r.accountId,
+      asunto: personalizeEmailText(asunto, r),
+      cuerpo: personalizeEmailText(cuerpo, r),
+      estado,
+      origen: 'campana',
+      secuencia,
+      paso: '',
+      adjuntos: JSON.stringify(refs),
+      error: '',
+      message_id: '',
+      creado: nowIso(),
+      enviado_at: ''
+    });
+    return id;
+  });
+  return { ok: true, ids, cantidad: ids.length, estado };
+}
+
+function emailBulkDraft(payload) {
+  const res = emailBulkCreate(payload, 'borrador');
+  return Object.assign({}, res, {
+    aviso: res.cantidad + ' borrador' + (res.cantidad === 1 ? '' : 'es') + ' guardado' + (res.cantidad === 1 ? '' : 's') + ' en la Bandeja IA.'
+  });
+}
+
+function emailBulkQueue(payload) {
+  const res = emailBulkCreate(payload, 'aprobado');
+  return Object.assign({}, res, {
+    aviso: res.cantidad + ' correo' + (res.cantidad === 1 ? '' : 's') + ' en cola para envío.'
+  });
 }
 
 /** Correo de prueba: siempre intenta salir de verdad, aunque esté el modo simulación. */
@@ -6810,13 +6930,22 @@ function approveAllDrafts() {
 }
 
 /** Envía la cola de aprobados respetando el tope diario y el tamaño de lote. */
-async function processEmailQueue() {
+async function processEmailQueue(payload) {
+  const p = payload || {};
+  const ids = Array.isArray(p.ids) ? p.ids.map(String).filter(Boolean).slice(0, EMAIL_BULK_MAX) : [];
   const s = publicSettings();
   const lote = Math.max(1, Math.min(20, s.batch_size || 20));
-  const rows = db.prepare("SELECT id FROM emails WHERE estado = 'aprobado' ORDER BY creado LIMIT ?").all(lote);
-  const summary = { processed: 0, sent: 0, simulated: 0, errors: 0, detalle: [] };
+  let rows;
+  if (ids.length) {
+    const marks = ids.map(() => '?').join(',');
+    rows = db.prepare(`SELECT id FROM emails WHERE estado = 'aprobado' AND id IN (${marks}) ORDER BY creado LIMIT ?`).all(...ids, lote);
+  } else {
+    rows = db.prepare("SELECT id FROM emails WHERE estado = 'aprobado' ORDER BY creado LIMIT ?").all(lote);
+  }
+  const summary = { processed: 0, sent: 0, simulated: 0, errors: 0, detalle: [], pendientes: 0, cupoRestante: 0 };
 
   for (const row of rows) {
+    if (emailsSentToday() >= s.daily_cap) break;
     summary.processed += 1;
     try {
       const res = await sendDraft({ id: row.id });
@@ -6827,8 +6956,14 @@ async function processEmailQueue() {
       summary.errors += 1;
       summary.detalle.push({ id: row.id, estado: 'error', error: String((err && err.message) || err) });
     }
-    if (emailsSentToday() >= s.daily_cap) break;
   }
+  if (ids.length) {
+    const marks = ids.map(() => '?').join(',');
+    summary.pendientes = Number(db.prepare(`SELECT COUNT(*) AS c FROM emails WHERE estado = 'aprobado' AND id IN (${marks})`).get(...ids).c) || 0;
+  } else {
+    summary.pendientes = Number(db.prepare("SELECT COUNT(*) AS c FROM emails WHERE estado = 'aprobado'").get().c) || 0;
+  }
+  summary.cupoRestante = Math.max(0, s.daily_cap - emailsSentToday());
   return summary;
 }
 
@@ -9475,6 +9610,8 @@ module.exports = {
   emailTest,
   emailSend: enviarCorreo,
   emailDraft,
+  emailBulkDraft,
+  emailBulkQueue,
   inboxData,
   saveDraft,
   sendDraft,

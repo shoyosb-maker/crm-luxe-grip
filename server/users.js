@@ -624,6 +624,8 @@ const METHOD_RULES = {
   emailTest: { any: ['email', 'settings'] },
   emailSend: ['email'],
   emailDraft: ['email'],
+  emailBulkDraft: ['email'],
+  emailBulkQueue: ['email', 'inbox'],
 
   inboxData: ['inbox'],
   saveDraft: ['inbox', 'edit'],

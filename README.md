@@ -86,7 +86,7 @@ Todas las llamadas son `POST /api/rpc/<método>` con JSON en el cuerpo y respond
 | `clearData` | Borra pedidos, cotizaciones, envíos y sus archivos (conserva cuentas y ajustes). |
 | `uploadOrderFile`, `deleteOrderFile` | Alta y borrado de archivos de diseño de un pedido. |
 | `statesData`, `saveState` | Estado compartido de pipeline, chats, catálogo, equipo, etc. |
-| `createAttachment`, `deleteAttachment`, `attachmentsFor` | Adjuntos del chat de IA y de las conversaciones (audio, imagen, documento); el binario vive en `/var/lib/luxe-grip/files` y se sirve por `/api/files/<id>`. |
+| `createAttachment`, `deleteAttachment`, `attachmentsFor` | Adjuntos del chat de IA, de las conversaciones y del correo (`scope: email`, hasta 12 MB: imágenes, PDF, Word, Excel, PowerPoint, ZIP o texto); el binario vive en `/var/lib/luxe-grip/files` y se sirve por `/api/files/<id>`. |
 | `analyticsData`, `citySales` | Equipo y metas y mapa de ventas calculados con los clientes, pedidos no cancelados, envíos heredados y la ciudad/estado de cada cuenta. |
 | `updateAccountLocation` | Corrige ciudad, estado y ZIP del cliente y marca la ubicación como confirmada. |
 | `aiAccountAnalysis` | Genera (o devuelve el guardado) el análisis IA estructurado de una cuenta; si la IA no está disponible usa un análisis local determinista. |
@@ -94,9 +94,10 @@ Todas las llamadas son `POST /api/rpc/<método>` con JSON en el cuerpo y respond
 | `saveUserQuotas` | Guarda las metas por vendedor (equipo). |
 | `emailConfig`, `emailSaveConfig` | Correo saliente: remitente, nombre, contraseña de aplicación, servidor y puerto (la contraseña se guarda enmascarada). |
 | `emailTest` | Envía un correo de prueba para validar las credenciales de Gmail. |
-| `emailSend`, `emailDraft` | Envía un correo (con guía PDF adjunta opcional) o lo guarda como borrador. |
+| `emailSend`, `emailDraft` | Envía un correo individual (con guía PDF o adjuntos opcionales) o lo guarda como borrador. |
+| `emailBulkDraft`, `emailBulkQueue` | Envío múltiple desde la Bandeja IA: crea un borrador por destinatario o una fila `aprobado` por destinatario (hasta 300), con adjuntos compartidos y personalización `{{contacto}}` / `{{cliente}}`. |
 | `emailData` | Configuración, historial de correos y estadísticas del día. |
-| `inboxData`, `saveDraft`, `sendDraft`, `discardDraft`, `approveAllDrafts`, `processEmailQueue` | Bandeja IA sobre la tabla `emails`: editar, enviar de verdad, descartar y procesar el lote aprobado. |
+| `inboxData`, `saveDraft`, `sendDraft`, `discardDraft`, `approveAllDrafts`, `processEmailQueue` | Bandeja IA sobre la tabla `emails`: editar, enviar de verdad, descartar y procesar el lote aprobado (acepta `ids` para procesar en lotes y respeta la cuota diaria). |
 | `webhookInfo`, `webhookSelfTest`, `clearWebhookEvents` | Estado del webhook de Meta, prueba local de token y firma HMAC, y limpieza del historial. |
 | `metaTestConnection` | Prueba **real**: consulta `graph.facebook.com` con los tokens guardados y devuelve por canal si el token vale, si el número/página/cuenta responde y si el webhook está suscrito con el campo `messages`. No cambia nada. |
 | `usersData` | Lista de usuarios, roles, catálogo de permisos y usuario actual. Solo super usuario. |
@@ -413,6 +414,10 @@ Notas técnicas:
 **Dónde se envía:**
 
 - **Bandeja IA → Redactar**: correo nuevo, con opción de guardar como borrador o enviar.
+  - **Destinatarios**: escribe uno o varios correos separados por coma, o selecciona clientes de la cartera (los que no tienen correo aparecen deshabilitados con el aviso para cargarlo en Cuentas 360°). Con varios destinatarios se crea **un correo individual por cliente** (no se exponen las direcciones entre ellos) y el envío se procesa en lotes mostrando el progreso; si se agota la cuota diaria, los restantes quedan en cola.
+  - **Personalización**: `{{contacto}}` (nombre del contacto) y `{{cliente}}` (nombre de la cuenta) se reemplazan por destinatario; también funciona en envíos de un solo destinatario. Si no hay nombre, se usa «cliente».
+  - **Adjuntos**: imágenes, PDF, Word, Excel, PowerPoint, ZIP o texto, hasta **12 MB por archivo** y **20 MB en total** por correo. Se comparten entre todos los destinatarios del envío múltiple. La guía PDF de un envío solo está disponible cuando hay un único destinatario.
+  - **Guardar borrador** en envío múltiple crea un borrador personalizado por destinatario.
 - **Cuentas 360 → Enviar correo**: prellena el correo del contacto del comité y permite
   adjuntar la guía de un envío de esa cuenta.
 - **Agente IA**: herramienta `enviar_correo` (con `adjuntar_guia` + `envio_id` si el cliente
