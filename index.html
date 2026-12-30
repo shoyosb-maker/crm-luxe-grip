@@ -19776,7 +19776,7 @@ var qrcode = function() {
         '</div>';
       }).join('');
 
-      var flows = data.events.map(function (e) {
+      var flows = (data.flows || []).map(function (e) {
         var ok = e.salud.indexOf('OK') !== -1;
         return '<tr>' +
           '<td><div class="small strong">' + App.esc(e.evento) + '</div>' +
