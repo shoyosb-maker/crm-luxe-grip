@@ -249,7 +249,7 @@ pub fn account_detail(payload: &Value) -> AppResult<Value> {
     let salud = if util::n(&study,"pedidos") > 0.0 { util::n(&study,"score") as i64 } else { let h=util::n(&row,"salud") as i64; if h!=0 { h } else { 60 } };
     let empty = Vec::new();
     let arr_val = { let a=util::n(&row,"arr"); if a!=0.0{a}else{util::n(&finance,"ventas")} };
-    let account = json!({"id":aid,"nombre":nombre,"dominio":"","industria":util::s(&row,"industria"),"tamano":util::s(&row,"tamano"),"salud":salud,"arr":util::n(&row,"arr"),"riesgo":study["riesgo"],"owner":util::s(&row,"owner"),"ownerId":util::s(&row,"owner_id"),"ciudad":util::s(&row,"ciudad"),"estado":util::s(&row,"estado"),"zip":util::s(&row,"zip"),"ubicacionEstimada":util::truthy(row.get("ubicacion_estimada")),"email":util::s(&row,"email"),"telefono":util::s(&row,"telefono"),"contacto":util::s(&row,"contacto"),"taxId":util::s(&row,"tax_id"),"tipo": util::s(&row,"tipo"),"tags":util::s(&row,"tags"),"notas":util::s(&row,"notas")});
+    let account = json!({"id":aid,"nombre":nombre,"dominio":"","industria":util::s(&row,"industria"),"tamano":util::s(&row,"tamano"),"direccion":util::s(&row,"direccion"),"salud":salud,"arr":util::n(&row,"arr"),"riesgo":study["riesgo"],"owner":util::s(&row,"owner"),"ownerId":util::s(&row,"owner_id"),"ciudad":util::s(&row,"ciudad"),"estado":util::s(&row,"estado"),"zip":util::s(&row,"zip"),"ubicacionEstimada":util::truthy(row.get("ubicacion_estimada")),"email":util::s(&row,"email"),"telefono":util::s(&row,"telefono"),"contacto":util::s(&row,"contacto"),"taxId":util::s(&row,"tax_id"),"tipo": util::s(&row,"tipo"),"tags":util::s(&row,"tags"),"notas":util::s(&row,"notas")});
     let orders_out: Vec<Value> = orders.iter().map(|o| json!({"id":util::s(o,"id"),"numero":util::s(o,"numero"),"fecha": fecha_key(o),"producto":util::s(o,"producto"),"detalle":util::s(o,"detalle"),"cantidad":util::n(o,"cantidad") as i64,"precio":util::n(o,"precio"),"total":util::n(o,"total"),"cobrado":util::n(o,"cobrado"),"saldo":util::n(o,"saldo"),"estado":util::s(o,"estado"),"estadoProduccion":util::s(o,"estadoProduccion"),"situacionCobro":util::s(o,"situacionCobro")})).collect();
     let contacts = if util::s(&row,"contacto").is_empty() { empty } else { vec![json!({"nombre":util::s(&row,"contacto"),"cargo":"","rol_comite":"Principal","email":util::s(&row,"email"),"postura":"Neutral"})] };
     Ok(json!({"ok":true,"account":account,"direcciones":addresses_for(&aid),"stats":{"arr": arr_val,"probability":study["score"],"sentiment":study["segmento"],"signatureDate":study["ultimaCompra"],"score":salud},"orders":orders_out,"finance":finance,"study":study,"deals":[],"contacts":contacts,"activities":study["actividades"],"quotes":quotes,"copilot":study["recomendacion"],"summary":study["resumen"],"aiAnalysis":latest_ai_analysis(&aid)}))
@@ -274,6 +274,68 @@ pub fn update_account_owner(payload: &Value) -> AppResult<Value> {
     if util::s(&owner,"id").is_empty() { return Err(AppError::bad("Selecciona un usuario activo")); }
     db::execute("UPDATE accounts SET owner = ?, owner_id = ? WHERE id = ?", params![util::s(&owner,"nombre"), util::s(&owner,"id"), util::s(&account,"id")])?;
     Ok(json!({"ok":true,"account":{"id":util::s(&account,"id"),"nombre":util::s(&account,"nombre"),"owner":util::s(&owner,"nombre"),"ownerId":util::s(&owner,"id")}}))
+}
+
+pub fn update_account(payload: &Value, actor: Option<&Actor>) -> AppResult<Value> {
+    let id = { let a = util::s(payload,"id"); if a.is_empty() { let b = util::s(payload,"accountId"); if b.is_empty() { util::s(payload,"account_id") } else { b } } else { a } };
+    let row = env_row("accounts", &id, "Cuenta")?;
+    let account_id = util::s(&row,"id");
+    let old_nombre = util::s(&row,"nombre");
+    let pick = |keys: &[&str], max: usize| -> Option<String> {
+        keys.iter().find_map(|k| payload.get(*k).map(|v| util::text(util::js_string(v), max)))
+    };
+
+    let nombre = pick(&["nombre", "cuenta"], 200).unwrap_or_else(|| old_nombre.clone());
+    if nombre.chars().count() < 2 { return Err(AppError::bad("Escribe el nombre del cliente")); }
+
+    let industria = pick(&["industria"], 80).unwrap_or_else(|| util::s(&row,"industria"));
+    let tamano = pick(&["tamano"], 40).unwrap_or_else(|| util::s(&row,"tamano"));
+    let direccion = pick(&["direccion"], 160).unwrap_or_else(|| util::s(&row,"direccion"));
+    let ciudad = pick(&["ciudad"], 80).unwrap_or_else(|| util::s(&row,"ciudad"));
+    let estado = pick(&["estado"], 10).map(|s| s.to_uppercase()).unwrap_or_else(|| util::s(&row,"estado"));
+    let zip: String = pick(&["zip"], 12).unwrap_or_else(|| util::s(&row,"zip")).chars().filter(|c| c.is_ascii_digit() || *c == '-').take(10).collect();
+    let contacto = pick(&["contacto"], 120).unwrap_or_else(|| util::s(&row,"contacto"));
+    let telefono = pick(&["telefono"], 40).unwrap_or_else(|| util::s(&row,"telefono"));
+    let email = pick(&["email", "correo"], 160).map(|s| s.to_lowercase()).unwrap_or_else(|| util::s(&row,"email"));
+    if !email.is_empty() && !crate::smtp::is_email(&email) { return Err(AppError::bad("El correo del cliente no es válido")); }
+    let tax_id = pick(&["taxId", "tax_id"], 40).unwrap_or_else(|| util::s(&row,"tax_id"));
+    let tipo_actual = { let t = util::s(&row,"tipo"); if t.is_empty() { "empresa".to_string() } else { t } };
+    let tipo = match pick(&["tipo"], 20) {
+        Some(t) => { let l = t.to_lowercase(); if l == "persona" || l == "empresa" { l } else { return Err(AppError::bad("Tipo de cliente no válido")); } }
+        None => tipo_actual,
+    };
+    let tags = pick(&["tags"], 200).unwrap_or_else(|| util::s(&row,"tags"));
+    let notas = pick(&["notas"], 500).unwrap_or_else(|| util::s(&row,"notas"));
+
+    let mut owner = util::s(&row,"owner");
+    let mut owner_id = util::s(&row,"owner_id");
+    let clear_owner = matches!(payload.get("clearOwner"), Some(Value::Bool(true)))
+        || util::js_string(payload.get("clearOwner").unwrap_or(&Value::Null)).eq_ignore_ascii_case("true");
+    if clear_owner {
+        owner.clear();
+        owner_id.clear();
+    } else if let Some(v) = payload.get("ownerId") {
+        let oid = util::text(util::js_string(v), 80);
+        if !oid.is_empty() && oid != util::s(&row,"owner_id") {
+            let resolved = resolve_owner(&oid);
+            if util::s(&resolved,"id").is_empty() { return Err(AppError::bad("Selecciona un usuario activo como responsable")); }
+            owner = util::s(&resolved,"nombre");
+            owner_id = util::s(&resolved,"id");
+        }
+    }
+
+    let ubicacion_estimada = if ["direccion","ciudad","estado","zip"].iter().any(|k| payload.get(*k).is_some()) { 0 } else { util::n(&row,"ubicacion_estimada") as i64 };
+    db::execute(
+        "UPDATE accounts SET nombre = ?, industria = ?, tamano = ?, direccion = ?, ciudad = ?, estado = ?, zip = ?, contacto = ?, telefono = ?, email = ?, tax_id = ?, tipo = ?, tags = ?, notas = ?, owner = ?, owner_id = ?, ubicacion_estimada = ? WHERE id = ?",
+        params![nombre, industria, tamano, direccion, ciudad, estado, zip, contacto, telefono, email, tax_id, tipo, tags, notas, owner, owner_id, ubicacion_estimada, account_id],
+    )?;
+    if nombre != old_nombre {
+        for table in ["custom_orders", "shipments", "quotes"] {
+            db::execute(&format!("UPDATE {table} SET cuenta = ? WHERE account_id = ? OR ((account_id IS NULL OR account_id = '') AND lower(cuenta) = lower(?))"), params![nombre, account_id, old_nombre])?;
+        }
+    }
+    audit(actor, "editar", "cuenta", &account_id, &format!("Datos del cliente: {nombre}"));
+    Ok(json!({"ok":true,"account":{"id":account_id,"nombre":nombre,"industria":industria,"tamano":tamano,"direccion":direccion,"ciudad":ciudad,"estado":estado,"zip":zip,"contacto":contacto,"telefono":telefono,"email":email,"taxId":tax_id,"tipo":tipo,"tags":tags,"notas":notas,"owner":owner,"ownerId":owner_id}}))
 }
 
 pub fn create_account(payload: &Value, actor: Option<&Actor>) -> AppResult<Value> {
@@ -458,6 +520,7 @@ pub async fn dispatch(method: &str, payload: &Value, actor: Option<&Actor>) -> O
         "assignableUsers" => Some(Ok(assignable_users())),
         "updateAccountOwner" => Some(update_account_owner(payload)),
         "createAccount" => Some(create_account(payload, actor)),
+        "updateAccount" => Some(update_account(payload, actor)),
         "updateAccountLocation" => Some(update_account_location(payload, actor)),
         "saveAccountAddress" => Some(save_account_address(payload, actor)),
         "deleteAccountAddress" => Some(delete_account_address(payload, actor)),

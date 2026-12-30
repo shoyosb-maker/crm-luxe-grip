@@ -4013,7 +4013,7 @@ var SERVER_METHODS = {
   statesData: 1, saveState: 1, uploadOrderFile: 1, deleteOrderFile: 1,
   createAttachment: 1, deleteAttachment: 1, attachmentsFor: 1,
   webhookInfo: 1, webhookSelfTest: 1, clearWebhookEvents: 1, metaTestConnection: 1, waEmbeddedSignup: 1,
-  setOperationMode: 1, createAccount: 1, updateAccountLocation: 1, accountDetail: 1, accountsStudy: 1,
+  setOperationMode: 1, createAccount: 1, updateAccount: 1, updateAccountLocation: 1, accountDetail: 1, accountsStudy: 1,
   aiConfig: 1, aiAgent: 1, aiTest: 1, aiSaveConfig: 1,
   emailData: 1, emailConfig: 1, emailSaveConfig: 1, emailTest: 1, emailSend: 1, emailDraft: 1,
   emailBulkDraft: 1, emailBulkQueue: 1,
@@ -5973,6 +5973,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
           'Pulsa cualquier etapa de arriba para ver sus clientes en la lista de abajo. Cada tarjeta muestra cuántos clientes tiene, sus ventas y su saldo.',
           'Filtra la lista por segmento (VIP, Recurrente, Nuevo, Activo, En pausa, Sin compras), busca por nombre, contacto o teléfono y ordena por prioridad de gestión, ventas, saldo, última compra o nombre.',
           'Haz clic en un cliente de la lista para abrir una ventana emergente con toda su ficha: recomendación, indicadores, datos, productos, pedidos, actividad y el formulario de gestión. Cambia su etapa, escribe la siguiente acción, la fecha de seguimiento y las notas; luego pulsa <b>Guardar seguimiento</b>.',
+          'Para modificar los datos personales del cliente pulsa <b>Editar datos</b> en la sección Datos del cliente: puedes agregar, corregir o vaciar contacto, teléfono, correo, responsable, dirección, ciudad, estado, ZIP, industria, tamaño, identificación tributaria, etiquetas y notas de la cuenta. Luego pulsa <b>Guardar datos</b>.',
           'Al guardar, el cliente se mueve a la etapa elegida y la lista y los contadores de arriba se actualizan. Cada etapa conserva su siguiente acción, fecha y notas al recargar.'
         ] },
         { type: 'tip', text: 'En Clientes existentes, la fecha de seguimiento vencida se marca en rojo y el buscador no pierde el foco mientras escribes. Si una etapa no tiene clientes con el filtro actual, pulsa Limpiar filtros.' },
@@ -12555,6 +12556,9 @@ var qrcode = function() {
   var custSort = 'prioridad';
   var custCache = null;
   var custSearchTimer = null;
+  var custModalDetail = null;
+  var custEditInfo = false;
+  var custOwnersCache = [];
 
   function pipelineTabsHtml(active) {
     function tab(id, label) {
@@ -13057,7 +13061,7 @@ var qrcode = function() {
     return '<div class="cust-info"><span class="k">' + App.esc(k) + '</span><span class="v">' + App.esc(v || '—') + '</span></div>';
   }
 
-  function custModalBody(c, detail) {
+  function custModalBody(c, detail, editInfo) {
     var a = (detail && detail.account) || {};
     var study = (detail && detail.study) || {};
     var orders = (detail && detail.orders) || [];
@@ -13070,12 +13074,21 @@ var qrcode = function() {
       return '<option value="' + App.esc(s.id) + '"' + (s.id === c.etapa ? ' selected' : '') + '>' + App.esc(s.name) + '</option>';
     }).join('');
 
+    var nombre = a.nombre || c.nombre || '';
     var contacto = a.contacto || c.contacto || '';
     var telefono = a.telefono || c.telefono || '';
     var email = a.email || c.email || '';
     var owner = a.owner || c.owner || '';
+    var ownerId = a.ownerId || '';
+    var industria = a.industria || '';
+    var tamano = a.tamano || '';
+    var direccion = a.direccion || '';
+    var zip = a.zip || '';
     var ciudad = a.ciudad || c.ciudad || '';
     var estadoGeo = a.estado || c.estado || '';
+    var taxId = a.taxId || '';
+    var tags = a.tags || '';
+    var notasCuenta = a.notas || '';
     var tipo = a.tipo || c.tipo || '';
     var segmento = study.segmento || c.segmento;
     var score = study.score !== undefined ? study.score : c.score;
@@ -13147,23 +13160,78 @@ var qrcode = function() {
       }).join('') + '</div>';
     }
 
-    var datosSection = '<div class="cust-modal-section">' +
-      '<h4 class="cust-modal-title">' + App.icon('person') + ' Datos del cliente</h4>' +
-      '<div class="cust-info-grid">' +
-        custInfoHtml('Contacto', contacto) +
-        custInfoHtml('Teléfono', telefono) +
-        custInfoHtml('Correo', email) +
-        custInfoHtml('Responsable', owner) +
-        custInfoHtml('Ubicación', ubicacion) +
-        custInfoHtml('Tipo', tipo === 'persona' ? 'Persona' : (tipo || 'Empresa')) +
-        custInfoHtml('Cliente desde', primeraTxt) +
-        custInfoHtml('Última compra', ultimaTxt) +
-        custInfoHtml('Frecuencia de compra', frecuenciaTxt) +
-        custInfoHtml('Producto favorito', productoFav) +
-        custInfoHtml('Método de pago favorito', metodoFav) +
-        custInfoHtml('Estado de cobro', estadoCobro) +
-      '</div>' + alertsHtml +
-    '</div>';
+    var datosSection = '';
+    if (editable && editInfo) {
+      var ownerOpts = '<option value="__none__"' + (!ownerId && !owner ? ' selected' : '') + '>Sin responsable</option>';
+      if (owner && !ownerId) ownerOpts += '<option value="" selected>' + App.esc(owner) + ' (actual)</option>';
+      var ownerFound = false;
+      (custOwnersCache || []).forEach(function (u) {
+        if (u.id === ownerId) ownerFound = true;
+        ownerOpts += '<option value="' + App.esc(u.id) + '"' + (u.id === ownerId ? ' selected' : '') + '>' +
+          App.esc(u.nombre) + (u.rolLabel ? ' · ' + App.esc(u.rolLabel) : '') + '</option>';
+      });
+      if (ownerId && !ownerFound) ownerOpts += '<option value="' + App.esc(ownerId) + '" selected>' + App.esc(owner || 'Responsable actual') + ' (actual)</option>';
+      var tipoEdit = tipo || 'empresa';
+
+      datosSection = '<div class="cust-modal-section">' +
+        '<div class="flex between" style="gap:8px;align-items:center;margin-bottom:10px">' +
+          '<h4 class="cust-modal-title" style="margin:0">' + App.icon('edit') + ' Editar datos del cliente</h4>' +
+        '</div>' +
+        '<div id="cust-info-form" class="flex-col" style="gap:10px">' +
+          '<div class="grid grid-2" style="gap:10px">' +
+            '<label class="field"><span>Nombre del cliente *</span><input type="text" name="nombre" maxlength="200" required value="' + App.esc(nombre) + '"></label>' +
+            '<label class="field"><span>Tipo</span><select name="tipo"><option value="empresa"' + (tipoEdit !== 'persona' ? ' selected' : '') + '>Empresa</option><option value="persona"' + (tipoEdit === 'persona' ? ' selected' : '') + '>Persona</option></select></label>' +
+            '<label class="field"><span>Contacto principal</span><input type="text" name="contacto" maxlength="120" placeholder="Nombre y apellido" value="' + App.esc(contacto) + '"></label>' +
+            '<label class="field"><span>Teléfono</span><input type="text" name="telefono" maxlength="40" placeholder="+1 512 555 0100" value="' + App.esc(telefono) + '"></label>' +
+            '<label class="field"><span>Correo</span><input type="email" name="email" maxlength="160" placeholder="cliente@empresa.com" value="' + App.esc(email) + '"></label>' +
+            '<label class="field"><span>Responsable</span><select name="ownerId">' + ownerOpts + '</select></label>' +
+            '<label class="field"><span>Dirección</span><input type="text" name="direccion" maxlength="160" placeholder="Calle y número" value="' + App.esc(direccion) + '"></label>' +
+            '<label class="field"><span>Ciudad</span><input type="text" name="ciudad" maxlength="80" placeholder="Austin" value="' + App.esc(ciudad) + '"></label>' +
+            '<label class="field"><span>Estado (2 letras)</span><input type="text" name="estado" maxlength="2" placeholder="TX" value="' + App.esc(estadoGeo) + '"></label>' +
+            '<label class="field"><span>ZIP</span><input type="text" name="zip" maxlength="10" placeholder="78701" value="' + App.esc(zip) + '"></label>' +
+            '<label class="field"><span>Industria</span><input type="text" name="industria" maxlength="80" placeholder="Ganadería" value="' + App.esc(industria) + '"></label>' +
+            '<label class="field"><span>Tamaño</span><input type="text" name="tamano" maxlength="40" placeholder="50-200" value="' + App.esc(tamano) + '"></label>' +
+            '<label class="field"><span>Identificación tributaria</span><input type="text" name="taxId" maxlength="40" placeholder="Tax ID / NIT" value="' + App.esc(taxId) + '"></label>' +
+            '<label class="field"><span>Etiquetas</span><input type="text" name="tags" maxlength="200" placeholder="VIP, mayorista, referido" value="' + App.esc(tags) + '"></label>' +
+          '</div>' +
+          '<label class="field"><span>Notas de la cuenta</span><textarea name="notas" maxlength="500" style="min-height:70px" placeholder="Información adicional del cliente">' + App.esc(notasCuenta) + '</textarea></label>' +
+          '<div class="banner info">' + App.icon('info') +
+            '<span>Puedes agregar o corregir información. Para eliminar un dato, deja el campo vacío (el nombre es obligatorio). Las notas de gestión y la etapa se guardan aparte con «Guardar seguimiento».</span></div>' +
+          '<div class="flex" style="gap:8px;justify-content:flex-end">' +
+            '<button type="button" class="btn btn-ghost btn-sm" data-act="cust-cancel-edit">Cancelar</button>' +
+            '<button type="button" class="btn btn-primary btn-sm" data-act="cust-save-info" data-id="' + App.esc(c.id) + '">' + App.icon('save') + 'Guardar datos</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    } else {
+      datosSection = '<div class="cust-modal-section">' +
+        '<div class="flex between" style="gap:8px;align-items:center;margin-bottom:10px">' +
+          '<h4 class="cust-modal-title" style="margin:0">' + App.icon('person') + ' Datos del cliente</h4>' +
+          (editable && detail ? '<button type="button" class="btn btn-ghost btn-sm" data-act="cust-edit-info" data-id="' + App.esc(c.id) + '">' + App.icon('edit') + 'Editar datos</button>' : '') +
+        '</div>' +
+        '<div class="cust-info-grid">' +
+          custInfoHtml('Nombre', nombre) +
+          custInfoHtml('Contacto', contacto) +
+          custInfoHtml('Teléfono', telefono) +
+          custInfoHtml('Correo', email) +
+          custInfoHtml('Responsable', owner) +
+          custInfoHtml('Ubicación', ubicacion) +
+          custInfoHtml('Dirección', direccion) +
+          custInfoHtml('Tipo', tipo === 'persona' ? 'Persona' : (tipo === 'empresa' ? 'Empresa' : (tipo || 'Empresa'))) +
+          custInfoHtml('Industria', industria) +
+          custInfoHtml('Tamaño', tamano) +
+          custInfoHtml('Identificación tributaria', taxId) +
+          custInfoHtml('Etiquetas', tags) +
+          custInfoHtml('Notas de la cuenta', notasCuenta) +
+          custInfoHtml('Cliente desde', primeraTxt) +
+          custInfoHtml('Última compra', ultimaTxt) +
+          custInfoHtml('Frecuencia de compra', frecuenciaTxt) +
+          custInfoHtml('Producto favorito', productoFav) +
+          custInfoHtml('Método de pago favorito', metodoFav) +
+          custInfoHtml('Estado de cobro', estadoCobro) +
+        '</div>' + alertsHtml +
+      '</div>';
+    }
 
     var formSection = '<div class="cust-modal-section">' +
       '<h4 class="cust-modal-title">' + App.icon('edit_note') + ' Gestión del cliente</h4>' +
@@ -13230,27 +13298,94 @@ var qrcode = function() {
       ? (extras.length > 1 ? '<div class="cust-modal-grid" style="margin-top:12px">' + extras.join('') + '</div>' : '<div style="margin-top:12px">' + extras[0] + '</div>')
       : '';
 
+    var gridOpen = editInfo ? '<div class="cust-modal-grid" style="grid-template-columns:1fr">' : '<div class="cust-modal-grid">';
     return hero + kpis + recHtml +
-      '<div class="cust-modal-grid">' + datosSection + formSection + '</div>' +
+      gridOpen + datosSection + (editInfo ? '' : formSection) + '</div>' +
       mixHtml + ordersHtml + extraHtml;
   }
 
-  function openCustomerModal(c, detail) {
+  function openCustomerModal(c, detail, editInfo) {
     var editable = App.can('edit');
+    var editing = editable && !!editInfo && !!detail;
+    custModalDetail = detail || null;
     var footer = '<button class="btn btn-ghost" data-act="close-modal">Cerrar</button>' +
-      '<button class="btn btn-ghost" data-act="cust-go-account" data-id="' + App.esc(c.id) + '">' + App.icon('domain') + 'Abrir cuenta 360°</button>' +
-      (editable ? '<button class="btn btn-primary" data-act="cust-save" data-id="' + App.esc(c.id) + '">' + App.icon('save') + 'Guardar seguimiento</button>' : '');
-    App.modal({ title: c.nombre, size: 'lg', body: custModalBody(c, detail), footer: footer });
+      (!editing ? '<button class="btn btn-ghost" data-act="cust-go-account" data-id="' + App.esc(c.id) + '">' + App.icon('domain') + 'Abrir cuenta 360°</button>' : '') +
+      (editable && !editing ? '<button class="btn btn-primary" data-act="cust-save" data-id="' + App.esc(c.id) + '">' + App.icon('save') + 'Guardar seguimiento</button>' : '');
+    App.modal({ title: c.nombre, size: 'lg', body: custModalBody(c, detail, editing), footer: footer });
   }
 
   App.on('cust-open', function (el) {
     var id = el.getAttribute('data-id');
     var c = custFindClient(id);
     if (!c) return;
-    return App.api('accountDetail', { id: id }).then(function (detail) {
-      openCustomerModal(c, detail);
-    }).catch(function () {
-      openCustomerModal(c, null);
+    custEditInfo = false;
+    return Promise.all([
+      App.api('accountDetail', { id: id }).catch(function () { return null; }),
+      App.api('assignableUsers').catch(function () { return []; })
+    ]).then(function (res) {
+      custOwnersCache = res[1] || [];
+      openCustomerModal(c, res[0], false);
+    });
+  });
+
+  App.on('cust-edit-info', function (el) {
+    var id = el.getAttribute('data-id');
+    var c = custFindClient(id);
+    if (!c) return;
+    if (!custModalDetail || !custModalDetail.account) {
+      App.toast('No se pudo cargar la ficha completa del cliente. Cierra y vuelve a intentarlo.', 'warn');
+      return;
+    }
+    custEditInfo = true;
+    openCustomerModal(c, custModalDetail, true);
+  });
+
+  App.on('cust-cancel-edit', function () {
+    var id = custModalDetail && custModalDetail.account ? custModalDetail.account.id : '';
+    var c = id ? custFindClient(id) : null;
+    custEditInfo = false;
+    if (c) openCustomerModal(c, custModalDetail, false);
+    else App.closeModal();
+  });
+
+  App.on('cust-save-info', function (el) {
+    var id = el.getAttribute('data-id');
+    var box = document.getElementById('cust-info-form');
+    if (!box) return;
+    var v = App.formValues(box);
+    var nombre = String(v.nombre || '').trim();
+    if (nombre.length < 2) { App.toast('Escribe el nombre del cliente', 'warn'); return; }
+    var payload = {
+      accountId: id,
+      nombre: nombre,
+      tipo: v.tipo || 'empresa',
+      contacto: v.contacto || '',
+      telefono: v.telefono || '',
+      email: v.email || '',
+      industria: v.industria || '',
+      tamano: v.tamano || '',
+      direccion: v.direccion || '',
+      ciudad: v.ciudad || '',
+      estado: v.estado || '',
+      zip: v.zip || '',
+      taxId: v.taxId || '',
+      tags: v.tags || '',
+      notas: v.notas || ''
+    };
+    var ownerValue = v.ownerId || '';
+    if (ownerValue === '__none__') { payload.ownerId = ''; payload.clearOwner = true; }
+    else if (ownerValue) { payload.ownerId = ownerValue; }
+    el.disabled = true;
+    return App.api('updateAccount', payload).then(function (res) {
+      var acc = (res && res.account) || {};
+      custEditInfo = false;
+      custModalDetail = null;
+      App.closeModal();
+      App.toast('Datos del cliente actualizados' + (acc.nombre ? ': ' + acc.nombre : ''), 'ok');
+      App.render();
+    }).catch(function (err) {
+      el.disabled = false;
+      App.toast(err.message || 'No se pudieron guardar los datos del cliente', 'err');
     });
   });
 

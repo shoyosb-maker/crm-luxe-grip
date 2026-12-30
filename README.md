@@ -88,6 +88,7 @@ Todas las llamadas son `POST /api/rpc/<método>` con JSON en el cuerpo y respond
 | `statesData`, `saveState` | Estado compartido de pipeline, chats, catálogo, equipo, etc. |
 | `createAttachment`, `deleteAttachment`, `attachmentsFor` | Adjuntos del chat de IA, de las conversaciones y del correo (`scope: email`, hasta 12 MB: imágenes, PDF, Word, Excel, PowerPoint, ZIP o texto); el binario vive en `/var/lib/luxe-grip/files` y se sirve por `/api/files/<id>`. |
 | `analyticsData`, `citySales` | Equipo y metas y mapa de ventas calculados con los clientes, pedidos no cancelados, envíos heredados y la ciudad/estado de cada cuenta. |
+| `updateAccount` | Edita la ficha completa del cliente (nombre, contacto, teléfono, correo, responsable, ubicación, tipo, industria, tamaño, Tax ID, etiquetas y notas). Los campos opcionales vacíos se eliminan y el cambio de nombre se propaga a pedidos, envíos y cotizaciones. |
 | `updateAccountLocation` | Corrige ciudad, estado y ZIP del cliente y marca la ubicación como confirmada. |
 | `aiAccountAnalysis` | Genera (o devuelve el guardado) el análisis IA estructurado de una cuenta; si la IA no está disponible usa un análisis local determinista. |
 | `timelineData` | Cronograma: envíos por fecha de entrega (ETA) y pedidos por fecha comprometida, con guía, estado y días restantes. |

@@ -502,7 +502,7 @@ pub fn method_rule(method: &str) -> Option<Option<Rule>> {
         "settingsData" => any(&["settings", "integrations"]),
         "saveSettings" => all(&["settings", "edit"]),
         "clearData" | "setOperationMode" => all(&["data"]),
-        "createAccount" | "updateAccountOwner" | "updateAccountLocation" => all(&["account", "edit"]),
+        "createAccount" | "updateAccount" | "updateAccountOwner" | "updateAccountLocation" => all(&["account", "edit"]),
         "accountDetail" | "accountsStudy" => all(&["account"]),
         "assignableUsers" => any(&["account", "analytics"]),
         "realDashboardData" => all(&["dashboard"]),
