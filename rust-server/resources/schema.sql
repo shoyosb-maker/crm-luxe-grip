@@ -439,3 +439,8 @@ CREATE INDEX idx_payments_order ON order_payments(order_id);
 CREATE INDEX idx_payments_demo ON order_payments(is_demo);
 CREATE INDEX idx_expenses_demo_fecha ON expenses(is_demo, fecha);
 CREATE INDEX idx_ai_audit_ts ON ai_audit(ts);
+
+CREATE TABLE IF NOT EXISTS sms_messages (id TEXT PRIMARY KEY, ref_key TEXT NOT NULL UNIQUE, flujo TEXT NOT NULL DEFAULT '', ref_type TEXT NOT NULL DEFAULT '', ref_id TEXT NOT NULL DEFAULT '', telefono TEXT NOT NULL DEFAULT '', remitente TEXT NOT NULL DEFAULT '', cuerpo TEXT NOT NULL DEFAULT '', estado TEXT NOT NULL DEFAULT 'pendiente', proveedor TEXT NOT NULL DEFAULT 'twilio', twilio_sid TEXT NOT NULL DEFAULT '', twilio_estado TEXT NOT NULL DEFAULT '', error TEXT NOT NULL DEFAULT '', creado TEXT NOT NULL, enviado_at TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS idx_sms_creado ON sms_messages(creado);
+CREATE TABLE IF NOT EXISTS automation_events (id INTEGER PRIMARY KEY AUTOINCREMENT, flujo TEXT NOT NULL DEFAULT '', ref_type TEXT NOT NULL DEFAULT '', ref_id TEXT NOT NULL DEFAULT '', canal TEXT NOT NULL DEFAULT '', destinatario TEXT NOT NULL DEFAULT '', estado TEXT NOT NULL DEFAULT '', detalle TEXT NOT NULL DEFAULT '', ts TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS automation_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, flujo TEXT NOT NULL, ref_type TEXT NOT NULL DEFAULT '', ref_id TEXT NOT NULL DEFAULT '', estado TEXT NOT NULL DEFAULT '', resumen TEXT NOT NULL DEFAULT '', detalle TEXT NOT NULL DEFAULT '', ts TEXT NOT NULL);

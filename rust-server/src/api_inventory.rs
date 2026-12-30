@@ -1194,7 +1194,7 @@ fn valid_image(value: &str) -> AppResult<String> {
     Ok(value.to_string())
 }
 
-pub fn create_custom_order(payload: &Value) -> AppResult<Value> {
+pub async fn create_custom_order(payload: &Value) -> AppResult<Value> {
     let producto = text_payload(payload, "producto", 200);
     if producto.is_empty() {
         return Err(AppError::bad("Escribe qué producto se va a crear"));
@@ -1279,7 +1279,8 @@ pub fn create_custom_order(payload: &Value) -> AppResult<Value> {
     )?;
 
     let created = find_order(&id)?.ok_or_else(|| AppError::status(500, "Pedido no encontrado tras crearlo"))?;
-    Ok(json!({ "ok": true, "order": order_view(&created, None)?, "warning": "" }))
+    let notificacion = crate::api_messaging::notify_order_created(&id).await;
+    Ok(json!({ "ok": true, "order": order_view(&created, None)?, "warning": "", "notificacion": notificacion }))
 }
 
 fn put_sql(sets: &mut Vec<String>, values: &mut Vec<SqlValue>, column: &str, value: SqlValue) {
@@ -1475,7 +1476,7 @@ fn dispatch_transactional(plantilla: &str, ref_id: &str, ref_key: &str, para: &s
 /* Envíos: creación, detalle y cambios de estado                       */
 /* ------------------------------------------------------------------ */
 
-pub fn create_shipment(payload: &Value, actor: Option<&Actor>) -> AppResult<Value> {
+pub async fn create_shipment(payload: &Value, actor: Option<&Actor>) -> AppResult<Value> {
     let raw_items: Vec<Value> = match payload.get("items") {
         Some(Value::String(t)) => serde_json::from_str::<Value>(t)
             .ok()
@@ -1667,27 +1668,15 @@ pub fn create_shipment(payload: &Value, actor: Option<&Actor>) -> AppResult<Valu
         &format!("{} · {} · {}", serie, carrier, destino),
     );
 
-    let para = account
-        .as_ref()
-        .map(|a| {
-            let email = util::s(a, "email");
-            if email.is_empty() { util::s(a, "contacto") } else { email }
-        })
-        .unwrap_or_default();
-    if !para.is_empty() && is_email(&para) {
-        let vars = format!(
-            "guia {} · {} · destino {}",
-            guia, carrier, destino
-        );
-        dispatch_transactional("guia_generada", &id, &format!("guia:{}", id), &para, &vars);
-    }
+    let notificacion = crate::api_messaging::notify_guide_generated(&id).await;
 
     let created = find_shipment_row(&id)?;
     Ok(json!({
         "ok": true,
         "shipment": shipment_view(&created),
         "serie": serie,
-        "unidades": jnum(unidades)
+        "unidades": jnum(unidades),
+        "notificacion": notificacion
     }))
 }
 
@@ -3158,13 +3147,13 @@ pub async fn dispatch(method: &str, payload: &Value, actor: Option<&Actor>) -> O
         "inventoryData" => inventory_data(),
         "customOrderDetail" => custom_order_detail(payload),
         "customOrderOptions" => custom_order_options(payload),
-        "createCustomOrder" => create_custom_order(payload),
+        "createCustomOrder" => create_custom_order(payload).await,
         "updateCustomOrder" => update_custom_order(payload),
         "updateOrdersState" => update_orders_state(payload),
         "deleteCustomOrder" => delete_custom_order(payload),
         "uploadOrderFile" => upload_order_file(payload),
         "deleteOrderFile" => delete_order_file(payload),
-        "createShipment" => create_shipment(payload, actor),
+        "createShipment" => create_shipment(payload, actor).await,
         "shipmentData" => shipment_data(payload),
         "updateShipmentState" => update_shipment_state(payload, actor),
         "annulShipment" => annul_shipment(payload, actor),

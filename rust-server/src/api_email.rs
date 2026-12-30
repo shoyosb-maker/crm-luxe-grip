@@ -219,11 +219,11 @@ fn email_attachments(args: &Value) -> AppResult<Vec<EmailPart>> {
     let hint = { let mut h = util::s(args,"envio_id"); if h.is_empty() { h = util::s(args,"shipmentId"); } if h.is_empty() { h = util::s(args,"guia"); } if h.is_empty() { h = util::s(args,"envio"); } h };
     let quiere_guia = matches!(args.get("adjuntar_guia"), Some(Value::Bool(true))) || util::s(args,"adjuntar_guia") == "true" || !hint.is_empty();
     if quiere_guia {
-        if shipment_for_email(&hint).is_none() {
+        let Some(ship) = shipment_for_email(&hint) else {
             if !hint.is_empty() { return Err(AppError::bad(format!("No encontré el envío {hint} para adjuntar su guía."))); }
             return Err(AppError::bad("Para adjuntar la guía indica el envío (id, número de orden o número de guía)."));
-        }
-        return Err(AppError::bad("El generador de guías PDF aún no está disponible en el servidor Rust."));
+        };
+        parts.push(guide_email_part(&ship));
     }
     let mut ids: Vec<String> = Vec::new();
     if let Some(list) = args.get("attachmentIds").and_then(|v| v.as_array()) { for x in list { let s = util::js_string(x); if !s.is_empty() { ids.push(s); } } }
@@ -238,10 +238,19 @@ fn email_attachments(args: &Value) -> AppResult<Vec<EmailPart>> {
     if total > EMAIL_MAX_ATTACH { return Err(AppError::bad("Los adjuntos superan los 20 MB permitidos por correo.")); }
     Ok(parts)
 }
+fn guide_email_part(ship: &Value) -> EmailPart {
+    let guide = crate::api_messaging::guide_for_shipment(ship);
+    let pdf = crate::guide_pdf::build_guide_pdf(&guide);
+    let code = { let s = util::s(&guide, "serie"); let c: String = s.chars().filter(|c| c.is_ascii_alphanumeric()).collect(); if c.is_empty() { util::s(ship, "id") } else { c } };
+    let nombre = format!("guia-{code}.pdf");
+    EmailPart { nombre: nombre.clone(), mime: "application/pdf".to_string(), data: pdf, ref_json: json!({"tipo":"guia","shipment_id": util::s(ship, "id"), "nombre": nombre}) }
+}
 fn email_stored_attachments(refs: &[Value]) -> AppResult<Vec<EmailPart>> {
     let mut parts = Vec::new();
     for r in refs {
-        if util::s(r, "tipo") == "archivo" { let id = util::s(r, "attachment_id"); if let Some(p) = attachment_email_part(&id)? { parts.push(p); } }
+        let tipo = util::s(r, "tipo");
+        if tipo == "archivo" { let id = util::s(r, "attachment_id"); if let Some(p) = attachment_email_part(&id)? { parts.push(p); } }
+        else if tipo == "guia" { let sid = util::s(r, "shipment_id"); if let Some(ship) = shipment_for_email(&sid) { parts.push(guide_email_part(&ship)); } }
     }
     Ok(parts)
 }

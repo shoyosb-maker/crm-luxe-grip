@@ -61,6 +61,7 @@ pub fn init() -> AppResult<()> {
         conn.execute_batch(&schema)?;
     }
     DB.set(Mutex::new(conn)).map_err(|_| AppError::status(500, "La base de datos ya fue inicializada"))?;
+    ensure_messaging_tables()?;
     seed_if_empty()?;
     migrate_shipments()?;
     sync_counters()?;
@@ -146,6 +147,55 @@ pub fn read_seed(name: &str, fallback: Value) -> Value {
         .ok()
         .and_then(|t| serde_json::from_str::<Value>(&t).ok())
         .unwrap_or(fallback)
+}
+
+fn ensure_messaging_tables() -> AppResult<()> {
+    execute_batch(
+        "CREATE TABLE IF NOT EXISTS sms_messages (
+            id            TEXT PRIMARY KEY,
+            ref_key       TEXT NOT NULL UNIQUE,
+            flujo         TEXT NOT NULL DEFAULT '',
+            ref_type      TEXT NOT NULL DEFAULT '',
+            ref_id        TEXT NOT NULL DEFAULT '',
+            telefono      TEXT NOT NULL DEFAULT '',
+            remitente     TEXT NOT NULL DEFAULT '',
+            cuerpo        TEXT NOT NULL DEFAULT '',
+            estado        TEXT NOT NULL DEFAULT 'pendiente',
+            proveedor     TEXT NOT NULL DEFAULT 'twilio',
+            twilio_sid    TEXT NOT NULL DEFAULT '',
+            twilio_estado TEXT NOT NULL DEFAULT '',
+            error         TEXT NOT NULL DEFAULT '',
+            creado        TEXT NOT NULL,
+            enviado_at    TEXT NOT NULL DEFAULT ''
+        );
+        CREATE INDEX IF NOT EXISTS idx_sms_creado ON sms_messages(creado);
+        CREATE INDEX IF NOT EXISTS idx_sms_ref ON sms_messages(ref_id);
+        CREATE TABLE IF NOT EXISTS automation_events (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            flujo        TEXT NOT NULL DEFAULT '',
+            ref_type     TEXT NOT NULL DEFAULT '',
+            ref_id       TEXT NOT NULL DEFAULT '',
+            canal        TEXT NOT NULL DEFAULT '',
+            destinatario TEXT NOT NULL DEFAULT '',
+            estado       TEXT NOT NULL DEFAULT '',
+            detalle      TEXT NOT NULL DEFAULT '',
+            ts           TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_automation_ts ON automation_events(ts);
+        CREATE INDEX IF NOT EXISTS idx_automation_ref ON automation_events(ref_id);
+        CREATE TABLE IF NOT EXISTS automation_runs (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            flujo      TEXT NOT NULL,
+            ref_type   TEXT NOT NULL DEFAULT '',
+            ref_id     TEXT NOT NULL DEFAULT '',
+            estado     TEXT NOT NULL DEFAULT '',
+            resumen    TEXT NOT NULL DEFAULT '',
+            detalle    TEXT NOT NULL DEFAULT '',
+            ts         TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_automation_runs_ts ON automation_runs(ts);",
+    )?;
+    Ok(())
 }
 
 fn seed_if_empty() -> AppResult<()> {

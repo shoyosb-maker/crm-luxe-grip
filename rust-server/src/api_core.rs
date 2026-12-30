@@ -115,6 +115,9 @@ const SETTING_KEYS: &[&str] = &[
     "ship_from_name","ship_from_line1","ship_from_city","ship_from_phone","ship_from_email","ai_provider","ai_api_key",
     "ai_key_deepseek","ai_key_openai","ai_key_anthropic","ai_key_kimi","ai_key_qwen","qwen_base_url","qwen_voice_key",
     "qwen_audio_host","qwen_voice","qwen_asr_model","qwen_tts_model","ai_model_fast","ai_model_smart",
+    "twilio_account_sid","twilio_phone_from","twilio_messaging_service_sid","twilio_default_country","twilio_enabled",
+    "automation_guide_enabled","automation_guide_email","automation_guide_channel","automation_guide_sms",
+    "automation_order_enabled","automation_order_sms",
 ];
 
 pub fn save_settings(payload: &Value) -> AppResult<Value> {
@@ -125,6 +128,16 @@ pub fn save_settings(payload: &Value) -> AppResult<Value> {
         let prov = if ["deepseek","openai","anthropic"].contains(&prov_raw.as_str()) { prov_raw } else { "deepseek".to_string() };
         let slot = config::provider_info(&prov).key_setting;
         db::put_setting(slot, &util::text(util::js_string(p.get("ai_api_key").unwrap_or(&Value::Null)), 300))?;
+        saved += 1;
+    }
+    let twilio_token = p.get("twilio_auth_token").map(|v| util::js_string(v).chars().filter(|c| !c.is_whitespace()).collect::<String>()).unwrap_or_default();
+    if !twilio_token.is_empty() {
+        db::put_setting("twilio_auth_token", &util::text(twilio_token, 300))?;
+        db::put_setting("twilio_updated", &util::now_iso())?;
+        saved += 1;
+    } else if util::truthy(p.get("twilio_auth_token_clear")) {
+        db::execute("DELETE FROM settings WHERE key = ?", params!["twilio_auth_token"])?;
+        db::put_setting("twilio_updated", &util::now_iso())?;
         saved += 1;
     }
     let email_pass = p.get("email_pass").map(|v| util::js_string(v).chars().filter(|c| !c.is_whitespace()).collect::<String>()).unwrap_or_default();

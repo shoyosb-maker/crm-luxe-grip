@@ -18,6 +18,7 @@ mod api_chats;
 mod api_core;
 mod api_email;
 mod api_inventory;
+mod api_messaging;
 mod api_meta;
 mod api_misc;
 mod api_quotes;
@@ -25,6 +26,7 @@ mod auth;
 mod config;
 mod db;
 mod error;
+mod guide_pdf;
 mod smtp;
 mod users;
 mod util;
@@ -112,6 +114,7 @@ fn parse_json(raw: &[u8]) -> AppResult<Value> {
 
 async fn rpc_dispatch(method: &str, payload: &Value, actor: &users::Actor) -> Option<AppResult<Value>> {
     if let Some(r) = api_core::dispatch(method, payload, Some(actor)).await { return Some(r); }
+    if let Some(r) = api_messaging::dispatch(method, payload, Some(actor)).await { return Some(r); }
     if let Some(r) = api_accounts::dispatch(method, payload, Some(actor)).await { return Some(r); }
     if let Some(r) = api_inventory::dispatch(method, payload, Some(actor)).await { return Some(r); }
     if let Some(r) = api_quotes::dispatch(method, payload, Some(actor)).await { return Some(r); }

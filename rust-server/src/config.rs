@@ -95,6 +95,20 @@ pub fn public_settings() -> Value {
     let provider_key = if g("ai_provider").is_empty() { "deepseek".to_string() } else { g("ai_provider") };
     let email_pass = g("email_pass");
     let email_from = g("email_from");
+    let twilio_sid = g("twilio_account_sid");
+    let twilio_token = g("twilio_auth_token");
+    let twilio_from = g("twilio_phone_from");
+    let twilio_service = g("twilio_messaging_service_sid");
+    let twilio_default_country = { let c = g("twilio_default_country"); if c.is_empty() { "1".to_string() } else { c } };
+    let twilio_enabled = { let v = g("twilio_enabled"); if v.is_empty() { "true".to_string() } else { v } };
+    let twilio_ready = !twilio_sid.is_empty() && !twilio_token.is_empty() && (!twilio_from.is_empty() || !twilio_service.is_empty());
+    let flag_default = |key: &str| -> bool { let v = g(key); if v.is_empty() { true } else { v != "false" && v != "0" } };
+    let auto_guide_enabled = flag_default("automation_guide_enabled");
+    let auto_guide_email = flag_default("automation_guide_email");
+    let auto_guide_channel = flag_default("automation_guide_channel");
+    let auto_guide_sms = flag_default("automation_guide_sms");
+    let auto_order_enabled = flag_default("automation_order_enabled");
+    let auto_order_sms = flag_default("automation_order_sms");
     json!({
         "brand_name": if g("brand_name").is_empty() { "Luxe Grip".to_string() } else { g("brand_name") },
         "brand_monogram": if g("brand_monogram").is_empty() { "LG".to_string() } else { g("brand_monogram") },
@@ -148,7 +162,21 @@ pub fn public_settings() -> Value {
         "qwen_asr_model": if g("qwen_asr_model").is_empty() { DEFAULT_ASR.to_string() } else { g("qwen_asr_model") },
         "qwen_tts_model": if g("qwen_tts_model").is_empty() { DEFAULT_TTS.to_string() } else { g("qwen_tts_model") },
         "ai_model_fast": g("ai_model_fast"),
-        "ai_model_smart": g("ai_model_smart")
+        "ai_model_smart": g("ai_model_smart"),
+        "twilio_account_sid": twilio_sid,
+        "twilio_auth_token_set": !twilio_token.is_empty(),
+        "twilio_auth_token_masked": util::mask_key(&twilio_token),
+        "twilio_phone_from": twilio_from,
+        "twilio_messaging_service_sid": twilio_service,
+        "twilio_default_country": twilio_default_country,
+        "twilio_enabled": twilio_enabled != "false" && twilio_enabled != "0",
+        "twilio_ready": twilio_ready,
+        "automation_guide_enabled": auto_guide_enabled,
+        "automation_guide_email": auto_guide_email,
+        "automation_guide_channel": auto_guide_channel,
+        "automation_guide_sms": auto_guide_sms,
+        "automation_order_enabled": auto_order_enabled,
+        "automation_order_sms": auto_order_sms
     })
 }
 

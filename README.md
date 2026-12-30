@@ -954,3 +954,29 @@ clasp push --force
 ```
 
 Después, en Apps Script: **Implementar → Gestionar implementaciones → Editar → Nueva versión** para que la URL pública use los cambios.
+
+## Twilio SMS y automatizaci?n de pedidos y gu?as
+
+El backend Rust (`rust-server/src/api_messaging.rs`) env?a SMS transaccionales con la API REST de Twilio sin depender de la aprobaci?n de Meta.
+
+### Configurar Twilio
+
+1. Entra a **Ajustes ? Integraciones** (o al **Centro de Integraciones**) y abre la tarjeta **Twilio ? SMS transaccionales**.
+2. Carga el **Account SID** (`AC?`), el **Auth Token**, y un **n?mero emisor** en formato E.164 (`+15125550100`) o un **Messaging Service SID** (`MG?`).
+3. Pulsa **Guardar Twilio**. El Auth Token queda guardado en el servidor y nunca se vuelve a mostrar; dejarlo vac?o conserva el actual.
+4. Opcional: escribe un n?mero y pulsa **Enviar SMS de prueba** para validar las credenciales.
+
+### Automatizaciones incluidas
+
+En **Automatizaciones** aparecen dos flujos integrados y editables con el bot?n **Configurar**:
+
+| Flujo | Disparador | Canales |
+| --- | --- | --- |
+| `AUT-GUIA` ? La gu?a | Al generar una gu?a u orden de env?o desde USPS | Correo con la gu?a en PDF adjunta + WhatsApp/Messenger/Instagram seg?n el ?ltimo canal del cliente + SMS con n?mero de gu?a y enlace de rastreo |
+| `AUT-PEDIDO` ? Pedido confirmado | Al registrar un pedido nuevo | SMS de confirmaci?n al cliente |
+
+- Los env?os usan el tel?fono/correo de la cuenta y la ?ltima conversaci?n del cliente en la bandeja (WhatsApp, Messenger o Instagram). Si Meta a?n no est? aprobado o faltan tokens, ese canal queda registrado como pendiente/sin configurar sin bloquear el correo ni el SMS.
+- El correo usa la plantilla `guia_generada` y el PDF que genera `rust-server/src/guide_pdf.rs`.
+- Cada SMS se registra en `sms_messages` con clave ?nica por pedido/gu?a para evitar duplicados; las plantillas SMS se editan desde la configuraci?n de cada automatizaci?n (variables `{{contacto}}`, `{{cliente}}`, `{{numero}}`, `{{guia}}`, `{{serie}}`, `{{transportista}}`, `{{tracking}}`, `{{marca}}`; en pedidos tambi?n `{{producto}}` y `{{total}}`).
+- La actividad reciente de canales se ve en **Automatizaciones** y en la tarjeta de Twilio.
+- Para pruebas locales, la variable `TWILIO_API_BASE` permite apuntar a un mock HTTP; en producci?n usa `https://api.twilio.com`.
