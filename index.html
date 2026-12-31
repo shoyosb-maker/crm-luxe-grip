@@ -2885,6 +2885,21 @@ body.en-login .app-bg-veil {
   border-radius: 0; outline: none; transition: border-color .25s, box-shadow .25s;
 }
 .lg-field input:focus-visible { border-bottom-color: var(--wax); box-shadow: 0 1.5px 0 0 var(--wax); }
+/* El autocompletado del navegador pinta un recuadro blanco opaco; se deja
+   transparente para que solo se vea el texto sobre el pergamino. */
+.lg-field input:-webkit-autofill,
+.lg-field input:-webkit-autofill:hover,
+.lg-field input:-webkit-autofill:focus,
+.lg-field input:-webkit-autofill:active,
+.lg-field input:autofill {
+  -webkit-text-fill-color: var(--ink);
+  color: var(--ink);
+  caret-color: var(--ink);
+  -webkit-background-clip: text;
+  background-clip: text;
+  background-color: transparent !important;
+  transition: background-color 999999s ease-in-out 0s, border-color .25s, box-shadow .25s;
+}
 .lg-field input.lg-has-toggle { padding-right: 13cqw; }
 .lg-toggle {
   position: absolute; right: 0; bottom: 1.4cqw; background: none; border: 0; cursor: pointer;
