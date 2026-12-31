@@ -48,7 +48,7 @@ const THEME_FONTS: &[(&str, &str)] = &[
     ("system", "system-ui, -apple-system, Segoe UI, sans-serif"),
 ];
 pub fn theme_default() -> Value {
-    json!({"acento":"#FFC174","acento2":"#5DE6FF","acento3":"#56E5A9","esfera":"#9DE4FF","riel":"#11151D","fondo":"#10131A","tarjeta":"#1B1E25","chatSurface":"#42494F","chatOutgoing":"#1677FF","chatIncoming":"#E1E5EA","tipografia":"instrument","radio":22})
+    json!({"acento":"#FFC174","acento2":"#5DE6FF","acento3":"#56E5A9","esfera":"#9DE4FF","riel":"#11151D","fondo":"#10131A","tarjeta":"#1B1E25","chatSurface":"#42494F","chatOutgoing":"#1677FF","chatIncoming":"#E1E5EA","tipografia":"instrument","radio":22,"fondoModo":"video","fondoColor":"#10131A"})
 }
 
 pub fn role_permissions(key: &str) -> Vec<&'static str> {
@@ -194,6 +194,14 @@ pub fn normalize_theme(input: &Value, base: &Value) -> Value {
             if let Some(n) = r.as_f64().or_else(|| util::js_string(r).parse::<f64>().ok()) {
                 if n.is_finite() { out.insert("radio".to_string(), json!(n.round().clamp(0.0, 28.0) as i64)); }
             }
+        }
+        if let Some(m) = obj.get("fondoModo") {
+            let m = util::js_string(m).trim().to_lowercase();
+            if ["video", "imagen", "color"].contains(&m.as_str()) { out.insert("fondoModo".to_string(), Value::String(m)); }
+        }
+        if let Some(c) = obj.get("fondoColor") {
+            let color = hex_color(c);
+            if !color.is_empty() { out.insert("fondoColor".to_string(), Value::String(color)); }
         }
     }
     Value::Object(out)

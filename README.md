@@ -42,6 +42,11 @@ Cada persona puede personalizar su propia plataforma sin afectar a las demás:
 - **Paletas listas**: Luxe (ámbar), Océano, Bosque, Rubí, Violeta y Grafito.
 - **Colores libres**: acento del menú, color de la esfera del riel, color del riel,
   acentos 2 y 3 (tarjetas KPI y etiquetas), fondo y tarjetas.
+- **Fondo de pantalla**: se puede elegir **Video en movimiento** (escena animada),
+  **Imagen estática** (la misma escena fija, sin reproducir video) o **Color sólido**
+  con el tono que se elija. El cambio se ve al instante y se guarda en la cuenta
+  (`fondoModo` y `fondoColor`). Con `prefers-reduced-motion` el modo video se muestra
+  como imagen fija.
 - **Tipografía**: Instrument Sans (por defecto), Inter, DM Sans, Sora, Manrope,
   IBM Plex Sans, Space Grotesk o la del sistema.
 - **Radio de las tarjetas**: de 0 a 28 px.
@@ -50,7 +55,7 @@ Cada persona puede personalizar su propia plataforma sin afectar a las demás:
   recibidos; los colores se guardan en la cuenta.
 - La vista previa se actualiza al instante; **Guardar** lo fija en la cuenta.
 - Se guarda en `users.tema` (JSON validado en el servidor: solo colores `#RRGGBB`,
-  fuentes de la lista y radio entre 0 y 28) y viaja en `bootstrap.user.tema`, así que
+  fuentes de la lista, radio entre 0 y 28, y fondo `video`/`imagen`/`color`) y viaja en `bootstrap.user.tema`, así que
   la persona ve su estilo en cualquier dispositivo al iniciar sesión. El ajuste se
   aplica como variables CSS (`--primary`, `--secondary`, `--tertiary`, `--bg`,
   `--card-bg-1/2`, `--card-radius`, `--font-body/--font-display`, los colores de
@@ -113,7 +118,7 @@ Todas las llamadas son `POST /api/rpc/<método>` con JSON en el cuerpo y respond
 | `realAudienceData` | Audiencias para exportar construidas con cuentas y envíos reales. |
 | `realGlobalSearch` | Buscador de cuentas, contactos, oportunidades y cotizaciones reales. |
 | `demoData`, `setAccountsDemo` | Lista y marca/desmarca cuentas y sus registros como datos de prueba. |
-| `userTheme`, `saveUserTheme` | Lee y guarda la apariencia (colores, tipografía y radio) del propio usuario. |
+| `userTheme`, `saveUserTheme` | Lee y guarda la apariencia (colores, tipografía, radio y modo/color de fondo de pantalla) del propio usuario. |
 
 Cada método exige el permiso de su sección o acción (por ejemplo `inventoryData` requiere
 Pedidos; `deleteCustomOrder`, Pedidos + Eliminar; `aiAgent`, Usar la IA). Fuera de
@@ -260,9 +265,11 @@ implementados de verdad.
 - El servidor publica los medios en `GET /api/media/<archivo>` (solo imágenes y videos de
   `rust-server/resources/media`, con caché de 1 día) porque nginx entrega `index.html` en rutas
   desconocidas y no copia la carpeta `assets` en el despliegue.
-- El video se pausa cuando la pestaña no está visible y se desactiva con
-  `prefers-reduced-motion: reduce`. Los colores del velo salen del tema del usuario
-  (`--bg-rgb`, `--card-rgb`), así que el fondo combina con la apariencia elegida.
+- El video se pausa cuando la pestaña no está visible y con
+  `prefers-reduced-motion: reduce` se muestra su imagen fija. Cada usuario puede elegir
+  en **Apariencia → Fondo de pantalla** entre video, imagen estática o color sólido.
+  Los colores del velo salen del tema del usuario (`--bg-rgb`, `--card-rgb`), así que
+  el fondo combina con la apariencia elegida.
 - En pantallas de hasta 900 px se usa un **bucle vertical propio**
   (`rust-server/resources/media/fondo-loop-movil.mp4`, 720×1280, ~1.2 MB) con su póster
   (`fondo-poster-movil.jpg`). El front elige la fuente con `matchMedia('(max-width: 900px)')`

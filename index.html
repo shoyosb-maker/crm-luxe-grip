@@ -63,13 +63,20 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Fondo animado: video en bucle (original + reversa) detrás de toda la app. */
+/* Fondo de pantalla configurable por usuario: video, imagen estática o color sólido. */
 .app-bg { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: var(--bg); }
-.app-bg-video {
+.app-bg[data-modo="color"] { background: var(--bg-solid, var(--bg)); }
+.app-bg-video, .app-bg-image {
   position: absolute; inset: 0; width: 100%; height: 100%;
-  object-fit: cover; opacity: .5;
-  filter: saturate(125%) contrast(105%);
+  object-fit: cover;
 }
+.app-bg-video { opacity: .5; filter: saturate(125%) contrast(105%); }
+.app-bg-image { display: none; opacity: .5; filter: saturate(125%) contrast(105%); }
+.app-bg[data-modo="imagen"] .app-bg-video { display: none; }
+.app-bg[data-modo="imagen"] .app-bg-image { display: block; }
+.app-bg[data-modo="color"] .app-bg-video,
+.app-bg[data-modo="color"] .app-bg-image { display: none; }
+.app-bg[data-modo="color"] .app-bg-veil { background: none; }
 .app-bg-veil {
   position: absolute; inset: 0;
   background:
@@ -80,6 +87,7 @@ body {
 #app { position: relative; z-index: 1; }
 @media (prefers-reduced-motion: reduce) {
   .app-bg-video { display: none; }
+  .app-bg[data-modo="video"] .app-bg-image { display: block; }
 }
 a { color: inherit; text-decoration: none; }
 button { font-family: inherit; }
@@ -887,6 +895,9 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
   width: 100%; height: 38px; padding: 3px; cursor: pointer;
   background: var(--lowest); border: 1px solid var(--outline-variant); border-radius: 10px;
 }
+.theme-bg-row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+.theme-bg-row > .field { flex: 1 1 210px; }
+.theme-bg-row > .theme-color { flex: 0 0 150px; }
 .theme-preview {
   margin-top: 16px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center;
 }
@@ -2787,9 +2798,12 @@ body.notif-abierto .must-change { opacity: 0; pointer-events: none; }
 }
 /* El fondo animado se ve con más nitidez durante el acceso. */
 body.en-login .app-bg-video { opacity: 1; filter: saturate(120%) contrast(105%) brightness(1.3); }
+body.en-login .app-bg-image { opacity: 1; filter: saturate(120%) contrast(105%) brightness(1.12); }
 body.en-login .app-bg-veil {
   background: linear-gradient(180deg, rgba(var(--bg-rgb), .18), rgba(var(--bg-rgb), .42));
 }
+body.en-login .app-bg[data-modo="color"] .app-bg-veil { background: none; }
+body.en-login.fondo-modo-color .lg-login::after { display: none; }
 @media (max-width: 900px) {
   .lg-login {
     justify-items: center;
@@ -2810,17 +2824,6 @@ body.en-login .app-bg-veil {
   .lg-login .lg-stage {
     width: min(100%, calc((100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - var(--lg-pad) * 2) * .6643));
   }
-}
-@media (prefers-reduced-motion: reduce) {
-  /* Sin video: la escena del acceso queda como imagen fija. */
-  .lg-login::before {
-    content: ''; position: absolute; inset: 0;
-    background: url('/api/media/fondo-login.jpg?v=3') center / cover no-repeat;
-    opacity: .6;
-  }
-}
-@media (max-width: 900px) and (prefers-reduced-motion: reduce) {
-  .lg-login::before { background-image: url('/api/media/fondo-login-movil.jpg?v=4'); }
 }
 .lg-stage {
   --lg-radius: clamp(22px, 2.8vw, 44px);
@@ -2932,8 +2935,9 @@ body.en-login .app-bg-veil {
 @media (prefers-reduced-motion: reduce) { .lg-form { transition: none; } }
 </style>
 </head><body>
-<div class="app-bg" aria-hidden="true">
+<div class="app-bg" id="app-bg" data-modo="video" aria-hidden="true">
   <video class="app-bg-video" id="app-bg-video" autoplay muted loop playsinline preload="auto"></video>
+  <img class="app-bg-image" id="app-bg-image" alt="">
   <div class="app-bg-veil"></div>
 </div>
 <div id="app"><div class="empty" style="padding-top:120px">Cargando…</div></div>
@@ -4929,8 +4933,10 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
     acento: '#FFC174', acento2: '#5DE6FF', acento3: '#56E5A9',
     esfera: '#9DE4FF', riel: '#11151D',
     fondo: '#10131A', tarjeta: '#1B1E25', tipografia: 'instrument', radio: 22,
-    chatSurface: '#42494F', chatOutgoing: '#1677FF', chatIncoming: '#E1E5EA'
+    chatSurface: '#42494F', chatOutgoing: '#1677FF', chatIncoming: '#E1E5EA',
+    fondoModo: 'video', fondoColor: '#10131A'
   };
+  var THEME_BG_MODES = ['video', 'imagen', 'color'];
   var THEME_PRESETS = [
     { key: 'luxe', label: 'Luxe (ámbar)', acento: '#FFC174', acento2: '#5DE6FF', acento3: '#56E5A9', esfera: '#9DE4FF', riel: '#11151D', fondo: '#10131A', tarjeta: '#1B1E25' },
     { key: 'oceano', label: 'Océano', acento: '#5DE6FF', acento2: '#7AA2FF', acento3: '#56E5A9', esfera: '#73D5FF', riel: '#0C1722', fondo: '#0C1219', tarjeta: '#141E29' },
@@ -4984,6 +4990,8 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
     /** Mezcla el tema del usuario con los valores por defecto y lo aplica al documento. */
     apply: function (tema) {
       var th = Object.assign({}, THEME_DEFAULT, tema || {});
+      if (THEME_BG_MODES.indexOf(th.fondoModo) === -1) th.fondoModo = THEME_DEFAULT.fondoModo;
+      if (!/^#[0-9a-fA-F]{6}$/.test(String(th.fondoColor || ''))) th.fondoColor = THEME_DEFAULT.fondoColor;
       var root = document.documentElement;
       var set = function (k, v) { root.style.setProperty(k, v); };
       var acento4 = themeHex(themeRgb(th.acento2).map(function (n, i) {
@@ -5014,6 +5022,7 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
       set('--rail-bottom', themeShade(th.riel, -0.28));
       set('--rail-edge', themeShade(th.riel, 0.52));
       set('--bg', th.fondo);
+      set('--bg-solid', th.fondoColor);
       set('--surface', th.fondo);
       set('--bg-rgb', themeTriple(th.fondo));
       set('--card-rgb', themeTriple(th.tarjeta));
@@ -5060,9 +5069,12 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
   // Se aplica antes de pintar para no ver un parpadeo de colores.
   App.theme.apply(App.theme.cached() || THEME_DEFAULT);
 
-  // El video de fondo se intercambia entre la app y la pantalla de acceso.
+  // Fondo de pantalla: video en movimiento, imagen estática o color sólido.
+  // Se intercambia entre la app y la pantalla de acceso.
   App.fondo = (function () {
     var video = document.getElementById('app-bg-video');
+    var imagen = document.getElementById('app-bg-image');
+    var capa = document.getElementById('app-bg');
     var compacto = window.matchMedia('(max-width: 900px)');
     var sinMovimiento = window.matchMedia('(prefers-reduced-motion: reduce)');
     var actual = '';
@@ -5081,27 +5093,49 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
       }
     };
 
-    var cargar = function () {
-      if (!video || !actual) return;
-      var fuentes = FUENTES[actual];
-      if (!fuentes) {
-        video.removeAttribute('src');
-        video.load();
-        return;
-      }
-      var i = compacto.matches ? 1 : 0;
-      if (sinMovimiento.matches) {
-        // Sin animaciones: se deja el póster como imagen fija.
-        video.removeAttribute('src');
-        video.setAttribute('poster', fuentes.poster[i]);
-        video.load();
-        return;
-      }
-      var src = fuentes.video[i];
-      if (video.getAttribute('src') === src) return;
-      video.setAttribute('poster', fuentes.poster[i]);
-      video.setAttribute('src', src);
+    var modoPedido = function () {
+      var th = App.theme.current || {};
+      return THEME_BG_MODES.indexOf(th.fondoModo) !== -1 ? th.fondoModo : 'video';
+    };
+    var pausarVideo = function () {
+      if (!video || !video.getAttribute('src')) return;
+      try { video.pause(); } catch (e) {}
+      video.removeAttribute('src');
+      video.removeAttribute('poster');
       video.load();
+    };
+    var cargar = function () {
+      if (!actual) return;
+      var fuentes = FUENTES[actual];
+      // Si el sistema pide menos movimiento, el modo video se muestra como imagen fija.
+      var pedido = modoPedido();
+      var modo = pedido === 'video' && sinMovimiento.matches ? 'imagen' : pedido;
+      if (capa) capa.setAttribute('data-modo', modo);
+      document.body.classList.toggle('fondo-modo-video', modo === 'video');
+      document.body.classList.toggle('fondo-modo-imagen', modo === 'imagen');
+      document.body.classList.toggle('fondo-modo-color', modo === 'color');
+      if (!fuentes) { pausarVideo(); return; }
+      var i = compacto.matches ? 1 : 0;
+      if (modo === 'imagen') {
+        pausarVideo();
+        if (imagen) {
+          var imgSrc = fuentes.poster[i];
+          if (imagen.getAttribute('src') !== imgSrc) imagen.setAttribute('src', imgSrc);
+        }
+        return;
+      }
+      if (modo === 'color') {
+        pausarVideo();
+        if (imagen) imagen.removeAttribute('src');
+        return;
+      }
+      if (!video) return;
+      var src = fuentes.video[i];
+      video.setAttribute('poster', fuentes.poster[i]);
+      if (video.getAttribute('src') !== src) {
+        video.setAttribute('src', src);
+        video.load();
+      }
       var p = video.play();
       if (p && p.catch) p.catch(function () {});
     };
@@ -5115,19 +5149,24 @@ Object.defineProperty(window.google.script, 'run', { get: makeRunner });
     escuchar(sinMovimiento, cargar);
     window.addEventListener('resize', cargar);
     window.addEventListener('orientationchange', cargar);
+    // La apariencia cambia en vivo desde el panel de personalización.
+    window.addEventListener('lgcrm:theme-updated', cargar);
 
     // El video se pausa cuando la pestaña no se ve (ahorra batería).
     document.addEventListener('visibilitychange', function () {
-      if (!video || !actual) return;
+      if (!video || !actual || !capa || capa.getAttribute('data-modo') !== 'video') return;
       if (document.hidden) {
         try { video.pause(); } catch (e) {}
-      } else {
+      } else if (video.getAttribute('src')) {
         try { video.play(); } catch (e) {}
       }
     });
     // Algunos navegadores bloquean el autoplay hasta el primer gesto.
     var reanudar = function () {
-      if (video && actual && video.paused) { try { video.play(); } catch (e) {} }
+      if (video && actual && capa && capa.getAttribute('data-modo') === 'video' &&
+          video.getAttribute('src') && video.paused) {
+        try { video.play(); } catch (e) {}
+      }
       document.removeEventListener('pointerdown', reanudar);
       document.removeEventListener('keydown', reanudar);
     };
@@ -21118,10 +21157,19 @@ var qrcode = function() {
       tarjeta: values.tarjeta,
       tipografia: values.tipografia,
       radio: Number(values.radio),
+      fondoModo: values.fondoModo || current.fondoModo || 'video',
+      fondoColor: values.fondoColor || current.fondoColor || '#10131A',
       chatSurface: current.chatSurface,
       chatOutgoing: current.chatOutgoing,
       chatIncoming: current.chatIncoming
     };
+  }
+
+  function themeSyncBgField(form) {
+    if (!form) return;
+    var sel = form.querySelector('[name="fondoModo"]');
+    var field = document.getElementById('theme-bg-color');
+    if (field) field.style.display = sel && sel.value === 'color' ? '' : 'none';
   }
 
   function ensureThemeCloseHook() {
@@ -21137,10 +21185,15 @@ var qrcode = function() {
     };
   }
 
-  function themeFillForm(tema) {
+  function themeFillForm(tema, preserveBg) {
     var form = document.getElementById('theme-form');
     if (!form) return;
     var th = Object.assign({}, App.THEME_DEFAULT, tema || {});
+    if (preserveBg) {
+      var cur = App.theme.current || {};
+      th.fondoModo = cur.fondoModo || App.THEME_DEFAULT.fondoModo;
+      th.fondoColor = cur.fondoColor || App.THEME_DEFAULT.fondoColor;
+    }
     ['acento', 'acento2', 'acento3', 'esfera', 'riel', 'fondo', 'tarjeta'].forEach(function (key) {
       var input = form.querySelector('[name="' + key + '"]');
       if (input && th[key]) input.value = th[key];
@@ -21151,6 +21204,11 @@ var qrcode = function() {
     if (radio) radio.value = th.radio;
     var label = document.getElementById('theme-radio-val');
     if (label) label.textContent = th.radio + 'px';
+    var modo = form.querySelector('[name="fondoModo"]');
+    if (modo) modo.value = ['video', 'imagen', 'color'].indexOf(th.fondoModo) !== -1 ? th.fondoModo : 'video';
+    var color = form.querySelector('[name="fondoColor"]');
+    if (color && /^#[0-9a-fA-F]{6}$/.test(String(th.fondoColor || ''))) color.value = th.fondoColor;
+    themeSyncBgField(form);
   }
 
   function themePreviewHtml() {
@@ -21199,6 +21257,18 @@ var qrcode = function() {
       body: '<div class="xs muted" style="margin-bottom:12px">Se guarda en tu usuario: cada persona puede tener su propio estilo.</div>' +
         '<form id="theme-form" class="flex-col" style="gap:14px">' +
           '<div><div class="theme-label">Paletas</div><div class="theme-presets">' + presets + '</div></div>' +
+          '<div><div class="theme-label">Fondo de pantalla</div>' +
+            '<div class="theme-bg-row">' +
+              '<label class="field"><span>Estilo de fondo</span><select name="fondoModo">' +
+                '<option value="video">Video en movimiento</option>' +
+                '<option value="imagen">Imagen estática</option>' +
+                '<option value="color">Color sólido</option>' +
+              '</select></label>' +
+              '<label class="theme-color" id="theme-bg-color"><span>Color de fondo</span>' +
+                '<input type="color" name="fondoColor" value="' + App.esc(actual.fondoColor || '#10131A') + '"></label>' +
+            '</div>' +
+            '<div class="xs muted" style="margin-top:6px">Video: escena animada de fondo. Imagen: la misma escena fija, sin reproducir video. Color: fondo liso del tono que elijas.</div>' +
+          '</div>' +
           '<div><div class="theme-label">Colores</div><div class="theme-colors">' + colores + '</div></div>' +
           '<label class="field"><span>Tipografía</span><select name="tipografia">' + fuentes + '</select></label>' +
           '<label class="field"><span>Radio de las tarjetas · <b id="theme-radio-val">' + actual.radio + 'px</b></span>' +
@@ -21245,6 +21315,7 @@ var qrcode = function() {
       var radio = form.querySelector('[name="radio"]');
       var label = document.getElementById('theme-radio-val');
       if (radio && label) label.textContent = radio.value + 'px';
+      themeSyncBgField(form);
       return;
     }
     var chatForm = ev.target && ev.target.closest ? ev.target.closest('#chat-colors-form') : null;
@@ -21261,7 +21332,7 @@ var qrcode = function() {
     var key = el.getAttribute('data-preset');
     var preset = App.THEME_PRESETS.filter(function (p) { return p.key === key; })[0];
     if (!preset) return;
-    themeFillForm(preset);
+    themeFillForm(preset, true);
     App.theme.apply(themeFromForm());
   });
 
